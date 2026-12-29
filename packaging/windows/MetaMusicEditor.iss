@@ -1,15 +1,15 @@
-; Instalador de Windows (Inno Setup 6) para Modificador de Metadatos.
-; Se compila desde la raíz del repo con:  ISCC.exe packaging\windows\ModificadorDeMetadatos.iss
+; Instalador de Windows (Inno Setup 6) para MetaMusic Editor.
+; Se compila desde la raíz del repo con:  ISCC.exe packaging\windows\MetaMusicEditor.iss
 ; Requiere que antes exista dist\stage\ (lo genera scripts/package_windows.sh).
 
-#define MyAppName "Modificador de Metadatos"
+#define MyAppName "MetaMusic Editor"
 ; La version se puede pasar con:  ISCC.exe /DMyAppVersion=1.2.3 script.iss
 #ifndef MyAppVersion
-  #define MyAppVersion "1.2.0"
+  #define MyAppVersion "1.3.0"
 #endif
-#define MyAppPublisher "Modificador de Metadatos"
-#define MyAppExeName "ModificadorDeMetadatos.exe"
-#define MyAppId "{{8E2C3D1A-6F4B-4C7E-9A5D-2B7F0C1D3E4F}"
+#define MyAppPublisher "MetaMusic Editor"
+#define MyAppExeName "MetaMusicEditor.exe"
+#define MyAppId "{{B7E4A1C2-3D5F-4A68-9C0E-7F2B6D8A1E34}"
 
 [Setup]
 AppId={#MyAppId}
@@ -18,7 +18,7 @@ AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 VersionInfoVersion={#MyAppVersion}
-DefaultDirName={autopf}\ModificadorDeMetadatos
+DefaultDirName={autopf}\MetaMusicEditor
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 ; Por defecto instalación por usuario (sin UAC). Si se ejecuta como administrador
@@ -28,7 +28,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\..\dist
-OutputBaseFilename=ModificadorDeMetadatos-{#MyAppVersion}-windows-x64-setup
+OutputBaseFilename=MetaMusicEditor-{#MyAppVersion}-windows-x64-setup
 SetupIconFile=..\..\resources\icons\app.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName}

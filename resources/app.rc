@@ -3,8 +3,8 @@
 IDI_ICON1 ICON "icons/app.ico"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,2,0,0
- PRODUCTVERSION 1,2,0,0
+ FILEVERSION 1,3,0,0
+ PRODUCTVERSION 1,3,0,0
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS 0x40004L
@@ -15,14 +15,14 @@ BEGIN
     BEGIN
         BLOCK "040a04b0"
         BEGIN
-            VALUE "CompanyName", "Modificador de Metadatos"
+            VALUE "CompanyName", "MetaMusic Editor"
             VALUE "FileDescription", "Editor de etiquetas de audio con conversion de kanji a romaji"
-            VALUE "FileVersion", "1.2.0"
-            VALUE "InternalName", "ModificadorDeMetadatos"
+            VALUE "FileVersion", "1.3.0"
+            VALUE "InternalName", "MetaMusicEditor"
             VALUE "LegalCopyright", "GPL-3.0-or-later"
-            VALUE "OriginalFilename", "ModificadorDeMetadatos.exe"
-            VALUE "ProductName", "Modificador de Metadatos"
-            VALUE "ProductVersion", "1.2.0"
+            VALUE "OriginalFilename", "MetaMusicEditor.exe"
+            VALUE "ProductName", "MetaMusic Editor"
+            VALUE "ProductVersion", "1.3.0"
         END
     END
     BLOCK "VarFileInfo"

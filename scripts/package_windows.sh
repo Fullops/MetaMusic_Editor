@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Construye los paquetes de Windows:
-#   dist/ModificadorDeMetadatos-<ver>-windows-x64-portable/   (carpeta portable)
-#   dist/ModificadorDeMetadatos-<ver>-windows-x64-portable.zip
-#   dist/ModificadorDeMetadatos-<ver>-windows-x64-setup.exe   (si hay Inno Setup)
+#   dist/MetaMusicEditor-<ver>-windows-x64-portable/   (carpeta portable)
+#   dist/MetaMusicEditor-<ver>-windows-x64-portable.zip
+#   dist/MetaMusicEditor-<ver>-windows-x64-setup.exe   (si hay Inno Setup)
 #
 # Uso (MSYS2 UCRT64 o Git Bash con MSYS2 instalado en /ucrt64):
 #   bash scripts/package_windows.sh
@@ -17,13 +17,13 @@ BUILD_DIR="${BUILD_DIR:-build}"
 QT_BIN="$MINGW_PREFIX/bin"
 export PATH="$QT_BIN:/usr/bin:$PATH"
 
-VERSION="$(sed -n 's/^project(ModificadorDeMetadatos VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt | head -1)"
+VERSION="$(sed -n 's/^project(MetaMusicEditor VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt | head -1)"
 [ -n "$VERSION" ] || { echo "No se pudo leer la versión de CMakeLists.txt"; exit 1; }
 echo "== Versión $VERSION"
 
 DIST="$ROOT/dist"
 STAGE="$DIST/stage"
-PORTABLE="$DIST/ModificadorDeMetadatos-${VERSION}-windows-x64-portable"
+PORTABLE="$DIST/MetaMusicEditor-${VERSION}-windows-x64-portable"
 
 # 1. Compilar
 cmake -S . -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$MINGW_PREFIX" >/dev/null
@@ -32,14 +32,14 @@ cmake --build "$BUILD_DIR"
 # 2. Staging (sin portable.flag: es la base del instalador)
 rm -rf "$STAGE" "$PORTABLE"
 mkdir -p "$STAGE/data" "$STAGE/licenses"
-cp "$BUILD_DIR/ModificadorDeMetadatos.exe" "$STAGE/"
+cp "$BUILD_DIR/MetaMusicEditor.exe" "$STAGE/"
 cp -r data/ipadic "$STAGE/data/ipadic"
 cp licenses/* "$STAGE/licenses/"
 cp "$ROOT/LICENSE" "$STAGE/licenses/LICENSE.txt"
 
 # 3. Qt (DLL, plugins, runtime del compilador)
 "$QT_BIN/windeployqt.exe" --release --no-translations --no-system-d3d-compiler \
-    --no-opengl-sw --compiler-runtime --dir "$STAGE" "$STAGE/ModificadorDeMetadatos.exe" > "$DIST/windeployqt.log" 2>&1 || {
+    --no-opengl-sw --compiler-runtime --dir "$STAGE" "$STAGE/MetaMusicEditor.exe" > "$DIST/windeployqt.log" 2>&1 || {
         echo "windeployqt falló; ver dist/windeployqt.log"; tail -20 "$DIST/windeployqt.log"; exit 1; }
 
 # 4. Resto de DLL necesarias (TagLib, MeCab y sus dependencias)
@@ -53,8 +53,8 @@ cp -r "$STAGE" "$PORTABLE"
 touch "$PORTABLE/portable.flag"
 
 # 6. ZIP portable
-( cd "$DIST" && rm -f "ModificadorDeMetadatos-${VERSION}-windows-x64-portable.zip" && \
-  cmake -E tar cf "ModificadorDeMetadatos-${VERSION}-windows-x64-portable.zip" --format=zip "$(basename "$PORTABLE")" )
+( cd "$DIST" && rm -f "MetaMusicEditor-${VERSION}-windows-x64-portable.zip" && \
+  cmake -E tar cf "MetaMusicEditor-${VERSION}-windows-x64-portable.zip" --format=zip "$(basename "$PORTABLE")" )
 
 # 7. Instalador con Inno Setup, si está disponible
 if [ -z "${ISCC:-}" ]; then
@@ -65,13 +65,13 @@ if [ -z "${ISCC:-}" ]; then
 fi
 if [ -n "${ISCC:-}" ] && [ -f "$ISCC" ]; then
     # MSYS2_ARG_CONV_EXCL evita que MSYS convierta /D... en una ruta Windows.
-    MSYS2_ARG_CONV_EXCL='*' "$ISCC" /DMyAppVersion="$VERSION" "packaging/windows/ModificadorDeMetadatos.iss" > "$DIST/inno.log" 2>&1 || {
+    MSYS2_ARG_CONV_EXCL='*' "$ISCC" /DMyAppVersion="$VERSION" "packaging/windows/MetaMusicEditor.iss" > "$DIST/inno.log" 2>&1 || {
         echo "ISCC falló; ver dist/inno.log"; tail -20 "$DIST/inno.log"; exit 1; }
-    echo "Instalador: $DIST/ModificadorDeMetadatos-${VERSION}-windows-x64-setup.exe"
+    echo "Instalador: $DIST/MetaMusicEditor-${VERSION}-windows-x64-setup.exe"
 else
     echo "Aviso: no se encontró Inno Setup (ISCC.exe); se omite el instalador."
 fi
 
 echo "Portable:   $PORTABLE"
-echo "ZIP:        $DIST/ModificadorDeMetadatos-${VERSION}-windows-x64-portable.zip"
+echo "ZIP:        $DIST/MetaMusicEditor-${VERSION}-windows-x64-portable.zip"
 du -sh "$PORTABLE" 2>/dev/null || true

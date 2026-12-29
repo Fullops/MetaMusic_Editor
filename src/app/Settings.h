@@ -43,7 +43,7 @@ public:
     QString lastOpenDir;
 
     // MusicBrainz (consulta publica, sin cuenta)
-    QString mbContact = QStringLiteral("https://github.com/tuusuario/ModificadorDeMetadatos");
+    QString mbContact = QStringLiteral("https://github.com/tuusuario/MetaMusicEditor");
     bool mbAutoApply = true;      // aplicar sin preguntar si hay una unica coincidencia fiable
     bool mbDownloadCover = true;  // descargar portada del Cover Art Archive al aplicar
     bool mbWriteIds = true;       // escribir los IDs de MusicBrainz en los archivos nuevos

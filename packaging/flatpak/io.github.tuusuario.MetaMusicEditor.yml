@@ -1,22 +1,22 @@
-# Manifiesto Flatpak de Modificador de Metadatos.
+# Manifiesto Flatpak de MetaMusic Editor.
 # Construir desde la raíz del repositorio:
 #   flatpak-builder --user --install --force-clean build-flatpak \
-#       packaging/flatpak/io.github.tuusuario.ModificadorMetadatos.yml
-#   flatpak run io.github.tuusuario.ModificadorMetadatos
+#       packaging/flatpak/io.github.tuusuario.MetaMusicEditor.yml
+#   flatpak run io.github.tuusuario.MetaMusicEditor
 # Exportar un bundle instalable:
 #   flatpak-builder --force-clean --repo=repo build-flatpak \
-#       packaging/flatpak/io.github.tuusuario.ModificadorMetadatos.yml
-#   flatpak build-bundle repo ModificadorDeMetadatos-1.0.0-x86_64.flatpak \
-#       io.github.tuusuario.ModificadorMetadatos
+#       packaging/flatpak/io.github.tuusuario.MetaMusicEditor.yml
+#   flatpak build-bundle repo MetaMusicEditor-1.0.0-x86_64.flatpak \
+#       io.github.tuusuario.MetaMusicEditor
 #
 # Cambia el app-id (y el nombre del .desktop / metainfo / icono) si publicas
 # con tu propio usuario de GitHub.
 
-app-id: io.github.tuusuario.ModificadorMetadatos
+app-id: io.github.tuusuario.MetaMusicEditor
 runtime: org.kde.Platform
 runtime-version: '6.12'
 sdk: org.kde.Sdk
-command: ModificadorDeMetadatos
+command: MetaMusicEditor
 
 finish-args:
   - --share=ipc
@@ -96,9 +96,9 @@ modules:
       - --with-charset=utf-8
       - --with-mecab-config=/app/bin/mecab-config
     build-commands:
-      - install -d /app/share/ModificadorDeMetadatos/ipadic
-      - install -m 644 sys.dic unk.dic char.bin matrix.bin dicrc COPYING AUTHORS /app/share/ModificadorDeMetadatos/ipadic/
-      - printf '; mecabrc minimo para Modificador de Metadatos\n' > /app/share/ModificadorDeMetadatos/ipadic/mecabrc
+      - install -d /app/share/MetaMusicEditor/ipadic
+      - install -m 644 sys.dic unk.dic char.bin matrix.bin dicrc COPYING AUTHORS /app/share/MetaMusicEditor/ipadic/
+      - printf '; mecabrc minimo para MetaMusic Editor\n' > /app/share/MetaMusicEditor/ipadic/mecabrc
     sources:
       - type: archive
         url: https://github.com/taku910/mecab/archive/61b90ba6e669dc2d7d533d4a80d206f3b31d52b1.tar.gz
@@ -107,7 +107,7 @@ modules:
   # -------------------------------------------------------------------------
   # Aplicacion
   # -------------------------------------------------------------------------
-  - name: modificador-metadatos
+  - name: metamusic-editor
     buildsystem: cmake-ninja
     builddir: true
     config-opts:

@@ -16,6 +16,12 @@ QString configDir();
 QString settingsFile();
 QString correctionsFile();
 
+// En modo instalado (no portable), si todavia no existen ajustes con el nombre
+// nuevo pero si con el nombre antiguo de la aplicacion
+// ("Modificador de Metadatos"), copia settings.ini y corrections.json una sola
+// vez. Devuelve true si se migro algo.
+bool migrateLegacyConfigIfNeeded();
+
 // Candidatos a contener el diccionario ipadic, en orden de prioridad.
 QStringList dictionaryCandidates();
 

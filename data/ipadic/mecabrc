@@ -1,4 +1,4 @@
-; Configuracion de MeCab para Modificador de Metadatos.
+; Configuracion de MeCab para MetaMusic Editor.
 ; El diccionario se indica con -d y las opciones de formato con -O (o el dicrc
 ; del diccionario). Este archivo solo evita que MeCab dependa de la ubicacion
 ; de sus DLL o de los ajustes de mecabrc del sistema.

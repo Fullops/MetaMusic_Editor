@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Construye un AppImage portable de Modificador de Metadatos (Linux x86_64).
+# Construye un AppImage portable de MetaMusic Editor (Linux x86_64).
 #
 # Requisitos (probado en Ubuntu 24.04; Qt >= 6.4):
 #   sudo apt install build-essential cmake ninja-build qt6-base-dev qt6-base-dev-tools \
@@ -8,13 +8,13 @@
 #   - Acceso a GitHub para descargar TagLib 2.x, linuxdeploy y linuxdeploy-plugin-qt.
 #
 # Uso:  bash packaging/linux/build_appimage.sh
-# Resultado: dist/ModificadorDeMetadatos-<version>-x86_64.AppImage
+# Resultado: dist/MetaMusicEditor-<version>-x86_64.AppImage
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
-VERSION="$(sed -n 's/^project(ModificadorDeMetadatos VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt | head -1)"
+VERSION="$(sed -n 's/^project(MetaMusicEditor VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt | head -1)"
 BUILD="$ROOT/build-appimage"
 APPDIR="$BUILD/AppDir"
 PREFIX="$BUILD/taglib-prefix"
@@ -63,7 +63,7 @@ DESTDIR="$APPDIR" cmake --install "$BUILD/app-build" --prefix /usr
 chmod +x "$TOOLS/linuxdeploy-x86_64.AppImage" "$TOOLS/linuxdeploy-plugin-qt-x86_64.AppImage"
 
 export APPIMAGE_EXTRACT_AND_RUN=1   # construir sin FUSE
-export OUTPUT="ModificadorDeMetadatos-${VERSION}-x86_64.AppImage"
+export OUTPUT="MetaMusicEditor-${VERSION}-x86_64.AppImage"
 export LD_LIBRARY_PATH="$PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 ( cd "$ROOT/dist" && "$TOOLS/linuxdeploy-x86_64.AppImage" --appdir "$APPDIR" --plugin qt --output appimage )
 

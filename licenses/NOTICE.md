@@ -1,6 +1,6 @@
 # Componentes de terceros
 
-Modificador de Metadatos se distribuye bajo **GPL-3.0-or-later** (ver `GPL-3.0.txt`).
+MetaMusic Editor se distribuye bajo **GPL-3.0-or-later** (ver `GPL-3.0.txt`).
 Incluye o enlaza los siguientes componentes de terceros:
 
 | Componente | Uso | Licencia | Archivo(s) |

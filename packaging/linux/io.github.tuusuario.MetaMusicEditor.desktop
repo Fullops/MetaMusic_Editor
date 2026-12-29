@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Modificador de Metadatos
+Name=MetaMusic Editor
 Name[en]=Metadata Modifier
 Comment=Editor de etiquetas de audio con conversión de kanji a romaji
 Comment[en]=Audio tag editor with kanji to romaji conversion
-Exec=ModificadorDeMetadatos %F
-Icon=io.github.tuusuario.ModificadorMetadatos
+Exec=MetaMusicEditor %F
+Icon=io.github.tuusuario.MetaMusicEditor
 Terminal=false
 Categories=AudioVideo;Audio;Utility;
 Keywords=música;etiquetas;metadatos;tags;metadata;romaji;kanji;japonés;flac;mp3;opus;m4a;

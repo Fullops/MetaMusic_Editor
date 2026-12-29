@@ -1,4 +1,4 @@
-# Modificador de Metadatos
+# MetaMusic Editor
 
 Editor de etiquetas de audio para Windows y Linux escrito en **C++20 + Qt 6**, pensado para
 bibliotecas de música japonesa: además de editar todos los campos, **detecta los textos en kana
@@ -89,14 +89,14 @@ Los paquetes ya construidos están en `dist/`:
 
 | Plataforma | Archivo | Uso |
 |---|---|---|
-| Windows (portable) | `ModificadorDeMetadatos-1.2.0-windows-x64-portable.zip` | Descomprimir y ejecutar `ModificadorDeMetadatos.exe`. Ajustes en `settings.ini` junto al `.exe`. |
-| Windows (instalador) | `ModificadorDeMetadatos-1.2.0-windows-x64-setup.exe` | Instalación por usuario (sin administrador) o para todos. Accesos directos y desinstalador. |
-| Linux (Flatpak) | `ModificadorDeMetadatos-1.2.0-x86_64.flatpak` | `flatpak install ./ModificadorDeMetadatos-1.2.0-x86_64.flatpak` y luego `flatpak run io.github.tuusuario.ModificadorMetadatos`. |
-| Linux (AppImage) | `ModificadorDeMetadatos-1.2.0-x86_64.AppImage` | `chmod +x` y ejecutar. Si falta FUSE: `./ModificadorDeMetadatos-1.2.0-x86_64.AppImage --appimage-extract-and-run`. |
+| Windows (portable) | `MetaMusicEditor-1.3.0-windows-x64-portable.zip` | Descomprimir y ejecutar `MetaMusicEditor.exe`. Ajustes en `settings.ini` junto al `.exe`. |
+| Windows (instalador) | `MetaMusicEditor-1.3.0-windows-x64-setup.exe` | Instalación por usuario (sin administrador) o para todos. Accesos directos y desinstalador. |
+| Linux (Flatpak) | `MetaMusicEditor-1.3.0-x86_64.flatpak` | `flatpak install ./MetaMusicEditor-1.3.0-x86_64.flatpak` y luego `flatpak run io.github.tuusuario.MetaMusicEditor`. |
+| Linux (AppImage) | `MetaMusicEditor-1.3.0-x86_64.AppImage` | `chmod +x` y ejecutar. Si falta FUSE: `./MetaMusicEditor-1.3.0-x86_64.AppImage --appimage-extract-and-run`. |
 
 Notas:
 
-- El **ID de la app** (`io.github.tuusuario.ModificadorMetadatos`) es un marcador de posición;
+- El **ID de la app** (`io.github.tuusuario.MetaMusicEditor`) es un marcador de posición;
   cámbialo por tu usuario real en `packaging/flatpak/*.yml`, `packaging/linux/*.desktop`,
   `packaging/linux/*.metainfo.xml` y `CMakeLists.txt` si lo publicas.
 - El Flatpak pide `--filesystem=home` para poder leer los originales y crear las copias a su
@@ -111,7 +111,7 @@ Notas:
 ## Uso paso a paso
 
 1. **Añade archivos o carpetas** con los botones de la barra, el menú Archivo o arrastrándolos
-   a la ventana. También puedes pasarlos como argumentos: `ModificadorDeMetadatos.exe cancion.flac`.
+   a la ventana. También puedes pasarlos como argumentos: `MetaMusicEditor.exe cancion.flac`.
 2. Selecciona una pista para editarla. Todo es editable; los campos con japonés muestran `あ→A`.
 3. Pulsa **Convertir a romaji (todas, N)** para convertir todas las pistas con japonés, o
    selecciona varias filas (Ctrl/Mayús) para convertir solo la selección.
@@ -174,14 +174,24 @@ IDs de MusicBrainz).
 
 | Modo | `settings.ini` y `corrections.json` |
 |---|---|
-| Windows portable (existe `portable.flag`) | Junto a `ModificadorDeMetadatos.exe` |
-| Windows instalado | `%LOCALAPPDATA%\ModificadorDeMetadatos\ModificadorDeMetadatos\` |
-| Linux (AppImage / manual) | `~/.config/ModificadorDeMetadatos/ModificadorDeMetadatos/` |
-| Linux Flatpak | `~/.var/app/io.github.tuusuario.ModificadorMetadatos/config/ModificadorDeMetadatos/ModificadorDeMetadatos/` |
+| Windows portable (existe `portable.flag`) | Junto a `MetaMusicEditor.exe` |
+| Windows instalado | `%LOCALAPPDATA%\MetaMusicEditor\MetaMusicEditor\` |
+| Linux (AppImage / manual) | `~/.config/MetaMusicEditor/MetaMusicEditor/` |
+| Linux Flatpak | `~/.var/app/io.github.tuusuario.MetaMusicEditor/config/MetaMusicEditor/MetaMusicEditor/` |
+
+**Cambio de nombre (1.3.0)**: la app se llamaba antes «Modificador de Metadatos». En la versión
+instalada (Windows/Linux, no Flatpak), si al arrancar no existen ajustes con el nombre nuevo y sí
+los antiguos (`%LOCALAPPDATA%\ModificadorDeMetadatos\ModificadorDeMetadatos\` o
+`~/.config/ModificadorDeMetadatos/ModificadorDeMetadatos/`), se copian una sola vez
+`settings.ini` y `corrections.json` a la carpeta nueva. En el **portable** basta copiar esos dos
+archivos a la carpeta de la nueva versión (o actualizar en sitio); en **Flatpak** el ID cambió a
+`io.github.tuusuario.MetaMusicEditor`, así que es una app nueva y sus datos quedan en
+`~/.var/app/io.github.tuusuario.MetaMusicEditor/`.
 
 El diccionario se busca en `data/ipadic` junto al ejecutable, en
-`../share/ModificadorDeMetadatos/ipadic`, en `/app/share/...` y `/usr/share/...`, o en la
-variable de entorno `MODIFICADOR_METADATOS_DICT`. También se puede fijar en Ajustes.
+`../share/MetaMusicEditor/ipadic`, en `/app/share/MetaMusicEditor/...` y `/usr/share/MetaMusicEditor/...`
+(también se aceptan las rutas antiguas con `ModificadorDeMetadatos`), o en la variable de entorno
+`METAMUSIC_EDITOR_DICT` (o la antigua `MODIFICADOR_METADATOS_DICT`). También se puede fijar en Ajustes.
 
 ## Limitaciones conocidas
 
@@ -218,7 +228,7 @@ export PATH=/ucrt64/bin:/ucrt64/libexec/mecab:/usr/bin:$PATH
 bash scripts/build_ipadic.sh        # genera data/ipadic (sys.dic, …) si no existe
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/ucrt64
 cmake --build build
-./build/ModificadorDeMetadatos.exe
+./build/MetaMusicEditor.exe
 ```
 
 En el build de desarrollo se copian el diccionario y `portable.flag` junto al ejecutable.
@@ -234,7 +244,7 @@ sudo apt install build-essential cmake ninja-build qt6-base-dev qt6-base-dev-too
 bash scripts/build_ipadic.sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
-./build/ModificadorDeMetadatos
+./build/MetaMusicEditor
 ```
 
 ### Tests
@@ -268,10 +278,10 @@ cmake --build build
 bash scripts/package_windows.sh
 ```
 
-- Genera `dist/stage` (sin `portable.flag`), `dist/ModificadorDeMetadatos-<ver>-windows-x64-portable/`
+- Genera `dist/stage` (sin `portable.flag`), `dist/MetaMusicEditor-<ver>-windows-x64-portable/`
   con `portable.flag`, el `.zip` portable y, si encuentra Inno Setup 6 (`ISCC.exe`), el
-  instalador `dist/ModificadorDeMetadatos-<ver>-windows-x64-setup.exe` a partir de
-  `packaging/windows/ModificadorDeMetadatos.iss`.
+  instalador `dist/MetaMusicEditor-<ver>-windows-x64-setup.exe` a partir de
+  `packaging/windows/MetaMusicEditor.iss`.
 - `windeployqt` aporta Qt y su runtime; el script copia `libtag-2.dll`, `libmecab-2.dll`,
   `libz-1.dll`, `libiconv-2.dll` y las DLL del compilador.
 
@@ -279,12 +289,12 @@ bash scripts/package_windows.sh
 
 ```bash
 flatpak-builder --user --install --force-clean build-flatpak \
-    packaging/flatpak/io.github.tuusuario.ModificadorMetadatos.yml
-flatpak run io.github.tuusuario.ModificadorMetadatos
+    packaging/flatpak/io.github.tuusuario.MetaMusicEditor.yml
+flatpak run io.github.tuusuario.MetaMusicEditor
 
 # Bundle instalable sin publicar en Flathub:
-flatpak-builder --force-clean --repo=repo build-flatpak packaging/flatpak/io.github.tuusuario.ModificadorMetadatos.yml
-flatpak build-bundle repo dist/ModificadorDeMetadatos-1.2.0-x86_64.flatpak io.github.tuusuario.ModificadorMetadatos
+flatpak-builder --force-clean --repo=repo build-flatpak packaging/flatpak/io.github.tuusuario.MetaMusicEditor.yml
+flatpak build-bundle repo dist/MetaMusicEditor-1.3.0-x86_64.flatpak io.github.tuusuario.MetaMusicEditor
 ```
 
 El manifiesto usa `org.kde.Platform`/`org.kde.Sdk` 6.12 y compila utfcpp, TagLib 2.3.2, MeCab,
@@ -297,7 +307,7 @@ bash packaging/linux/build_appimage.sh
 ```
 
 Compila TagLib 2.x en un prefijo local, instala la app en un AppDir y usa `linuxdeploy` +
-`linuxdeploy-plugin-qt` para producir `dist/ModificadorDeMetadatos-<ver>-x86_64.AppImage`.
+`linuxdeploy-plugin-qt` para producir `dist/MetaMusicEditor-<ver>-x86_64.AppImage`.
 
 ## Estructura del proyecto
 

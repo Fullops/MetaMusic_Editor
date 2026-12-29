@@ -136,7 +136,7 @@ MainWindow::MainWindow(QWidget *parent)
 {
     qRegisterMetaType<ExportReport>("ExportReport");
 
-    setWindowTitle(QStringLiteral("Modificador de Metadatos"));
+    setWindowTitle(QStringLiteral("MetaMusic Editor"));
     setWindowIcon(QIcon(QStringLiteral(":/icons/app.png")));
     setAcceptDrops(true);
     resize(1340, 820);

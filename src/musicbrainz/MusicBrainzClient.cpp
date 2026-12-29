@@ -24,7 +24,7 @@ MusicBrainzClient::MusicBrainzClient(QObject *parent)
 void MusicBrainzClient::setUserAgent(const QString &contact)
 {
     const QString c = contact.trimmed();
-    QString ua = QStringLiteral("ModificadorDeMetadatos/" APP_VERSION);
+    QString ua = QStringLiteral("MetaMusicEditor/" APP_VERSION);
     if (!c.isEmpty())
         ua += QStringLiteral(" ( ") + c + QStringLiteral(" )");
     m_userAgent = ua;

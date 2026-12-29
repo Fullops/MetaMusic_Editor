@@ -13,10 +13,10 @@
 int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
-    QApplication::setOrganizationName(QStringLiteral("ModificadorDeMetadatos"));
-    QApplication::setApplicationName(QStringLiteral("ModificadorDeMetadatos"));
+    QApplication::setOrganizationName(QStringLiteral("MetaMusicEditor"));
+    QApplication::setApplicationName(QStringLiteral("MetaMusicEditor"));
     QApplication::setApplicationVersion(QStringLiteral(APP_VERSION));
-    QApplication::setApplicationDisplayName(QStringLiteral("Modificador de Metadatos"));
+    QApplication::setApplicationDisplayName(QStringLiteral("MetaMusic Editor"));
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/app.png")));
 
     // Estilo Fusion: aspecto consistente en Windows y Linux.
@@ -42,6 +42,10 @@ int main(int argc, char *argv[])
         font.setFamilies(families);
         QApplication::setFont(font);
     }
+
+    // Si venimos de la version anterior ("Modificador de Metadatos"), migrar
+    // ajustes y correcciones una sola vez (solo en modo instalado).
+    AppPaths::migrateLegacyConfigIfNeeded();
 
     if (qEnvironmentVariableIsSet("MM_DIAG")) {
         QFile f(qEnvironmentVariable("MM_DIAG"));

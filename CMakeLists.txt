@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(ModificadorDeMetadatos VERSION 1.2.0 LANGUAGES CXX)
+project(MetaMusicEditor VERSION 1.3.0 LANGUAGES CXX)
 
 if(WIN32)
     enable_language(RC)
@@ -111,24 +111,24 @@ endif()
 # ---------------------------------------------------------------------------
 # Ejecutable
 # ---------------------------------------------------------------------------
-add_executable(ModificadorDeMetadatos WIN32
+add_executable(MetaMusicEditor WIN32
     src/main.cpp
     resources/app.qrc
 )
 
 if(WIN32)
-    target_sources(ModificadorDeMetadatos PRIVATE resources/app.rc)
+    target_sources(MetaMusicEditor PRIVATE resources/app.rc)
 endif()
 
-target_link_libraries(ModificadorDeMetadatos PRIVATE mm)
+target_link_libraries(MetaMusicEditor PRIVATE mm)
 
 # En el build de desarrollo: diccionario junto al ejecutable y marcador de modo
 # portable (los ajustes se guardan en config.ini al lado del .exe).
-add_custom_command(TARGET ModificadorDeMetadatos POST_BUILD
+add_custom_command(TARGET MetaMusicEditor POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_CURRENT_SOURCE_DIR}/data/ipadic"
-        "$<TARGET_FILE_DIR:ModificadorDeMetadatos>/data/ipadic"
-    COMMAND ${CMAKE_COMMAND} -E touch "$<TARGET_FILE_DIR:ModificadorDeMetadatos>/portable.flag"
+        "$<TARGET_FILE_DIR:MetaMusicEditor>/data/ipadic"
+    COMMAND ${CMAKE_COMMAND} -E touch "$<TARGET_FILE_DIR:MetaMusicEditor>/portable.flag"
     COMMENT "Copiando diccionario ipadic junto al ejecutable"
 )
 
@@ -136,20 +136,20 @@ add_custom_command(TARGET ModificadorDeMetadatos POST_BUILD
 # Instalacion (CMake install)
 # ---------------------------------------------------------------------------
 if(WIN32)
-    install(TARGETS ModificadorDeMetadatos RUNTIME DESTINATION .)
+    install(TARGETS MetaMusicEditor RUNTIME DESTINATION .)
     install(DIRECTORY data/ipadic DESTINATION data)
 else()
-    install(TARGETS ModificadorDeMetadatos RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    install(TARGETS MetaMusicEditor RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
     # Diccionario ipadic (si existe en data/ipadic; en Flatpak lo instala el
     # modulo ipadic del manifiesto y aqui solo se copian README/mecabrc).
-    install(DIRECTORY data/ipadic DESTINATION ${CMAKE_INSTALL_DATADIR}/ModificadorDeMetadatos)
-    install(FILES packaging/linux/io.github.tuusuario.ModificadorMetadatos.desktop
+    install(DIRECTORY data/ipadic DESTINATION ${CMAKE_INSTALL_DATADIR}/MetaMusicEditor)
+    install(FILES packaging/linux/io.github.tuusuario.MetaMusicEditor.desktop
             DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-    install(FILES packaging/linux/io.github.tuusuario.ModificadorMetadatos.metainfo.xml
+    install(FILES packaging/linux/io.github.tuusuario.MetaMusicEditor.metainfo.xml
             DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
     install(FILES resources/icons/app.png
             DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps
-            RENAME io.github.tuusuario.ModificadorMetadatos.png)
+            RENAME io.github.tuusuario.MetaMusicEditor.png)
 endif()
 
 # ---------------------------------------------------------------------------

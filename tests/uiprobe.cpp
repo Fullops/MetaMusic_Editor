@@ -25,10 +25,10 @@
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
-    QApplication::setOrganizationName(QStringLiteral("ModificadorDeMetadatos"));
-    QApplication::setApplicationName(QStringLiteral("ModificadorDeMetadatos"));
+    QApplication::setOrganizationName(QStringLiteral("MetaMusicEditor"));
+    QApplication::setApplicationName(QStringLiteral("MetaMusicEditor"));
     QApplication::setApplicationVersion(QStringLiteral(APP_VERSION));
-    QApplication::setApplicationDisplayName(QStringLiteral("Modificador de Metadatos"));
+    QApplication::setApplicationDisplayName(QStringLiteral("MetaMusic Editor"));
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/app.png")));
     if (QStyle *fusion = QStyleFactory::create(QStringLiteral("Fusion")))
         QApplication::setStyle(fusion);

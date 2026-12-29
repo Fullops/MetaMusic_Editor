@@ -116,10 +116,10 @@ bool Romanizer::init(const QString &dictionaryDir, QString *error)
     // generado en la carpeta temporal.
     QString rcPath = dir.filePath(QStringLiteral("mecabrc"));
     if (!QFileInfo::exists(rcPath)) {
-        rcPath = QDir(QDir::tempPath()).filePath(QStringLiteral("modificador-metadatos-mecabrc"));
+        rcPath = QDir(QDir::tempPath()).filePath(QStringLiteral("metamusic-editor-mecabrc"));
         QFile rc(rcPath);
         if (!rc.exists() && rc.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-            rc.write("; rcfile minimo para Modificador de Metadatos\n");
+            rc.write("; rcfile minimo para MetaMusic Editor\n");
             rc.close();
         }
     }
