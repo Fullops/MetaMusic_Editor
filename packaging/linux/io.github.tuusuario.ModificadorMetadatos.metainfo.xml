@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.tuusuario.ModificadorMetadatos</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Modificador de Metadatos</name>
+  <summary>Editor de etiquetas de audio con conversión de kanji a romaji</summary>
+  <description>
+    <p>
+      Editor de metadatos para MP3, FLAC, WAV, OGG, Opus y M4A con una función
+      pensada para bibliotecas de música japonesa: detecta los campos escritos
+      en kana o kanji y los convierte a romaji (Hepburn o Kunrei) usando MeCab.
+    </p>
+    <ul>
+      <li>Edición manual de todos los campos: título, artista, álbum, año, pista, disco, género, comentario, letra y portada.</li>
+      <li>Detección automática de japonés por campo y por pista.</li>
+      <li>Conversión a romaji por campo, por pista o masiva, con vista previa editable y opción de guardar directamente.</li>
+      <li>Diccionario de correcciones propio para nombres de artistas.</li>
+      <li>Los archivos originales nunca se modifican: siempre se crean archivos nuevos.</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.tuusuario.ModificadorMetadatos.desktop</launchable>
+  <provides>
+    <binary>ModificadorDeMetadatos</binary>
+  </provides>
+  <releases>
+    <release version="1.2.0" date="2026-12-29">
+      <description>
+        <p>Guardado configurable: destino (En esta carpeta o junto al original), estructura de carpetas (sin subcarpetas, Artista / Álbum, con Disco, como en el origen o plantilla), nombre del archivo a partir de los metadatos (#. Título, Título, Artista - Título, nombre original, con sufijo o plantilla), vista previa de rutas y memoria de la última carpeta y del último archivo guardado.</p>
+      </description>
+    </release>
+    <release version="1.1.1" date="2026-12-29">
+      <description>
+        <p>Guardar como nuevos archivos siempre disponible, también después de guardar o sin cambios pendientes (estado «Guardado»). Suprimir quita las pistas seleccionadas de la lista sin tocar los archivos. Ctrl+Tab / Ctrl+Shift+Tab (y Ctrl+RePág / Ctrl+AvPág) cambian de pista como pestañas, con indicador «Pista X de Y». Corregido un fallo del diálogo de progreso al exportar.</p>
+      </description>
+    </release>
+    <release version="1.1.0" date="2026-12-29">
+      <description>
+        <p>Integración con MusicBrainz: botón «MusicBrainz» que busca automáticamente a partir de las etiquetas actuales, aplica la mejor coincidencia fiable, ofrece candidatos si hay dudas y búsqueda manual como alternativa. Descarga opcional de portada, IDs de MusicBrainz compatibles con Picard y opción de deshacer.</p>
+      </description>
+    </release>
+    <release version="1.0.0" date="2026-12-29">
+      <description>
+        <p>Primera versión: edición de etiquetas, detección de japonés, conversión a romaji y exportación a archivos nuevos.</p>
+      </description>
+    </release>
+  </releases>
+  <content_rating type="oars-1.1"/>
+</component>

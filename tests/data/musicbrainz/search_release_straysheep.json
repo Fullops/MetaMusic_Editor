@@ -1,0 +1,363 @@
+{
+ "created": "2026-12-29T17:02:59.336Z",
+ "count": 8,
+ "offset": 0,
+ "releases": [
+  {
+   "id": "df0ebd2a-e7c5-4899-bdd0-c3a7ac437ec0",
+   "score": 100,
+   "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+   "packaging-id": "119eba76-b343-3e02-a292-f0f00644bb9b",
+   "artist-credit-id": "dc83ce30-3d6d-3a7c-bf95-910d28e325d5",
+   "count": 1,
+   "title": "STRAY SHEEP",
+   "status": "Official",
+   "disambiguation": "Apple Digital Master",
+   "packaging": "None",
+   "artist-credit": [
+    {
+     "name": "米津玄師",
+     "artist": {
+      "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+      "name": "米津玄師",
+      "sort-name": "Yonezu, Kenshi"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "7bf1777c-48b4-491d-aaea-1405c8dd8845",
+    "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+    "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+    "title": "STRAY SHEEP",
+    "primary-type": "Album"
+   },
+   "date": "2020-08-05",
+   "country": "XW",
+   "release-events": [
+    {
+     "date": "2020-08-05",
+     "area": {
+      "id": "525d4e18-3d00-31b9-a58b-a146a916de8f",
+      "name": "[Worldwide]",
+      "sort-name": "[Worldwide]",
+      "iso-3166-1-codes": [
+       "XW"
+      ]
+     }
+    }
+   ],
+   "barcode": "4547366465419",
+   "track-count": 15,
+   "media": [
+    {
+     "id": "71fd002c-0c30-4129-9c2b-dd0be72a775a",
+     "format": "Digital Media",
+     "disc-count": 0,
+     "track-count": 15
+    }
+   ]
+  },
+  {
+   "id": "3d0f6897-732b-472f-b629-cdc1953665fc",
+   "score": 100,
+   "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+   "artist-credit-id": "dc83ce30-3d6d-3a7c-bf95-910d28e325d5",
+   "count": 2,
+   "title": "STRAY SHEEP",
+   "status": "Official",
+   "disambiguation": "アートブック盤",
+   "artist-credit": [
+    {
+     "name": "米津玄師",
+     "artist": {
+      "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+      "name": "米津玄師",
+      "sort-name": "Yonezu, Kenshi"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "7bf1777c-48b4-491d-aaea-1405c8dd8845",
+    "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+    "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+    "title": "STRAY SHEEP",
+    "primary-type": "Album"
+   },
+   "date": "2020-08-05",
+   "country": "JP",
+   "release-events": [
+    {
+     "date": "2020-08-05",
+     "area": {
+      "id": "2db42837-c832-3c27-b4a3-08198f75693c",
+      "name": "Japan",
+      "sort-name": "Japan",
+      "iso-3166-1-codes": [
+       "JP"
+      ]
+     }
+    }
+   ],
+   "barcode": "4547366457919",
+   "label-info": [
+    {
+     "catalog-number": "SECL-2595",
+     "label": {
+      "id": "f1c73c59-4f22-4a0f-bb56-073671d8afea",
+      "name": "Sony Music Labels Inc."
+     }
+    },
+    {
+     "catalog-number": "SECL-2596",
+     "label": {
+      "id": "f1c73c59-4f22-4a0f-bb56-073671d8afea",
+      "name": "Sony Music Labels Inc."
+     }
+    },
+    {
+     "catalog-number": "SECL-2597",
+     "label": {
+      "id": "f1c73c59-4f22-4a0f-bb56-073671d8afea",
+      "name": "Sony Music Labels Inc."
+     }
+    }
+   ],
+   "track-count": 42,
+   "media": [
+    {
+     "id": "cb7d0deb-18cc-3248-95bb-58449610e43b",
+     "format": "CD",
+     "disc-count": 1,
+     "track-count": 15
+    },
+    {
+     "id": "f3980ab5-a2ab-3826-91fd-250f4979a051",
+     "format": "DVD-Video",
+     "disc-count": 0,
+     "track-count": 27
+    }
+   ]
+  },
+  {
+   "id": "4a2c0fa1-7d3b-47eb-8fb7-9c8dd9a3f1e4",
+   "score": 100,
+   "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+   "artist-credit-id": "dc83ce30-3d6d-3a7c-bf95-910d28e325d5",
+   "count": 2,
+   "title": "STRAY SHEEP",
+   "status": "Official",
+   "disambiguation": "アートブック盤",
+   "text-representation": {
+    "language": "jpn",
+    "script": "Jpan"
+   },
+   "artist-credit": [
+    {
+     "name": "米津玄師",
+     "artist": {
+      "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+      "name": "米津玄師",
+      "sort-name": "Yonezu, Kenshi"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "7bf1777c-48b4-491d-aaea-1405c8dd8845",
+    "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+    "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+    "title": "STRAY SHEEP",
+    "primary-type": "Album"
+   },
+   "date": "2020-08-05",
+   "country": "JP",
+   "release-events": [
+    {
+     "date": "2020-08-05",
+     "area": {
+      "id": "2db42837-c832-3c27-b4a3-08198f75693c",
+      "name": "Japan",
+      "sort-name": "Japan",
+      "iso-3166-1-codes": [
+       "JP"
+      ]
+     }
+    }
+   ],
+   "barcode": "4547366457926",
+   "asin": "B089MR5Q7C",
+   "label-info": [
+    {
+     "catalog-number": "SECL-2592",
+     "label": {
+      "id": "f1c73c59-4f22-4a0f-bb56-073671d8afea",
+      "name": "Sony Music Labels Inc."
+     }
+    },
+    {
+     "catalog-number": "SECL-2593",
+     "label": {
+      "id": "f1c73c59-4f22-4a0f-bb56-073671d8afea",
+      "name": "Sony Music Labels Inc."
+     }
+    },
+    {
+     "catalog-number": "SECL-2594",
+     "label": {
+      "id": "f1c73c59-4f22-4a0f-bb56-073671d8afea",
+      "name": "Sony Music Labels Inc."
+     }
+    }
+   ],
+   "track-count": 42,
+   "media": [
+    {
+     "id": "cbdfd7a0-9cc4-3b79-845b-43c10b94ac5a",
+     "format": "CD",
+     "disc-count": 1,
+     "track-count": 15
+    },
+    {
+     "id": "a43d27d5-9114-3340-88cc-7af54af7ddc9",
+     "format": "Blu-ray",
+     "disc-count": 0,
+     "track-count": 27
+    }
+   ]
+  },
+  {
+   "id": "b5562525-a1a4-4eb3-94fd-4bf205c2449f",
+   "score": 100,
+   "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+   "packaging-id": "ec27701a-4a22-37f4-bfac-6616e0f9750a",
+   "artist-credit-id": "dc83ce30-3d6d-3a7c-bf95-910d28e325d5",
+   "count": 1,
+   "title": "STRAY SHEEP",
+   "status": "Official",
+   "disambiguation": "通常盤",
+   "packaging": "Jewel Case",
+   "text-representation": {
+    "language": "jpn",
+    "script": "Jpan"
+   },
+   "artist-credit": [
+    {
+     "name": "米津玄師",
+     "artist": {
+      "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+      "name": "米津玄師",
+      "sort-name": "Yonezu, Kenshi"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "7bf1777c-48b4-491d-aaea-1405c8dd8845",
+    "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+    "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+    "title": "STRAY SHEEP",
+    "primary-type": "Album"
+   },
+   "date": "2020-08-05",
+   "country": "JP",
+   "release-events": [
+    {
+     "date": "2020-08-05",
+     "area": {
+      "id": "2db42837-c832-3c27-b4a3-08198f75693c",
+      "name": "Japan",
+      "sort-name": "Japan",
+      "iso-3166-1-codes": [
+       "JP"
+      ]
+     }
+    }
+   ],
+   "barcode": "4547366457933",
+   "asin": "B089MMQQ3D",
+   "label-info": [
+    {
+     "catalog-number": "SECL-2598",
+     "label": {
+      "id": "f1c73c59-4f22-4a0f-bb56-073671d8afea",
+      "name": "Sony Music Labels Inc."
+     }
+    }
+   ],
+   "track-count": 15,
+   "media": [
+    {
+     "id": "35d1645c-c948-3534-8022-862c81319ba9",
+     "format": "CD",
+     "disc-count": 1,
+     "track-count": 15
+    }
+   ]
+  },
+  {
+   "id": "8b6206c8-2a76-4e84-acbe-6588935d6316",
+   "score": 100,
+   "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+   "packaging-id": "119eba76-b343-3e02-a292-f0f00644bb9b",
+   "artist-credit-id": "dc83ce30-3d6d-3a7c-bf95-910d28e325d5",
+   "count": 1,
+   "title": "STRAY SHEEP",
+   "status": "Official",
+   "disambiguation": "24bit/48kHz",
+   "packaging": "None",
+   "text-representation": {
+    "language": "jpn",
+    "script": "Jpan"
+   },
+   "artist-credit": [
+    {
+     "name": "米津玄師",
+     "artist": {
+      "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+      "name": "米津玄師",
+      "sort-name": "Yonezu, Kenshi"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "7bf1777c-48b4-491d-aaea-1405c8dd8845",
+    "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+    "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+    "title": "STRAY SHEEP",
+    "primary-type": "Album"
+   },
+   "date": "2020-08-05",
+   "country": "XW",
+   "release-events": [
+    {
+     "date": "2020-08-05",
+     "area": {
+      "id": "525d4e18-3d00-31b9-a58b-a146a916de8f",
+      "name": "[Worldwide]",
+      "sort-name": "[Worldwide]",
+      "iso-3166-1-codes": [
+       "XW"
+      ]
+     }
+    }
+   ],
+   "barcode": "4547366467345",
+   "label-info": [
+    {
+     "catalog-number": "SEXX02051B00Z",
+     "label": {
+      "id": "f1c73c59-4f22-4a0f-bb56-073671d8afea",
+      "name": "Sony Music Labels Inc."
+     }
+    }
+   ],
+   "track-count": 15,
+   "media": [
+    {
+     "id": "9f503564-d453-3288-ad09-40c816b1a696",
+     "format": "Digital Media",
+     "disc-count": 0,
+     "track-count": 15
+    }
+   ]
+  }
+ ]
+}

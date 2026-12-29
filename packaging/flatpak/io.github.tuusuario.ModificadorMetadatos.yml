@@ -1,0 +1,127 @@
+# Manifiesto Flatpak de Modificador de Metadatos.
+# Construir desde la raíz del repositorio:
+#   flatpak-builder --user --install --force-clean build-flatpak \
+#       packaging/flatpak/io.github.tuusuario.ModificadorMetadatos.yml
+#   flatpak run io.github.tuusuario.ModificadorMetadatos
+# Exportar un bundle instalable:
+#   flatpak-builder --force-clean --repo=repo build-flatpak \
+#       packaging/flatpak/io.github.tuusuario.ModificadorMetadatos.yml
+#   flatpak build-bundle repo ModificadorDeMetadatos-1.0.0-x86_64.flatpak \
+#       io.github.tuusuario.ModificadorMetadatos
+#
+# Cambia el app-id (y el nombre del .desktop / metainfo / icono) si publicas
+# con tu propio usuario de GitHub.
+
+app-id: io.github.tuusuario.ModificadorMetadatos
+runtime: org.kde.Platform
+runtime-version: '6.12'
+sdk: org.kde.Sdk
+command: ModificadorDeMetadatos
+
+finish-args:
+  - --share=ipc
+  - --socket=fallback-x11
+  - --socket=wayland
+  # Acceso a la carpeta personal para leer los originales y crear las copias
+  # a su lado.
+  - --filesystem=home
+  # Red solo para consultar MusicBrainz / Cover Art Archive (lectura publica).
+  - --share=network
+
+modules:
+  # -------------------------------------------------------------------------
+  # utfcpp 4.0.5 (Boost Software License): cabeceras que necesita TagLib
+  # -------------------------------------------------------------------------
+  - name: utfcpp
+    buildsystem: cmake-ninja
+    builddir: true
+    sources:
+      - type: archive
+        url: https://github.com/nemtrif/utfcpp/archive/refs/tags/v4.0.5.tar.gz
+        sha256: ffc668a310e77607d393f3c18b32715f223da1eac4c4d6e0579a11df8e6b59cf
+    cleanup:
+      - /include
+      - /lib/cmake
+      - /share
+
+  # -------------------------------------------------------------------------
+  # TagLib 2.3.2 (LGPL-2.1 / MPL-1.1): lectura y escritura de etiquetas
+  # -------------------------------------------------------------------------
+  - name: taglib
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_SHARED_LIBS=ON
+      - -DBUILD_TESTING=OFF
+      - -DBUILD_BINDINGS=OFF
+      - -DBUILD_EXAMPLES=OFF
+      - -DVISIBILITY_HIDDEN=ON
+    sources:
+      - type: archive
+        url: https://github.com/taglib/taglib/archive/refs/tags/v2.3.2.tar.gz
+        sha256: cda2d6dac7f12a84e46fbb0907bb1a1ec0679e4722b5237576be5563e295244e
+    cleanup:
+      - /include
+      - /lib/pkgconfig
+      - /lib/cmake
+      - /share/doc
+
+  # -------------------------------------------------------------------------
+  # MeCab 0.996 (GPL/LGPL/BSD, se usa BSD): analizador morfologico japones
+  # -------------------------------------------------------------------------
+  - name: mecab
+    buildsystem: autotools
+    subdir: mecab
+    config-opts:
+      - --prefix=/app
+      - --enable-utf8-only
+      - --disable-static
+    sources:
+      - type: archive
+        url: https://github.com/taku910/mecab/archive/61b90ba6e669dc2d7d533d4a80d206f3b31d52b1.tar.gz
+        sha256: 7ad44f987ae0b7fd345c72a4b67e14dbe0f4bd1669d247a8aaeb0f15218a3fd1
+    cleanup:
+      - /include
+      - /lib/pkgconfig
+      - /share/man
+
+  # -------------------------------------------------------------------------
+  # ipadic 2.7.0 compilado en UTF-8 (condiciones tipo ICOT, permisivas)
+  # -------------------------------------------------------------------------
+  - name: ipadic
+    buildsystem: autotools
+    subdir: mecab-ipadic
+    config-opts:
+      - --with-charset=utf-8
+      - --with-mecab-config=/app/bin/mecab-config
+    build-commands:
+      - install -d /app/share/ModificadorDeMetadatos/ipadic
+      - install -m 644 sys.dic unk.dic char.bin matrix.bin dicrc COPYING AUTHORS /app/share/ModificadorDeMetadatos/ipadic/
+      - printf '; mecabrc minimo para Modificador de Metadatos\n' > /app/share/ModificadorDeMetadatos/ipadic/mecabrc
+    sources:
+      - type: archive
+        url: https://github.com/taku910/mecab/archive/61b90ba6e669dc2d7d533d4a80d206f3b31d52b1.tar.gz
+        sha256: 7ad44f987ae0b7fd345c72a4b67e14dbe0f4bd1669d247a8aaeb0f15218a3fd1
+
+  # -------------------------------------------------------------------------
+  # Aplicacion
+  # -------------------------------------------------------------------------
+  - name: modificador-metadatos
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_TESTING=OFF
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .git
+          - build
+          - build-*
+          - dist
+          - data/ipadic/sys.dic
+          - data/ipadic/unk.dic
+          - data/ipadic/char.bin
+          - data/ipadic/matrix.bin

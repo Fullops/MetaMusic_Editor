@@ -1,0 +1,883 @@
+{
+ "release-events": [
+  {
+   "area": {
+    "id": "525d4e18-3d00-31b9-a58b-a146a916de8f",
+    "disambiguation": "",
+    "name": "[Worldwide]",
+    "sort-name": "[Worldwide]",
+    "iso-3166-1-codes": [
+     "XW"
+    ],
+    "type": null,
+    "type-id": null
+   },
+   "date": "2020-08-05"
+  }
+ ],
+ "status": "Official",
+ "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+ "release-group": {
+  "genres": [
+   {
+    "name": "alternative r&b",
+    "count": 1,
+    "id": "4e03fb35-d571-4111-824d-88c9f8a3d0c9",
+    "disambiguation": ""
+   },
+   {
+    "disambiguation": "",
+    "name": "alternative rock",
+    "count": 1,
+    "id": "ceeaa283-5d7b-4202-8d1d-e25d116b2a18"
+   },
+   {
+    "count": 1,
+    "name": "j-pop",
+    "id": "eba7715e-ee26-4989-8d49-9db382955419",
+    "disambiguation": ""
+   },
+   {
+    "disambiguation": "",
+    "id": "d181e978-c908-4f33-b2a2-f7454d0cb2c1",
+    "name": "j-rock",
+    "count": 1
+   },
+   {
+    "count": 1,
+    "name": "pop rock",
+    "id": "797e2e85-5ffd-495c-a757-8b4079052f0e",
+    "disambiguation": ""
+   }
+  ],
+  "artist-credit": [
+   {
+    "joinphrase": "",
+    "name": "米津玄師",
+    "artist": {
+     "disambiguation": "",
+     "name": "米津玄師",
+     "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+     "sort-name": "Yonezu, Kenshi",
+     "country": "JP",
+     "type": "Person",
+     "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df"
+    }
+   }
+  ],
+  "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+  "secondary-types": [],
+  "id": "7bf1777c-48b4-491d-aaea-1405c8dd8845",
+  "first-release-date": "2020-08-05",
+  "secondary-type-ids": [],
+  "primary-type": "Album",
+  "disambiguation": "",
+  "title": "STRAY SHEEP"
+ },
+ "packaging": "None",
+ "text-representation": {
+  "language": null,
+  "script": null
+ },
+ "media": [
+  {
+   "title": "",
+   "format-id": "907a28d9-b3b2-3ef6-89a8-7b18d91d4794",
+   "tracks": [
+    {
+     "artist-credit": [
+      {
+       "joinphrase": "",
+       "name": "米津玄師",
+       "artist": {
+        "country": "JP",
+        "sort-name": "Yonezu, Kenshi",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "type": "Person",
+        "disambiguation": "",
+        "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+        "name": "米津玄師"
+       }
+      }
+     ],
+     "id": "7d562ac5-f241-41a5-a3df-b18b72782ff5",
+     "position": 1,
+     "title": "カムパネルラ",
+     "length": 235720,
+     "number": "1",
+     "recording": {
+      "first-release-date": "2020-08-05",
+      "length": 235720,
+      "video": false,
+      "genres": [],
+      "artist-credit": [
+       {
+        "artist": {
+         "name": "米津玄師",
+         "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+         "disambiguation": "",
+         "type": "Person",
+         "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+         "sort-name": "Yonezu, Kenshi",
+         "country": "JP"
+        },
+        "name": "米津玄師",
+        "joinphrase": ""
+       }
+      ],
+      "disambiguation": "",
+      "title": "カムパネルラ",
+      "id": "58934a6e-de23-40f9-9fe0-92e445d6031c"
+     }
+    },
+    {
+     "artist-credit": [
+      {
+       "name": "米津玄師",
+       "joinphrase": "",
+       "artist": {
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "type": "Person",
+        "sort-name": "Yonezu, Kenshi",
+        "country": "JP",
+        "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+        "name": "米津玄師",
+        "disambiguation": ""
+       }
+      }
+     ],
+     "id": "1ace8587-d99e-4f12-9d34-f6a673207c4d",
+     "length": 196386,
+     "recording": {
+      "id": "c8c99d65-25b7-4860-aa19-30ee75f90c6f",
+      "title": "Flamingo",
+      "disambiguation": "",
+      "artist-credit": [
+       {
+        "artist": {
+         "type": "Person",
+         "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+         "sort-name": "Yonezu, Kenshi",
+         "country": "JP",
+         "name": "米津玄師",
+         "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+         "disambiguation": ""
+        },
+        "name": "米津玄師",
+        "joinphrase": ""
+       }
+      ],
+      "genres": [],
+      "length": 196386,
+      "video": false,
+      "first-release-date": "2018-10-31"
+     },
+     "number": "2",
+     "position": 2,
+     "title": "Flamingo"
+    },
+    {
+     "id": "87642852-fa1e-49a9-9fed-9833752f6405",
+     "artist-credit": [
+      {
+       "joinphrase": "",
+       "name": "米津玄師",
+       "artist": {
+        "type": "Person",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "sort-name": "Yonezu, Kenshi",
+        "country": "JP",
+        "name": "米津玄師",
+        "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+        "disambiguation": ""
+       }
+      }
+     ],
+     "recording": {
+      "id": "fdfc897d-4529-4a90-849c-ddf2daa60097",
+      "title": "感電",
+      "artist-credit": [
+       {
+        "name": "米津玄師",
+        "joinphrase": "",
+        "artist": {
+         "type": "Person",
+         "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+         "country": "JP",
+         "sort-name": "Yonezu, Kenshi",
+         "name": "米津玄師",
+         "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+         "disambiguation": ""
+        }
+       }
+      ],
+      "disambiguation": "",
+      "genres": [],
+      "length": 264533,
+      "video": false,
+      "first-release-date": "2020-08-05"
+     },
+     "number": "3",
+     "length": 264533,
+     "title": "感電",
+     "position": 3
+    },
+    {
+     "artist-credit": [
+      {
+       "name": "米津玄師",
+       "joinphrase": " + ",
+       "artist": {
+        "sort-name": "Yonezu, Kenshi",
+        "country": "JP",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "type": "Person",
+        "disambiguation": "",
+        "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+        "name": "米津玄師"
+       }
+      },
+      {
+       "name": "野田洋次郎",
+       "joinphrase": "",
+       "artist": {
+        "type": "Person",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "country": "JP",
+        "sort-name": "Noda, Yōjirō",
+        "name": "野田洋次郎",
+        "id": "0a5c4b33-b2a8-4127-a3b5-f4f8b9a14d85",
+        "genres": [],
+        "disambiguation": ""
+       }
+      }
+     ],
+     "id": "d3ea4b22-79ba-4178-bd5b-d988fad859d6",
+     "length": 240253,
+     "recording": {
+      "title": "PLACEBO",
+      "id": "3d07ce22-b60c-4b50-be15-be21ece2c959",
+      "genres": [],
+      "disambiguation": "",
+      "artist-credit": [
+       {
+        "artist": {
+         "disambiguation": "",
+         "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+         "name": "米津玄師",
+         "country": "JP",
+         "sort-name": "Yonezu, Kenshi",
+         "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+         "type": "Person"
+        },
+        "name": "米津玄師",
+        "joinphrase": " + "
+       },
+       {
+        "artist": {
+         "id": "0a5c4b33-b2a8-4127-a3b5-f4f8b9a14d85",
+         "name": "野田洋次郎",
+         "disambiguation": "",
+         "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+         "type": "Person",
+         "country": "JP",
+         "sort-name": "Noda, Yōjirō"
+        },
+        "joinphrase": "",
+        "name": "野田洋次郎"
+       }
+      ],
+      "first-release-date": "2020-08-05",
+      "length": 240253,
+      "video": false
+     },
+     "number": "4",
+     "position": 4,
+     "title": "PLACEBO"
+    },
+    {
+     "title": "パプリカ",
+     "position": 5,
+     "recording": {
+      "first-release-date": "2020-02-03",
+      "video": false,
+      "length": 202666,
+      "title": "パプリカ",
+      "id": "8251f04a-66c4-4a45-bf81-df648e98b4d0",
+      "genres": [],
+      "artist-credit": [
+       {
+        "artist": {
+         "disambiguation": "",
+         "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+         "name": "米津玄師",
+         "country": "JP",
+         "sort-name": "Yonezu, Kenshi",
+         "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+         "type": "Person"
+        },
+        "joinphrase": "",
+        "name": "米津玄師"
+       }
+      ],
+      "disambiguation": ""
+     },
+     "number": "5",
+     "length": 202666,
+     "id": "2e1d7eb3-6cfe-4694-9f80-73a4377d0ec0",
+     "artist-credit": [
+      {
+       "artist": {
+        "name": "米津玄師",
+        "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+        "disambiguation": "",
+        "type": "Person",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "sort-name": "Yonezu, Kenshi",
+        "country": "JP"
+       },
+       "joinphrase": "",
+       "name": "米津玄師"
+      }
+     ]
+    },
+    {
+     "id": "2b4be761-7092-4354-b1db-b1c5ff934f49",
+     "artist-credit": [
+      {
+       "joinphrase": "",
+       "name": "米津玄師",
+       "artist": {
+        "disambiguation": "",
+        "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+        "name": "米津玄師",
+        "country": "JP",
+        "sort-name": "Yonezu, Kenshi",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "type": "Person"
+       }
+      }
+     ],
+     "recording": {
+      "video": false,
+      "length": 265333,
+      "first-release-date": "2019-09-11",
+      "id": "802f3ccc-145b-4c73-bfd4-aeb783913f84",
+      "title": "馬と鹿",
+      "disambiguation": "",
+      "artist-credit": [
+       {
+        "name": "米津玄師",
+        "joinphrase": "",
+        "artist": {
+         "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+         "name": "米津玄師",
+         "disambiguation": "",
+         "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+         "type": "Person",
+         "country": "JP",
+         "sort-name": "Yonezu, Kenshi"
+        }
+       }
+      ],
+      "genres": []
+     },
+     "number": "6",
+     "length": 265333,
+     "title": "馬と鹿",
+     "position": 6
+    },
+    {
+     "title": "優しい人",
+     "position": 7,
+     "number": "7",
+     "recording": {
+      "video": false,
+      "length": 208853,
+      "first-release-date": "2020-08-05",
+      "id": "49f6fce2-de13-4455-91e2-7ddb61b6aef6",
+      "title": "優しい人",
+      "artist-credit": [
+       {
+        "artist": {
+         "disambiguation": "",
+         "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+         "name": "米津玄師",
+         "sort-name": "Yonezu, Kenshi",
+         "country": "JP",
+         "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+         "type": "Person"
+        },
+        "name": "米津玄師",
+        "joinphrase": ""
+       }
+      ],
+      "disambiguation": "",
+      "genres": []
+     },
+     "length": 208853,
+     "id": "adaa474f-ee63-4d39-99f6-a25a93c6c66e",
+     "artist-credit": [
+      {
+       "artist": {
+        "type": "Person",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "country": "JP",
+        "sort-name": "Yonezu, Kenshi",
+        "name": "米津玄師",
+        "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+        "disambiguation": ""
+       },
+       "joinphrase": "",
+       "name": "米津玄師"
+      }
+     ]
+    },
+    {
+     "id": "2216d912-4aca-4730-bdb0-83a19a5701a5",
+     "artist-credit": [
+      {
+       "joinphrase": "",
+       "name": "米津玄師",
+       "artist": {
+        "name": "米津玄師",
+        "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+        "disambiguation": "",
+        "type": "Person",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "country": "JP",
+        "sort-name": "Yonezu, Kenshi"
+       }
+      }
+     ],
+     "recording": {
+      "artist-credit": [
+       {
+        "name": "米津玄師",
+        "joinphrase": "",
+        "artist": {
+         "disambiguation": "",
+         "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+         "name": "米津玄師",
+         "sort-name": "Yonezu, Kenshi",
+         "country": "JP",
+         "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+         "type": "Person"
+        }
+       }
+      ],
+      "disambiguation": "",
+      "genres": [],
+      "id": "79a8b80c-018d-4004-b3ff-cc10d21a3ddd",
+      "title": "Lemon",
+      "video": false,
+      "length": 255826,
+      "first-release-date": "2018-03-14"
+     },
+     "number": "8",
+     "length": 255826,
+     "title": "Lemon",
+     "position": 8
+    },
+    {
+     "recording": {
+      "id": "90188d81-aa71-4e10-b231-de6b49a8ab22",
+      "title": "まちがいさがし",
+      "disambiguation": "",
+      "artist-credit": [
+       {
+        "joinphrase": "",
+        "name": "米津玄師",
+        "artist": {
+         "name": "米津玄師",
+         "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+         "disambiguation": "",
+         "type": "Person",
+         "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+         "sort-name": "Yonezu, Kenshi",
+         "country": "JP"
+        }
+       }
+      ],
+      "genres": [],
+      "video": false,
+      "length": 267453,
+      "first-release-date": "2020-08-05"
+     },
+     "number": "9",
+     "length": 267453,
+     "title": "まちがいさがし",
+     "position": 9,
+     "id": "84d071ce-9329-4ab6-a911-86d73bfd397c",
+     "artist-credit": [
+      {
+       "name": "米津玄師",
+       "joinphrase": "",
+       "artist": {
+        "type": "Person",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "sort-name": "Yonezu, Kenshi",
+        "country": "JP",
+        "name": "米津玄師",
+        "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+        "disambiguation": ""
+       }
+      }
+     ]
+    },
+    {
+     "length": 242026,
+     "number": "10",
+     "recording": {
+      "genres": [],
+      "artist-credit": [
+       {
+        "joinphrase": "",
+        "name": "米津玄師",
+        "artist": {
+         "disambiguation": "",
+         "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+         "name": "米津玄師",
+         "sort-name": "Yonezu, Kenshi",
+         "country": "JP",
+         "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+         "type": "Person"
+        }
+       }
+      ],
+      "disambiguation": "",
+      "title": "ひまわり",
+      "id": "60a1ad14-afbe-494d-a856-e1cdeeab6695",
+      "first-release-date": "2020-08-05",
+      "length": 242026,
+      "video": false
+     },
+     "position": 10,
+     "title": "ひまわり",
+     "artist-credit": [
+      {
+       "name": "米津玄師",
+       "joinphrase": "",
+       "artist": {
+        "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+        "name": "米津玄師",
+        "disambiguation": "",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "type": "Person",
+        "sort-name": "Yonezu, Kenshi",
+        "country": "JP"
+       }
+      }
+     ],
+     "id": "d84327cd-8c0d-463c-b13d-0227a595a23f"
+    },
+    {
+     "id": "dbab20ec-93cf-4b58-8836-b733d571530d",
+     "artist-credit": [
+      {
+       "name": "米津玄師",
+       "joinphrase": "",
+       "artist": {
+        "type": "Person",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "country": "JP",
+        "sort-name": "Yonezu, Kenshi",
+        "name": "米津玄師",
+        "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+        "disambiguation": ""
+       }
+      }
+     ],
+     "title": "迷える羊",
+     "position": 11,
+     "recording": {
+      "title": "迷える羊",
+      "id": "f8c635a5-e37b-47f9-9f09-dd86cedbce55",
+      "genres": [],
+      "disambiguation": "",
+      "artist-credit": [
+       {
+        "artist": {
+         "type": "Person",
+         "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+         "country": "JP",
+         "sort-name": "Yonezu, Kenshi",
+         "name": "米津玄師",
+         "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+         "disambiguation": ""
+        },
+        "joinphrase": "",
+        "name": "米津玄師"
+       }
+      ],
+      "first-release-date": "2020-08-05",
+      "length": 226733,
+      "video": false
+     },
+     "number": "11",
+     "length": 226733
+    },
+    {
+     "length": 209573,
+     "recording": {
+      "length": 209573,
+      "video": false,
+      "first-release-date": "2020-08-05",
+      "artist-credit": [
+       {
+        "joinphrase": "",
+        "name": "米津玄師",
+        "artist": {
+         "disambiguation": "",
+         "name": "米津玄師",
+         "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+         "sort-name": "Yonezu, Kenshi",
+         "country": "JP",
+         "type": "Person",
+         "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df"
+        }
+       }
+      ],
+      "disambiguation": "",
+      "genres": [],
+      "id": "091877e6-f332-425a-b13f-f967f57f9fb4",
+      "title": "Décolleté"
+     },
+     "number": "12",
+     "position": 12,
+     "title": "Décolleté",
+     "artist-credit": [
+      {
+       "joinphrase": "",
+       "name": "米津玄師",
+       "artist": {
+        "country": "JP",
+        "sort-name": "Yonezu, Kenshi",
+        "type": "Person",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "disambiguation": "",
+        "name": "米津玄師",
+        "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046"
+       }
+      }
+     ],
+     "id": "1b7bf30f-702b-415b-be08-240e96b4e789"
+    },
+    {
+     "id": "27786c9b-715f-48d1-b304-53b6abc90716",
+     "artist-credit": [
+      {
+       "artist": {
+        "country": "JP",
+        "sort-name": "Yonezu, Kenshi",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "type": "Person",
+        "disambiguation": "",
+        "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+        "name": "米津玄師"
+       },
+       "joinphrase": "",
+       "name": "米津玄師"
+      }
+     ],
+     "recording": {
+      "video": false,
+      "length": 225213,
+      "first-release-date": "2018-10-31",
+      "id": "53e916d3-c69f-44fc-b239-b8e3f4cdaf17",
+      "title": "TEENAGE RIOT",
+      "artist-credit": [
+       {
+        "artist": {
+         "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+         "name": "米津玄師",
+         "disambiguation": "",
+         "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+         "type": "Person",
+         "sort-name": "Yonezu, Kenshi",
+         "country": "JP"
+        },
+        "name": "米津玄師",
+        "joinphrase": ""
+       }
+      ],
+      "disambiguation": "",
+      "genres": []
+     },
+     "number": "13",
+     "length": 225213,
+     "title": "TEENAGE RIOT",
+     "position": 13
+    },
+    {
+     "artist-credit": [
+      {
+       "name": "米津玄師",
+       "joinphrase": "",
+       "artist": {
+        "type": "Person",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "country": "JP",
+        "sort-name": "Yonezu, Kenshi",
+        "name": "米津玄師",
+        "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+        "disambiguation": ""
+       }
+      }
+     ],
+     "id": "77c5cbf0-9566-4e30-99ae-ddc573ffdce2",
+     "position": 14,
+     "title": "海の幽霊",
+     "length": 234466,
+     "recording": {
+      "first-release-date": "2019-06-03",
+      "video": false,
+      "length": 234466,
+      "genres": [],
+      "artist-credit": [
+       {
+        "name": "米津玄師",
+        "joinphrase": "",
+        "artist": {
+         "disambiguation": "",
+         "name": "米津玄師",
+         "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+         "country": "JP",
+         "sort-name": "Yonezu, Kenshi",
+         "type": "Person",
+         "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df"
+        }
+       }
+      ],
+      "disambiguation": "",
+      "title": "海の幽霊",
+      "id": "3bc8e5fc-567d-426d-a6ee-344c8e2279bf"
+     },
+     "number": "14"
+    },
+    {
+     "id": "f596f59c-9d3d-4e62-b4a2-75a287776d1b",
+     "artist-credit": [
+      {
+       "name": "米津玄師",
+       "joinphrase": "",
+       "artist": {
+        "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+        "name": "米津玄師",
+        "disambiguation": "",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "type": "Person",
+        "sort-name": "Yonezu, Kenshi",
+        "country": "JP"
+       }
+      }
+     ],
+     "title": "カナリヤ",
+     "position": 15,
+     "recording": {
+      "title": "カナリヤ",
+      "id": "7b99cbcd-7049-4998-a12e-fb1e6fdf75d4",
+      "genres": [],
+      "disambiguation": "",
+      "artist-credit": [
+       {
+        "joinphrase": "",
+        "name": "米津玄師",
+        "artist": {
+         "name": "米津玄師",
+         "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+         "disambiguation": "",
+         "type": "Person",
+         "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+         "country": "JP",
+         "sort-name": "Yonezu, Kenshi"
+        }
+       }
+      ],
+      "first-release-date": "2020-08-05",
+      "length": 298373,
+      "video": false
+     },
+     "number": "15",
+     "length": 298373
+    }
+   ],
+   "position": 1,
+   "format": "Digital Media",
+   "id": "71fd002c-0c30-4129-9c2b-dd0be72a775a",
+   "track-offset": 0,
+   "track-count": 15
+  }
+ ],
+ "id": "df0ebd2a-e7c5-4899-bdd0-c3a7ac437ec0",
+ "asin": null,
+ "country": "XW",
+ "quality": "normal",
+ "date": "2020-08-05",
+ "label-info": [],
+ "disambiguation": "Apple Digital Master",
+ "packaging-id": "119eba76-b343-3e02-a292-f0f00644bb9b",
+ "title": "STRAY SHEEP",
+ "artist-credit": [
+  {
+   "artist": {
+    "disambiguation": "",
+    "genres": [
+     {
+      "disambiguation": "",
+      "id": "ceeaa283-5d7b-4202-8d1d-e25d116b2a18",
+      "name": "alternative rock",
+      "count": 1
+     },
+     {
+      "disambiguation": "",
+      "id": "4bb4043a-0ee5-4b84-93fa-6ba4567a6ba0",
+      "count": 1,
+      "name": "contemporary r&b"
+     },
+     {
+      "id": "eba7715e-ee26-4989-8d49-9db382955419",
+      "count": 3,
+      "name": "j-pop",
+      "disambiguation": ""
+     },
+     {
+      "disambiguation": "",
+      "id": "d181e978-c908-4f33-b2a2-f7454d0cb2c1",
+      "count": 1,
+      "name": "j-rock"
+     },
+     {
+      "id": "911c7bbb-172d-4df8-9478-dbff4296e791",
+      "name": "pop",
+      "count": 1,
+      "disambiguation": ""
+     },
+     {
+      "id": "455f264b-db00-4716-991d-fbd32dc24523",
+      "count": 3,
+      "name": "singer-songwriter",
+      "disambiguation": ""
+     }
+    ],
+    "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+    "name": "米津玄師",
+    "country": "JP",
+    "sort-name": "Yonezu, Kenshi",
+    "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+    "type": "Person"
+   },
+   "name": "米津玄師",
+   "joinphrase": ""
+  }
+ ],
+ "barcode": "4547366465419",
+ "genres": [],
+ "cover-art-archive": {
+  "count": 0,
+  "back": false,
+  "artwork": false,
+  "front": false,
+  "darkened": false
+ }
+}

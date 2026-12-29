@@ -1,0 +1,16 @@
+# Compilaciones
+/build/
+/build-*/
+
+# Paquetes generados
+/dist/
+
+# Diccionario ipadic compilado (se regenera con scripts/build_ipadic.sh)
+/data/ipadic/sys.dic
+/data/ipadic/unk.dic
+/data/ipadic/char.bin
+/data/ipadic/matrix.bin
+
+# Ajustes del IDE
+*.user
+CMakeUserPresets.json

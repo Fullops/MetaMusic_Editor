@@ -1,0 +1,60 @@
+{
+ "created": "2026-12-29T17:00:00.000Z",
+ "count": 2,
+ "offset": 0,
+ "recordings": [
+  {
+   "id": "8aa1b14d-3913-4e9c-a437-3038a3f76de2",
+   "score": 100,
+   "title": "夜に駆ける",
+   "length": 295000,
+   "artist-credit": [
+    {
+     "name": "米津玄師",
+     "joinphrase": "",
+     "artist": {
+      "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+      "name": "米津玄師",
+      "sort-name": "Yonezu, Kenshi"
+     }
+    }
+   ],
+   "releases": [
+    {
+     "id": "df0ebd2a-e7c5-4899-bdd0-c3a7ac437ec0",
+     "title": "STRAY SHEEP",
+     "date": "2020-08-05",
+     "country": "XW",
+     "status": "Official",
+     "track-count": 15
+    }
+   ]
+  },
+  {
+   "id": "d88f3c5b-20ae-49cc-9626-ec7500ab3df1",
+   "score": 95,
+   "title": "夜に駆ける",
+   "length": 242000,
+   "artist-credit": [
+    {
+     "name": "別のアーティスト",
+     "joinphrase": "",
+     "artist": {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "name": "別のアーティスト"
+     }
+    }
+   ],
+   "releases": [
+    {
+     "id": "00000000-0000-0000-0000-000000000010",
+     "title": "カバー集",
+     "date": "2021-01-01",
+     "country": "JP",
+     "status": "Official",
+     "track-count": 10
+    }
+   ]
+  }
+ ]
+}

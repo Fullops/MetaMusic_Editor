@@ -1,0 +1,223 @@
+{
+ "created": "2026-12-29T17:02:57.571Z",
+ "count": 3,
+ "offset": 0,
+ "releases": [
+  {
+   "id": "dad6dbbe-68a8-4b31-8c60-2fd287360d50",
+   "score": 100,
+   "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+   "artist-credit-id": "dc83ce30-3d6d-3a7c-bf95-910d28e325d5",
+   "count": 2,
+   "title": "Lemon",
+   "status": "Official",
+   "disambiguation": "映像盤",
+   "text-representation": {
+    "language": "jpn",
+    "script": "Jpan"
+   },
+   "artist-credit": [
+    {
+     "name": "米津玄師",
+     "artist": {
+      "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+      "name": "米津玄師",
+      "sort-name": "Yonezu, Kenshi"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "6821e0d9-cdf8-4430-a556-9e999708d6cd",
+    "type-id": "d6038452-8ee0-3f68-affc-2de9a1ede0b9",
+    "primary-type-id": "d6038452-8ee0-3f68-affc-2de9a1ede0b9",
+    "title": "Lemon",
+    "primary-type": "Single"
+   },
+   "date": "2018-03-14",
+   "country": "JP",
+   "release-events": [
+    {
+     "date": "2018-03-14",
+     "area": {
+      "id": "2db42837-c832-3c27-b4a3-08198f75693c",
+      "name": "Japan",
+      "sort-name": "Japan",
+      "iso-3166-1-codes": [
+       "JP"
+      ]
+     }
+    }
+   ],
+   "barcode": "4547366349399",
+   "label-info": [
+    {
+     "catalog-number": "SRCL-9747",
+     "label": {
+      "id": "6bb88a42-87e9-48eb-97a2-4e15aea0929c",
+      "name": "Sony Music Records"
+     }
+    },
+    {
+     "catalog-number": "SRCL-9748",
+     "label": {
+      "id": "6bb88a42-87e9-48eb-97a2-4e15aea0929c",
+      "name": "Sony Music Records"
+     }
+    }
+   ],
+   "track-count": 13,
+   "media": [
+    {
+     "id": "7edc9741-a617-3672-8ede-afee8581151f",
+     "format": "CD",
+     "disc-count": 1,
+     "track-count": 3
+    },
+    {
+     "id": "822950f3-4c14-352b-8295-db978248a6e8",
+     "format": "DVD-Video",
+     "disc-count": 0,
+     "track-count": 10
+    }
+   ]
+  },
+  {
+   "id": "b92cfc89-bb7e-47dd-948f-f125ed145370",
+   "score": 100,
+   "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+   "packaging-id": "ec27701a-4a22-37f4-bfac-6616e0f9750a",
+   "artist-credit-id": "dc83ce30-3d6d-3a7c-bf95-910d28e325d5",
+   "count": 1,
+   "title": "Lemon",
+   "status": "Official",
+   "disambiguation": "通常盤",
+   "packaging": "Jewel Case",
+   "text-representation": {
+    "language": "jpn",
+    "script": "Jpan"
+   },
+   "artist-credit": [
+    {
+     "name": "米津玄師",
+     "artist": {
+      "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+      "name": "米津玄師",
+      "sort-name": "Yonezu, Kenshi"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "6821e0d9-cdf8-4430-a556-9e999708d6cd",
+    "type-id": "d6038452-8ee0-3f68-affc-2de9a1ede0b9",
+    "primary-type-id": "d6038452-8ee0-3f68-affc-2de9a1ede0b9",
+    "title": "Lemon",
+    "primary-type": "Single"
+   },
+   "date": "2018-03-14",
+   "country": "JP",
+   "release-events": [
+    {
+     "date": "2018-03-14",
+     "area": {
+      "id": "2db42837-c832-3c27-b4a3-08198f75693c",
+      "name": "Japan",
+      "sort-name": "Japan",
+      "iso-3166-1-codes": [
+       "JP"
+      ]
+     }
+    }
+   ],
+   "barcode": "4547366349405",
+   "asin": "B0794PFZ1F",
+   "label-info": [
+    {
+     "catalog-number": "SRCL-9749",
+     "label": {
+      "id": "6bb88a42-87e9-48eb-97a2-4e15aea0929c",
+      "name": "Sony Music Records"
+     }
+    }
+   ],
+   "track-count": 3,
+   "media": [
+    {
+     "id": "4d4490b4-583c-36fb-b949-b3352e90dc22",
+     "format": "CD",
+     "disc-count": 1,
+     "track-count": 3
+    }
+   ]
+  },
+  {
+   "id": "29df2f4d-7081-4474-b078-a83b46ccd354",
+   "score": 100,
+   "artist-credit-id": "dc83ce30-3d6d-3a7c-bf95-910d28e325d5",
+   "count": 1,
+   "title": "Lemon",
+   "disambiguation": "レモン盤",
+   "text-representation": {
+    "language": "jpn",
+    "script": "Jpan"
+   },
+   "artist-credit": [
+    {
+     "name": "米津玄師",
+     "artist": {
+      "id": "09d4a85c-4916-4b4e-bc96-c4cfcf371046",
+      "name": "米津玄師",
+      "sort-name": "Yonezu, Kenshi"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "6821e0d9-cdf8-4430-a556-9e999708d6cd",
+    "type-id": "d6038452-8ee0-3f68-affc-2de9a1ede0b9",
+    "primary-type-id": "d6038452-8ee0-3f68-affc-2de9a1ede0b9",
+    "title": "Lemon",
+    "primary-type": "Single"
+   },
+   "date": "2018-03-14",
+   "country": "JP",
+   "release-events": [
+    {
+     "date": "2018-03-14",
+     "area": {
+      "id": "2db42837-c832-3c27-b4a3-08198f75693c",
+      "name": "Japan",
+      "sort-name": "Japan",
+      "iso-3166-1-codes": [
+       "JP"
+      ]
+     }
+    }
+   ],
+   "barcode": "4547366349382",
+   "label-info": [
+    {
+     "catalog-number": "SRCL-9745",
+     "label": {
+      "id": "6bb88a42-87e9-48eb-97a2-4e15aea0929c",
+      "name": "Sony Music Records"
+     }
+    },
+    {
+     "catalog-number": "SRCL-9746",
+     "label": {
+      "id": "6bb88a42-87e9-48eb-97a2-4e15aea0929c",
+      "name": "Sony Music Records"
+     }
+    }
+   ],
+   "track-count": 3,
+   "media": [
+    {
+     "id": "61c89251-61c0-35f3-8126-edd552a20e68",
+     "format": "CD",
+     "disc-count": 1,
+     "track-count": 3
+    }
+   ]
+  }
+ ]
+}
