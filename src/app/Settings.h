@@ -27,6 +27,17 @@ public:
     bool omitReview = false;
     QString dictDir; // vacio = automatico
 
+    // Apariencia (porcentajes sobre la fuente/iconos del sistema)
+    int fontScale = 100; // 80..180
+    int iconScale = 100; // 80..160
+
+    // Interfaz
+    bool confirmRemoveFromList = true; // preguntar antes de quitar pistas de la lista
+    bool autoSaveRecovery = true;      // copia de recuperacion cada 30 s si hay cambios
+
+    // Proyectos recientes (rutas locales; no se exportan en la configuracion)
+    QStringList recentProjects;
+
     // Exportacion (ver ExportNaming en core/Exporter.h)
     int exportMode = 1;      // 0 = junto al archivo original, 1 = en una carpeta
     QString exportFolder;    // ultima carpeta de destino usada
@@ -34,7 +45,7 @@ public:
                               // 3 como en el origen, 4 personalizada
     QString exportFolderTemplate = QStringLiteral("{artist}/{album}");
     int exportNameMode = 2;  // 0 original, 1 original + sufijo, 2 "#. Titulo", 3 Titulo,
-                             // 4 Artista - Titulo, 5 "#. Nombre original", 6 personalizada
+                              // 4 Artista - Titulo, 5 "#. Nombre original", 6 personalizada
     QString exportSuffix = QStringLiteral(" [romaji]");
     QString exportNameTemplate = QStringLiteral("{track:02}. {title}");
     int collision = 0;       // 0 = renombrar (2), 1 = omitir, 2 = sobrescribir
@@ -47,6 +58,12 @@ public:
     bool mbAutoApply = true;      // aplicar sin preguntar si hay una unica coincidencia fiable
     bool mbDownloadCover = true;  // descargar portada del Cover Art Archive al aplicar
     bool mbWriteIds = true;       // escribir los IDs de MusicBrainz en los archivos nuevos
+
+    // Conversion de formato (FFmpeg)
+    QString ffmpegPath;                       // vacio = automatico
+    QString convTarget = QStringLiteral("mp3"); // ultimo formato destino elegido
+    int convProfile = 0;                      // 0 maxima calidad, 1 equilibrado, 2 reducido
+    bool convAdvanced = false;                // ultimo modo usado (simplificado/avanzado)
 
 private:
     bool convertTitle = true;

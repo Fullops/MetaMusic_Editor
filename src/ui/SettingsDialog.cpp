@@ -3,7 +3,9 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -12,24 +14,38 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QStandardPaths>
 #include <QTableWidget>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
+#include <algorithm>
+#include <functional>
+
 #include "app/AppPaths.h"
+#include "app/ConfigTransfer.h"
+#include "core/Converter.h"
+#include "ui/UiTheme.h"
 
 SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     : QDialog(parent), m_settings(current)
 {
+    m_fontScale = UiTheme::clampFontScale(current.fontScale);
+    m_iconScale = UiTheme::clampIconScale(current.iconScale);
+
     setWindowTitle(QStringLiteral("Ajustes"));
-    resize(660, 620);
+    resize(720, 680);
 
     auto *layout = new QVBoxLayout(this);
     auto *tabs = new QTabWidget;
     layout->addWidget(tabs, 1);
 
+    tabs->addTab(buildGeneralTab(), QStringLiteral("General"));
+    tabs->addTab(buildAppearanceTab(), QStringLiteral("Apariencia"));
+    tabs->addTab(buildConversionTab(), QStringLiteral("Conversión"));
+
     // ------------------------------------------------------------------
-    // Tab 1: Romanizacion y campos
+    // Tab: Romanizacion y campos
     // ------------------------------------------------------------------
     auto *romanTab = new QWidget;
     auto *romanLayout = new QVBoxLayout(romanTab);
@@ -37,11 +53,13 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     auto *romanGroup = new QGroupBox(QStringLiteral("Romanización (kanji/kana → romaji)"));
     auto *romanForm = new QFormLayout(romanGroup);
     m_style = new QComboBox;
+    m_style->setObjectName(QStringLiteral("romanStyleCombo"));
     m_style->addItem(QStringLiteral("Hepburn ASCII (Tokyo, Yoru ni Kakeru)"));
     m_style->addItem(QStringLiteral("Hepburn con macrones (Tōkyō, Yōru)"));
     m_style->addItem(QStringLiteral("Kunrei-shiki (Tôkyô, Yoru ni Kakeru)"));
     m_style->setCurrentIndex(qBound(0, static_cast<int>(current.style), 2));
     m_cap = new QComboBox;
+    m_cap->setObjectName(QStringLiteral("capitalizationCombo"));
     m_cap->addItem(QStringLiteral("Solo la primera letra del campo"));
     m_cap->addItem(QStringLiteral("Cada palabra"));
     m_cap->addItem(QStringLiteral("Sin cambios (minúsculas)"));
@@ -64,6 +82,7 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     for (int i = 0; i < 6; ++i) {
         m_fieldIds[i] = ids[i];
         m_fieldChecks[i] = new QCheckBox(Fields::label(ids[i]));
+        m_fieldChecks[i]->setObjectName(QStringLiteral("convertField_") + Fields::key(ids[i]));
         m_fieldChecks[i]->setChecked(current.convertField(ids[i]));
         fieldsLayout->addWidget(m_fieldChecks[i]);
     }
@@ -79,7 +98,7 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     tabs->addTab(romanTab, QStringLiteral("Romanización"));
 
     // ------------------------------------------------------------------
-    // Tab 2: Diccionario
+    // Tab: Diccionario
     // ------------------------------------------------------------------
     auto *dictTab = new QWidget;
     auto *dictLayout = new QVBoxLayout(dictTab);
@@ -87,6 +106,7 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     auto *dictForm = new QFormLayout(dictGroup);
     auto *dictRow = new QHBoxLayout;
     m_dictEdit = new QLineEdit(current.dictDir);
+    m_dictEdit->setObjectName(QStringLiteral("dictDirEdit"));
     m_dictEdit->setPlaceholderText(QStringLiteral("Automático (carpeta data/ipadic junto a la aplicación)"));
     auto *browseBtn = new QPushButton(QStringLiteral("Examinar…"));
     auto *autoBtn = new QPushButton(QStringLiteral("Automático"));
@@ -123,20 +143,24 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     mbForm->addRow(mbInfo);
 
     m_mbContact = new QLineEdit(current.mbContact);
+    m_mbContact->setObjectName(QStringLiteral("mbContactEdit"));
     m_mbContact->setPlaceholderText(QStringLiteral("https://github.com/tuusuario/MetaMusicEditor"));
     m_mbContact->setToolTip(QStringLiteral("Dato de contacto que MusicBrainz pide incluir en el User-Agent (una URL o un correo). No es un usuario ni una contraseña."));
     mbForm->addRow(QStringLiteral("Contacto (User-Agent):"), m_mbContact);
 
     m_mbAutoApply = new QCheckBox(QStringLiteral("Aplicar automáticamente si hay una única coincidencia fiable"));
+    m_mbAutoApply->setObjectName(QStringLiteral("mbAutoApplyCheck"));
     m_mbAutoApply->setChecked(current.mbAutoApply);
     m_mbAutoApply->setToolTip(QStringLiteral("Si se desmarca, el botón MusicBrainz siempre abre el diálogo para que elijas la coincidencia."));
     mbForm->addRow(m_mbAutoApply);
 
     m_mbDownloadCover = new QCheckBox(QStringLiteral("Descargar la portada del Cover Art Archive al aplicar"));
+    m_mbDownloadCover->setObjectName(QStringLiteral("mbDownloadCoverCheck"));
     m_mbDownloadCover->setChecked(current.mbDownloadCover);
     mbForm->addRow(m_mbDownloadCover);
 
     m_mbWriteIds = new QCheckBox(QStringLiteral("Escribir los IDs de MusicBrainz en los archivos nuevos"));
+    m_mbWriteIds->setObjectName(QStringLiteral("mbWriteIdsCheck"));
     m_mbWriteIds->setChecked(current.mbWriteIds);
     m_mbWriteIds->setToolTip(QStringLiteral("IDs compatibles con MusicBrainz Picard: permiten volver a consultar la misma edición y completar datos más adelante."));
     mbForm->addRow(m_mbWriteIds);
@@ -146,7 +170,7 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     tabs->addTab(mbTab, QStringLiteral("MusicBrainz"));
 
     // ------------------------------------------------------------------
-    // Tab 3: Correcciones
+    // Tab: Correcciones
     // ------------------------------------------------------------------
     auto *corrTab = new QWidget;
     auto *corrLayout = new QVBoxLayout(corrTab);
@@ -159,22 +183,19 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     corrLayout->addWidget(corrHint);
 
     m_table = new QTableWidget(0, 2);
+    m_table->setObjectName(QStringLiteral("correctionsTable"));
     m_table->setHorizontalHeaderLabels({ QStringLiteral("Japonés (texto original)"),
                                          QStringLiteral("Romaji") });
     m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     m_table->verticalHeader()->setVisible(false);
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
-    const auto corrections = Settings::loadCorrections();
-    for (const auto &c : corrections) {
-        const int r = m_table->rowCount();
-        m_table->insertRow(r);
-        m_table->setItem(r, 0, new QTableWidgetItem(c.first));
-        m_table->setItem(r, 1, new QTableWidgetItem(c.second));
-    }
+    setCorrections(Settings::loadCorrections());
     corrLayout->addWidget(m_table, 1);
 
     auto *corrButtons = new QHBoxLayout;
     auto *addBtn = new QPushButton(QStringLiteral("Añadir"));
+    addBtn->setObjectName(QStringLiteral("addCorrectionButton"));
+    UiTheme::markPrimary(addBtn);
     auto *removeBtn = new QPushButton(QStringLiteral("Quitar seleccionadas"));
     corrButtons->addWidget(addBtn);
     corrButtons->addWidget(removeBtn);
@@ -182,9 +203,12 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     corrLayout->addLayout(corrButtons);
     tabs->addTab(corrTab, QStringLiteral("Correcciones"));
 
+    tabs->addTab(buildBackupTab(), QStringLiteral("Copias"));
+
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     buttons->button(QDialogButtonBox::Ok)->setText(QStringLiteral("Guardar"));
     buttons->button(QDialogButtonBox::Cancel)->setText(QStringLiteral("Cancelar"));
+    UiTheme::markPrimary(buttons->button(QDialogButtonBox::Ok));
     layout->addWidget(buttons);
 
     connect(browseBtn, &QPushButton::clicked, this, &SettingsDialog::browseDictionary);
@@ -196,6 +220,334 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     connect(buttons, &QDialogButtonBox::rejected, this, &SettingsDialog::reject);
 
     updateDictionaryStatus();
+}
+
+QWidget *SettingsDialog::buildGeneralTab()
+{
+    auto *tab = new QWidget;
+    auto *layout = new QVBoxLayout(tab);
+    auto *group = new QGroupBox(QStringLiteral("Lista de pistas"));
+    auto *gl = new QVBoxLayout(group);
+
+    m_confirmRemove = new QCheckBox(QStringLiteral("Preguntar antes de quitar pistas de la lista (Supr)"));
+    m_confirmRemove->setObjectName(QStringLiteral("confirmRemoveCheck"));
+    m_confirmRemove->setChecked(m_settings.confirmRemoveFromList);
+    m_confirmRemove->setToolTip(QStringLiteral("Si lo desmarcas, «Supr» y «Quitar de la lista» quitarán las pistas sin preguntar."));
+    gl->addWidget(m_confirmRemove);
+
+    auto *hint = new QLabel(QStringLiteral(
+        "Al quitar una pista solo se saca de la lista de la sesión: los archivos del disco no se borran ni se modifican. "
+        "Si desmarcas esta casilla (o eliges «No volver a preguntar» en el aviso), podrás reactivar la pregunta aquí."));
+    hint->setWordWrap(true);
+    hint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    gl->addWidget(hint);
+    layout->addWidget(group);
+
+    auto *projectGroup = new QGroupBox(QStringLiteral("Proyectos y recuperación"));
+    auto *pl = new QVBoxLayout(projectGroup);
+    m_autoSave = new QCheckBox(QStringLiteral("Guardar copia de recuperación automática cada 30 s si hay cambios"));
+    m_autoSave->setObjectName(QStringLiteral("autoSaveRecoveryCheck"));
+    m_autoSave->setChecked(m_settings.autoSaveRecovery);
+    m_autoSave->setToolTip(QStringLiteral("Si el programa se cierra inesperadamente, al volver a abrirlo se ofrecerá restaurar la sesión. "
+                                          "La copia se guarda en la carpeta de configuración."));
+    pl->addWidget(m_autoSave);
+    auto *projectHint = new QLabel(QStringLiteral(
+        "Los proyectos (.mmproj) guardan las pistas cargadas, los cambios en memoria y su estado para continuar después "
+        "(Archivo → Guardar proyecto / Abrir proyecto). Los archivos originales nunca se modifican."));
+    projectHint->setWordWrap(true);
+    projectHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    pl->addWidget(projectHint);
+    layout->addWidget(projectGroup);
+
+    layout->addStretch(1);
+    return tab;
+}
+
+QWidget *SettingsDialog::buildAppearanceTab()
+{
+    auto *tab = new QWidget;
+    auto *layout = new QVBoxLayout(tab);
+
+    // --- Fuente ---
+    auto *fontGroup = new QGroupBox(QStringLiteral("Fuente"));
+    auto *fontLayout = new QVBoxLayout(fontGroup);
+
+    auto *familyInfo = new QLabel(QStringLiteral("Tipografía del sistema en uso: <b>%1</b>")
+                                      .arg(UiTheme::systemFontFamily().toHtmlEscaped()));
+    familyInfo->setObjectName(QStringLiteral("systemFontLabel"));
+    familyInfo->setTextFormat(Qt::RichText);
+    familyInfo->setWordWrap(true);
+    fontLayout->addWidget(familyInfo);
+
+    auto *familyHint = new QLabel(QStringLiteral(
+        "Se usa siempre la tipografía por defecto del sistema operativo (nunca se impone una fuente fija); "
+        "solo se añaden familias de respaldo para mostrar kanji y kana."));
+    familyHint->setWordWrap(true);
+    familyHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    fontLayout->addWidget(familyHint);
+
+    auto *fontRow = new QHBoxLayout;
+    fontRow->addWidget(new QLabel(QStringLiteral("Tamaño de la fuente:")));
+    auto *fontDown = new QPushButton(QStringLiteral("A−"));
+    fontDown->setObjectName(QStringLiteral("fontDecrease"));
+    fontDown->setToolTip(QStringLiteral("Disminuir el tamaño de la fuente (Ctrl + -)"));
+    m_fontValue = new QLabel;
+    m_fontValue->setObjectName(QStringLiteral("fontScaleValue"));
+    m_fontValue->setMinimumWidth(64);
+    m_fontValue->setAlignment(Qt::AlignCenter);
+    auto *fontUp = new QPushButton(QStringLiteral("A+"));
+    fontUp->setObjectName(QStringLiteral("fontIncrease"));
+    fontUp->setToolTip(QStringLiteral("Aumentar el tamaño de la fuente (Ctrl + +)"));
+    auto *fontResetBtn = new QPushButton(QStringLiteral("Restablecer"));
+    fontResetBtn->setObjectName(QStringLiteral("fontReset"));
+    fontResetBtn->setToolTip(QStringLiteral("Volver al 100 % (Ctrl + 0)"));
+    fontRow->addWidget(fontDown);
+    fontRow->addWidget(m_fontValue);
+    fontRow->addWidget(fontUp);
+    fontRow->addSpacing(8);
+    fontRow->addWidget(fontResetBtn);
+    fontRow->addStretch(1);
+    fontLayout->addLayout(fontRow);
+
+    auto *fontShortcuts = new QLabel(QStringLiteral(
+        "Atajos: Ctrl + + (aumentar), Ctrl + - (disminuir), Ctrl + 0 (restablecer). "
+        "Tamaño: de 80 % a 180 % en pasos de 10 %."));
+    fontShortcuts->setWordWrap(true);
+    fontShortcuts->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    fontLayout->addWidget(fontShortcuts);
+    layout->addWidget(fontGroup);
+
+    // --- Iconos ---
+    auto *iconGroup = new QGroupBox(QStringLiteral("Iconos"));
+    auto *iconLayout = new QVBoxLayout(iconGroup);
+    auto *iconHint = new QLabel(QStringLiteral(
+        "Afecta a los botones de icono de la interfaz (あ→A, ↶, ?) y al tamaño de la vista previa de la portada."));
+    iconHint->setWordWrap(true);
+    iconHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    iconLayout->addWidget(iconHint);
+
+    auto *iconRow = new QHBoxLayout;
+    iconRow->addWidget(new QLabel(QStringLiteral("Tamaño de los iconos:")));
+    auto *iconDown = new QPushButton(QStringLiteral("−"));
+    iconDown->setObjectName(QStringLiteral("iconDecrease"));
+    iconDown->setToolTip(QStringLiteral("Disminuir el tamaño de los iconos (Ctrl + Shift + -)"));
+    m_iconValue = new QLabel;
+    m_iconValue->setObjectName(QStringLiteral("iconScaleValue"));
+    m_iconValue->setMinimumWidth(64);
+    m_iconValue->setAlignment(Qt::AlignCenter);
+    auto *iconUp = new QPushButton(QStringLiteral("+"));
+    iconUp->setObjectName(QStringLiteral("iconIncrease"));
+    iconUp->setToolTip(QStringLiteral("Aumentar el tamaño de los iconos (Ctrl + Shift + +)"));
+    auto *iconResetBtn = new QPushButton(QStringLiteral("Restablecer"));
+    iconResetBtn->setObjectName(QStringLiteral("iconReset"));
+    iconResetBtn->setToolTip(QStringLiteral("Volver al 100 % (Ctrl + Shift + 0)"));
+    iconRow->addWidget(iconDown);
+    iconRow->addWidget(m_iconValue);
+    iconRow->addWidget(iconUp);
+    iconRow->addSpacing(8);
+    iconRow->addWidget(iconResetBtn);
+    iconRow->addStretch(1);
+    iconLayout->addLayout(iconRow);
+
+    auto *iconShortcuts = new QLabel(QStringLiteral(
+        "Atajos: Ctrl + Shift + + (aumentar), Ctrl + Shift + - (disminuir), Ctrl + Shift + 0 (restablecer). "
+        "Tamaño: de 80 % a 160 % en pasos de 10 %."));
+    iconShortcuts->setWordWrap(true);
+    iconShortcuts->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    iconLayout->addWidget(iconShortcuts);
+    layout->addWidget(iconGroup);
+
+    layout->addStretch(1);
+
+    connect(fontDown, &QPushButton::clicked, this, [this]() { adjustFontScale(-UiTheme::kFontScaleStep); });
+    connect(fontUp, &QPushButton::clicked, this, [this]() { adjustFontScale(UiTheme::kFontScaleStep); });
+    connect(fontResetBtn, &QPushButton::clicked, this, [this]() { m_fontScale = 100; updateAppearanceLabels(); });
+    connect(iconDown, &QPushButton::clicked, this, [this]() { adjustIconScale(-UiTheme::kIconScaleStep); });
+    connect(iconUp, &QPushButton::clicked, this, [this]() { adjustIconScale(UiTheme::kIconScaleStep); });
+    connect(iconResetBtn, &QPushButton::clicked, this, [this]() { m_iconScale = 100; updateAppearanceLabels(); });
+
+    updateAppearanceLabels();
+    return tab;
+}
+
+QWidget *SettingsDialog::buildConversionTab()
+{
+    auto *tab = new QWidget;
+    auto *layout = new QVBoxLayout(tab);
+    auto *group = new QGroupBox(QStringLiteral("FFmpeg (conversor de formato)"));
+    auto *form = new QFormLayout(group);
+
+    auto *row = new QHBoxLayout;
+    m_ffmpegEdit = new QLineEdit(m_settings.ffmpegPath);
+    m_ffmpegEdit->setObjectName(QStringLiteral("ffmpegPathEdit"));
+    m_ffmpegEdit->setPlaceholderText(QStringLiteral("Automático (integrado o en el PATH)"));
+    auto *browseBtn = new QPushButton(QStringLiteral("Examinar…"));
+    browseBtn->setObjectName(QStringLiteral("ffmpegBrowseButton"));
+    auto *autoBtn = new QPushButton(QStringLiteral("Automático"));
+    autoBtn->setObjectName(QStringLiteral("ffmpegAutoButton"));
+    row->addWidget(m_ffmpegEdit, 1);
+    row->addWidget(browseBtn);
+    row->addWidget(autoBtn);
+    form->addRow(QStringLiteral("Ruta de FFmpeg:"), row);
+
+    m_ffmpegStatus = new QLabel;
+    m_ffmpegStatus->setObjectName(QStringLiteral("ffmpegStatusLabel"));
+    m_ffmpegStatus->setWordWrap(true);
+    m_ffmpegStatus->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    form->addRow(m_ffmpegStatus);
+
+    auto *hint = new QLabel(QStringLiteral(
+        "En modo automático se busca, por este orden: tools/ffmpeg junto a la aplicación (incluido en los paquetes), "
+        "/usr/bin/ffmpeg del entorno Flatpak y ffmpeg en el PATH. Si indicas una ruta, se usa esa. "
+        "El conversor de formato necesita FFmpeg para recodificar el audio; el resto de la aplicación funciona sin él."));
+    hint->setWordWrap(true);
+    hint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    form->addRow(hint);
+    layout->addWidget(group);
+    layout->addStretch(1);
+
+    connect(browseBtn, &QPushButton::clicked, this, &SettingsDialog::browseFfmpeg);
+    connect(autoBtn, &QPushButton::clicked, this, &SettingsDialog::resetFfmpeg);
+    connect(m_ffmpegEdit, &QLineEdit::editingFinished, this, &SettingsDialog::updateFfmpegStatus);
+
+    updateFfmpegStatus();
+    return tab;
+}
+
+QWidget *SettingsDialog::buildBackupTab()
+{
+    auto *tab = new QWidget;
+    auto *layout = new QVBoxLayout(tab);
+
+    auto *settingsGroup = new QGroupBox(QStringLiteral("Configuración de la aplicación"));
+    auto *sl = new QVBoxLayout(settingsGroup);
+    auto *settingsHint = new QLabel(QStringLiteral(
+        "Exporta o importa todas las preferencias: apariencia (tamaño de fuente e iconos), confirmación al quitar pistas, "
+        "romanización y campos, opciones de guardado (destino, carpetas, nombres y colisiones), MusicBrainz y conversión. "
+        "No incluye las correcciones ni el tamaño/posición de la ventana ni las últimas carpetas usadas. "
+        "Al importar se valida todo el archivo antes de cambiar nada y se aplica al pulsar Guardar."));
+    settingsHint->setWordWrap(true);
+    settingsHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    sl->addWidget(settingsHint);
+    auto *srow = new QHBoxLayout;
+    auto *exportSettingsBtn = new QPushButton(QStringLiteral("Exportar configuración…"));
+    exportSettingsBtn->setObjectName(QStringLiteral("exportSettingsButton"));
+    auto *importSettingsBtn = new QPushButton(QStringLiteral("Importar configuración…"));
+    importSettingsBtn->setObjectName(QStringLiteral("importSettingsButton"));
+    srow->addWidget(exportSettingsBtn);
+    srow->addWidget(importSettingsBtn);
+    srow->addStretch(1);
+    sl->addLayout(srow);
+    layout->addWidget(settingsGroup);
+
+    auto *corrGroup = new QGroupBox(QStringLiteral("Correcciones de romanización"));
+    auto *cl = new QVBoxLayout(corrGroup);
+    auto *corrHint = new QLabel(QStringLiteral(
+        "Exporta la tabla de correcciones a JSON o CSV (UTF-8 con BOM, compatible con Excel; columnas from,to). "
+        "Al importar se valida el archivo y puedes reemplazar las correcciones existentes o añadir solo las nuevas "
+        "(sin duplicar el texto original). Los cambios se guardan al pulsar Guardar."));
+    corrHint->setWordWrap(true);
+    corrHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    cl->addWidget(corrHint);
+    auto *crow = new QHBoxLayout;
+    auto *exportCorrBtn = new QPushButton(QStringLiteral("Exportar correcciones…"));
+    exportCorrBtn->setObjectName(QStringLiteral("exportCorrectionsButton"));
+    auto *importCorrBtn = new QPushButton(QStringLiteral("Importar correcciones…"));
+    importCorrBtn->setObjectName(QStringLiteral("importCorrectionsButton"));
+    crow->addWidget(exportCorrBtn);
+    crow->addWidget(importCorrBtn);
+    crow->addStretch(1);
+    cl->addLayout(crow);
+    layout->addWidget(corrGroup);
+
+    m_backupStatus = new QLabel;
+    m_backupStatus->setObjectName(QStringLiteral("backupStatus"));
+    m_backupStatus->setWordWrap(true);
+    m_backupStatus->setStyleSheet(QStringLiteral("color: #15803d;"));
+    layout->addWidget(m_backupStatus);
+    layout->addStretch(1);
+
+    connect(exportSettingsBtn, &QPushButton::clicked, this, &SettingsDialog::onExportSettings);
+    connect(importSettingsBtn, &QPushButton::clicked, this, &SettingsDialog::onImportSettings);
+    connect(exportCorrBtn, &QPushButton::clicked, this, &SettingsDialog::onExportCorrections);
+    connect(importCorrBtn, &QPushButton::clicked, this, &SettingsDialog::onImportCorrections);
+    return tab;
+}
+
+void SettingsDialog::adjustFontScale(int delta)
+{
+    m_fontScale = UiTheme::clampFontScale(m_fontScale + delta);
+    updateAppearanceLabels();
+}
+
+void SettingsDialog::adjustIconScale(int delta)
+{
+    m_iconScale = UiTheme::clampIconScale(m_iconScale + delta);
+    updateAppearanceLabels();
+}
+
+void SettingsDialog::updateAppearanceLabels()
+{
+    if (m_fontValue)
+        m_fontValue->setText(QStringLiteral("%1 %").arg(m_fontScale));
+    if (m_iconValue)
+        m_iconValue->setText(QStringLiteral("%1 %").arg(m_iconScale));
+}
+
+void SettingsDialog::browseFfmpeg()
+{
+    const QString start = m_ffmpegEdit->text().trimmed().isEmpty()
+                              ? QDir::homePath()
+                              : QFileInfo(m_ffmpegEdit->text().trimmed()).absolutePath();
+#ifdef Q_OS_WIN
+    const QString filter = QStringLiteral("FFmpeg (ffmpeg.exe);;Ejecutables (*.exe);;Todos los archivos (*)");
+#else
+    const QString filter = QStringLiteral("Todos los archivos (*)");
+#endif
+    const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("Elegir el ejecutable de FFmpeg"),
+                                                      start, filter);
+    if (path.isEmpty())
+        return;
+    QString err;
+    if (!Converter::checkFfmpeg(path, nullptr, &err)) {
+        QMessageBox::warning(this, windowTitle(), err);
+        return;
+    }
+    m_ffmpegEdit->setText(QDir::cleanPath(path));
+    updateFfmpegStatus();
+}
+
+void SettingsDialog::resetFfmpeg()
+{
+    m_ffmpegEdit->clear();
+    updateFfmpegStatus();
+}
+
+void SettingsDialog::updateFfmpegStatus()
+{
+    if (!m_ffmpegStatus)
+        return;
+    const QString custom = m_ffmpegEdit->text().trimmed();
+    if (!custom.isEmpty() && !QFileInfo::exists(custom)) {
+        m_ffmpegStatus->setText(QStringLiteral("⚠ La ruta indicada no existe. Corrígela o pulsa «Automático»."));
+        m_ffmpegStatus->setStyleSheet(QStringLiteral("color: #b45309;"));
+        return;
+    }
+    const QString resolved = Converter::resolveFfmpeg(custom);
+    if (resolved.isEmpty()) {
+        m_ffmpegStatus->setText(QStringLiteral("✗ No se encontró FFmpeg. El conversor de formato no estará disponible hasta indicar su ruta."));
+        m_ffmpegStatus->setStyleSheet(QStringLiteral("color: #b91c1c;"));
+        return;
+    }
+    QString version;
+    QString err;
+    if (Converter::checkFfmpeg(resolved, &version, &err)) {
+        m_ffmpegStatus->setText(QStringLiteral("✓ En uso: %1\n%2").arg(QDir::toNativeSeparators(resolved), version));
+        m_ffmpegStatus->setStyleSheet(QStringLiteral("color: #15803d;"));
+    } else {
+        m_ffmpegStatus->setText(QStringLiteral("⚠ %1").arg(err));
+        m_ffmpegStatus->setStyleSheet(QStringLiteral("color: #b45309;"));
+    }
 }
 
 void SettingsDialog::updateDictionaryStatus()
@@ -273,6 +625,248 @@ QList<QPair<QString, QString>> SettingsDialog::correctionsFromTable() const
     return list;
 }
 
+QList<QPair<QString, QString>> SettingsDialog::corrections() const
+{
+    return correctionsFromTable();
+}
+
+void SettingsDialog::setCorrections(const QList<QPair<QString, QString>> &list)
+{
+    m_table->setRowCount(0);
+    for (const auto &c : list) {
+        const int r = m_table->rowCount();
+        m_table->insertRow(r);
+        m_table->setItem(r, 0, new QTableWidgetItem(c.first));
+        m_table->setItem(r, 1, new QTableWidgetItem(c.second));
+    }
+}
+
+Settings SettingsDialog::collectSettings() const
+{
+    Settings s = m_settings;
+    if (m_style)
+        s.style = static_cast<RomanizationStyle>(m_style->currentIndex());
+    if (m_cap)
+        s.capitalization = static_cast<Capitalization>(m_cap->currentIndex());
+    for (int i = 0; i < 6; ++i) {
+        if (m_fieldChecks[i])
+            s.setConvertField(m_fieldIds[i], m_fieldChecks[i]->isChecked());
+    }
+    if (m_dictEdit)
+        s.dictDir = m_dictEdit->text().trimmed();
+    if (m_mbContact)
+        s.mbContact = m_mbContact->text().trimmed();
+    if (m_mbAutoApply)
+        s.mbAutoApply = m_mbAutoApply->isChecked();
+    if (m_mbDownloadCover)
+        s.mbDownloadCover = m_mbDownloadCover->isChecked();
+    if (m_mbWriteIds)
+        s.mbWriteIds = m_mbWriteIds->isChecked();
+    if (m_confirmRemove)
+        s.confirmRemoveFromList = m_confirmRemove->isChecked();
+    if (m_autoSave)
+        s.autoSaveRecovery = m_autoSave->isChecked();
+    s.fontScale = m_fontScale;
+    s.iconScale = m_iconScale;
+    if (m_ffmpegEdit)
+        s.ffmpegPath = m_ffmpegEdit->text().trimmed();
+    return s;
+}
+
+Settings SettingsDialog::settings() const
+{
+    return collectSettings();
+}
+
+void SettingsDialog::applySettingsToUi(const Settings &imported)
+{
+    Settings s = imported;
+    // La carpeta del diccionario es propia de cada equipo: si la ruta
+    // importada no existe aqui, se conserva la configurada en este equipo.
+    if (!s.dictDir.trimmed().isEmpty() && !AppPaths::isValidDictionary(s.dictDir))
+        s.dictDir = m_settings.dictDir;
+    // Lo mismo con la ruta de FFmpeg: una ruta de otro equipo que no exista
+    // aqui no debe impedir guardar; se conserva la de este equipo (o automático).
+    if (!s.ffmpegPath.trimmed().isEmpty()) {
+        QString ffErr;
+        if (!Converter::checkFfmpeg(s.ffmpegPath.trimmed(), nullptr, &ffErr))
+            s.ffmpegPath = m_settings.ffmpegPath;
+    }
+    m_settings = s;
+    if (m_style)
+        m_style->setCurrentIndex(qBound(0, static_cast<int>(s.style), 2));
+    if (m_cap)
+        m_cap->setCurrentIndex(qBound(0, static_cast<int>(s.capitalization), 2));
+    for (int i = 0; i < 6; ++i) {
+        if (m_fieldChecks[i])
+            m_fieldChecks[i]->setChecked(s.convertField(m_fieldIds[i]));
+    }
+    if (m_dictEdit)
+        m_dictEdit->setText(s.dictDir);
+    if (m_mbContact)
+        m_mbContact->setText(s.mbContact);
+    if (m_mbAutoApply)
+        m_mbAutoApply->setChecked(s.mbAutoApply);
+    if (m_mbDownloadCover)
+        m_mbDownloadCover->setChecked(s.mbDownloadCover);
+    if (m_mbWriteIds)
+        m_mbWriteIds->setChecked(s.mbWriteIds);
+    if (m_confirmRemove)
+        m_confirmRemove->setChecked(s.confirmRemoveFromList);
+    if (m_autoSave)
+        m_autoSave->setChecked(s.autoSaveRecovery);
+    m_fontScale = UiTheme::clampFontScale(s.fontScale);
+    m_iconScale = UiTheme::clampIconScale(s.iconScale);
+    updateAppearanceLabels();
+    if (m_ffmpegEdit)
+        m_ffmpegEdit->setText(s.ffmpegPath);
+    updateFfmpegStatus();
+    updateDictionaryStatus();
+}
+
+bool SettingsDialog::exportSettingsFile(const QString &path, QString *error) const
+{
+    return ConfigTransfer::exportSettings(path, collectSettings(), error);
+}
+
+bool SettingsDialog::importSettingsFile(const QString &path, QString *error)
+{
+    Settings imported = collectSettings();
+    if (!ConfigTransfer::importSettings(path, &imported, error))
+        return false;
+    applySettingsToUi(imported);
+    return true;
+}
+
+bool SettingsDialog::exportCorrectionsFile(const QString &path, QString *error) const
+{
+    if (QFileInfo(path).suffix().toLower() == QLatin1String("csv"))
+        return ConfigTransfer::exportCorrectionsCsv(path, correctionsFromTable(), error);
+    return ConfigTransfer::exportCorrectionsJson(path, correctionsFromTable(), error);
+}
+
+bool SettingsDialog::importCorrectionsFile(const QString &path, bool replace, QString *error)
+{
+    QList<QPair<QString, QString>> imported;
+    if (!ConfigTransfer::importCorrections(path, &imported, error))
+        return false;
+    const QList<QPair<QString, QString>> merged =
+        ConfigTransfer::mergeCorrections(correctionsFromTable(), imported, replace);
+    setCorrections(merged);
+    if (m_backupStatus) {
+        m_backupStatus->setText(QStringLiteral("Se importaron %1 corrección(es) (%2). Pulsa Guardar para conservarlas.")
+                                    .arg(imported.size())
+                                    .arg(replace ? QStringLiteral("reemplazando las existentes")
+                                                 : QStringLiteral("añadidas a las existentes")));
+    }
+    return true;
+}
+
+void SettingsDialog::onExportSettings()
+{
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("Exportar configuración"),
+        QDir(dir).filePath(QStringLiteral("MetaMusicEditor-config.json")),
+        QStringLiteral("Configuración de MetaMusic Editor (*.json)"));
+    if (path.isEmpty())
+        return;
+    if (QFileInfo(path).suffix().isEmpty())
+        path += QStringLiteral(".json");
+    QString err;
+    if (!exportSettingsFile(path, &err)) {
+        QMessageBox::warning(this, windowTitle(), QStringLiteral("No se pudo exportar la configuración:\n%1").arg(err));
+        return;
+    }
+    const QString msg = QStringLiteral("Configuración exportada a %1").arg(QDir::toNativeSeparators(path));
+    if (m_backupStatus)
+        m_backupStatus->setText(msg);
+    QMessageBox::information(this, QStringLiteral("Exportar configuración"), msg);
+}
+
+void SettingsDialog::onImportSettings()
+{
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    const QString path = QFileDialog::getOpenFileName(
+        this, QStringLiteral("Importar configuración"), dir,
+        QStringLiteral("Configuración de MetaMusic Editor (*.json);;Todos los archivos (*)"));
+    if (path.isEmpty())
+        return;
+    Settings imported = collectSettings();
+    QString err;
+    if (!ConfigTransfer::importSettings(path, &imported, &err)) {
+        QMessageBox::warning(this, windowTitle(), QStringLiteral("No se pudo importar la configuración:\n\n%1").arg(err));
+        return;
+    }
+    const auto answer = QMessageBox::question(
+        this, QStringLiteral("Importar configuración"),
+        QStringLiteral("¿Importar la configuración de «%1»?\n\nSustituirá los ajustes actuales del diálogo "
+                       "(las correcciones no cambian). Se aplicará al pulsar Guardar.")
+            .arg(QFileInfo(path).fileName()),
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (answer != QMessageBox::Yes)
+        return;
+    applySettingsToUi(imported);
+    if (m_backupStatus)
+        m_backupStatus->setText(QStringLiteral("Configuración importada. Pulsa Guardar para aplicarla."));
+}
+
+void SettingsDialog::onExportCorrections()
+{
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    QString selectedFilter = QStringLiteral("JSON (*.json)");
+    QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("Exportar correcciones"),
+        QDir(dir).filePath(QStringLiteral("MetaMusicEditor-correcciones.json")),
+        QStringLiteral("JSON (*.json);;CSV para Excel (*.csv)"), &selectedFilter);
+    if (path.isEmpty())
+        return;
+    const QString suffix = QFileInfo(path).suffix().toLower();
+    const bool csv = suffix == QLatin1String("csv")
+                     || (suffix.isEmpty() && selectedFilter.contains(QStringLiteral("CSV")));
+    if (suffix.isEmpty())
+        path += csv ? QStringLiteral(".csv") : QStringLiteral(".json");
+    QString err;
+    if (!exportCorrectionsFile(path, &err)) {
+        QMessageBox::warning(this, windowTitle(), QStringLiteral("No se pudieron exportar las correcciones:\n%1").arg(err));
+        return;
+    }
+    const QString msg = QStringLiteral("Correcciones exportadas a %1").arg(QDir::toNativeSeparators(path));
+    if (m_backupStatus)
+        m_backupStatus->setText(msg);
+    QMessageBox::information(this, QStringLiteral("Exportar correcciones"), msg);
+}
+
+void SettingsDialog::onImportCorrections()
+{
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    const QString path = QFileDialog::getOpenFileName(
+        this, QStringLiteral("Importar correcciones"), dir,
+        QStringLiteral("Correcciones (*.json *.csv);;JSON (*.json);;CSV (*.csv);;Todos los archivos (*)"));
+    if (path.isEmpty())
+        return;
+    QList<QPair<QString, QString>> imported;
+    QString err;
+    if (!ConfigTransfer::importCorrections(path, &imported, &err)) {
+        QMessageBox::warning(this, windowTitle(), QStringLiteral("No se pudieron importar las correcciones:\n\n%1").arg(err));
+        return;
+    }
+    QMessageBox box(QMessageBox::Question, QStringLiteral("Importar correcciones"),
+                    QStringLiteral("El archivo contiene %1 corrección(es).\n¿Qué quieres hacer?")
+                        .arg(imported.size()),
+                    QMessageBox::NoButton, this);
+    QPushButton *replaceBtn = box.addButton(QStringLiteral("Reemplazar las existentes"), QMessageBox::AcceptRole);
+    QPushButton *appendBtn = box.addButton(QStringLiteral("Añadir a las existentes"), QMessageBox::ActionRole);
+    box.addButton(QStringLiteral("Cancelar"), QMessageBox::RejectRole);
+    box.exec();
+    if (box.clickedButton() != replaceBtn && box.clickedButton() != appendBtn)
+        return;
+    const bool replace = (box.clickedButton() == replaceBtn);
+    if (!importCorrectionsFile(path, replace, &err)) {
+        QMessageBox::warning(this, windowTitle(), QStringLiteral("No se pudieron importar las correcciones:\n\n%1").arg(err));
+    }
+}
+
 void SettingsDialog::accept()
 {
     const QString custom = m_dictEdit->text().trimmed();
@@ -281,17 +875,17 @@ void SettingsDialog::accept()
                              QStringLiteral("La carpeta de diccionario indicada no es válida (debe contener sys.dic, unk.dic y dicrc). Corrígela o pulsa «Automático»."));
         return;
     }
+    const QString ffmpeg = m_ffmpegEdit ? m_ffmpegEdit->text().trimmed() : QString();
+    if (!ffmpeg.isEmpty()) {
+        QString err;
+        if (!Converter::checkFfmpeg(ffmpeg, nullptr, &err)) {
+            QMessageBox::warning(this, windowTitle(),
+                                 QStringLiteral("La ruta de FFmpeg indicada no es válida (%1). Corrígela o pulsa «Automático».").arg(err));
+            return;
+        }
+    }
 
-    m_settings.style = static_cast<RomanizationStyle>(m_style->currentIndex());
-    m_settings.capitalization = static_cast<Capitalization>(m_cap->currentIndex());
-    for (int i = 0; i < 6; ++i)
-        m_settings.setConvertField(m_fieldIds[i], m_fieldChecks[i]->isChecked());
-    m_settings.dictDir = custom;
-
-    m_settings.mbContact = m_mbContact->text().trimmed();
-    m_settings.mbAutoApply = m_mbAutoApply->isChecked();
-    m_settings.mbDownloadCover = m_mbDownloadCover->isChecked();
-    m_settings.mbWriteIds = m_mbWriteIds->isChecked();
+    m_settings = collectSettings();
 
     if (!Settings::saveCorrections(correctionsFromTable())) {
         QMessageBox::warning(this, windowTitle(),

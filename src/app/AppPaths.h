@@ -15,6 +15,8 @@ bool isPortable();
 QString configDir();
 QString settingsFile();
 QString correctionsFile();
+// Copia de recuperacion automatica de la sesion/proyecto abierto.
+QString recoveryFile();
 
 // En modo instalado (no portable), si todavia no existen ajustes con el nombre
 // nuevo pero si con el nombre antiguo de la aplicacion

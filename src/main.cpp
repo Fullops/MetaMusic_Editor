@@ -1,14 +1,14 @@
 #include <QApplication>
 #include <QFile>
 #include <QFileInfo>
-#include <QFont>
 #include <QIcon>
-#include <QStyleFactory>
 #include <QTextStream>
 
 #include "app/AppPaths.h"
+#include "app/Settings.h"
 #include "translit/Romanizer.h"
 #include "ui/MainWindow.h"
+#include "ui/UiTheme.h"
 
 int main(int argc, char *argv[])
 {
@@ -19,33 +19,17 @@ int main(int argc, char *argv[])
     QApplication::setApplicationDisplayName(QStringLiteral("MetaMusic Editor"));
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/app.png")));
 
-    // Estilo Fusion: aspecto consistente en Windows y Linux.
-    if (QStyle *fusion = QStyleFactory::create(QStringLiteral("Fusion")))
-        QApplication::setStyle(fusion);
-
-    // Familias de respaldo para mostrar kanji y kana aunque la fuente principal
-    // de la interfaz no los incluya (Windows, Linux y Flatpak).
-    {
-        QFont font = QApplication::font();
-        QStringList families = font.families();
-        if (families.isEmpty() && !font.family().isEmpty())
-            families << font.family();
-        const QStringList fallbacks = {
-            QStringLiteral("Segoe UI"), QStringLiteral("Yu Gothic UI"), QStringLiteral("Meiryo"),
-            QStringLiteral("MS Gothic"), QStringLiteral("Noto Sans CJK JP"),
-            QStringLiteral("Noto Sans JP"), QStringLiteral("Noto Sans"), QStringLiteral("DejaVu Sans")
-        };
-        for (const QString &f : fallbacks) {
-            if (!families.contains(f))
-                families << f;
-        }
-        font.setFamilies(families);
-        QApplication::setFont(font);
-    }
-
     // Si venimos de la version anterior ("Modificador de Metadatos"), migrar
     // ajustes y correcciones una sola vez (solo en modo instalado).
     AppPaths::migrateLegacyConfigIfNeeded();
+
+    // Tema: estilo Fusion, tipografia por defecto del sistema (con respaldo CJK
+    // para kanji/kana), cursor de mano y escala de fuente/iconos guardada.
+    UiTheme::install();
+    {
+        const Settings s = Settings::load();
+        UiTheme::applyAppearance(s.fontScale, s.iconScale);
+    }
 
     if (qEnvironmentVariableIsSet("MM_DIAG")) {
         QFile f(qEnvironmentVariable("MM_DIAG"));
@@ -70,6 +54,9 @@ int main(int argc, char *argv[])
 
     MainWindow window;
     window.show();
+
+    // Si hay una copia de recuperacion de una sesion sin guardar, ofrecerla.
+    window.checkRecovery();
 
     // Archivos o carpetas pasados por linea de comandos.
     QStringList paths;

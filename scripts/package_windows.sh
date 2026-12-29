@@ -48,6 +48,51 @@ for dll in libtag-2.dll libmecab-2.dll libz-1.dll libiconv-2.dll \
     cp "$QT_BIN/$dll" "$STAGE/"
 done
 
+# 4b. FFmpeg incluido en tools/ffmpeg.exe (conversor de formato).
+#   - Si se define FFMPEG_EXE=/ruta/ffmpeg.exe se usa ese ejecutable.
+#   - Si existe tools/ffmpeg.exe en el repositorio se usa ese.
+#   - Si no, se descarga la build "essentials" de Gyan (~110 MB) en dist/cache.
+FFMPEG_EXE="${FFMPEG_EXE:-}"
+FFMPEG_LICENSE=""
+if [ -z "$FFMPEG_EXE" ] && [ -f "$ROOT/tools/ffmpeg.exe" ]; then
+    FFMPEG_EXE="$ROOT/tools/ffmpeg.exe"
+    [ -f "$ROOT/tools/LICENSE" ] && FFMPEG_LICENSE="$ROOT/tools/LICENSE"
+fi
+if [ -z "$FFMPEG_EXE" ]; then
+    CACHE="$DIST/cache"
+    ZIP="$CACHE/ffmpeg-release-essentials.zip"
+    EXTRACT="$CACHE/ffmpeg-extract"
+    mkdir -p "$CACHE"
+    if [ ! -f "$ZIP" ]; then
+        echo "== Descargando FFmpeg essentials (~110 MB)…"
+        curl -L --fail --retry 2 -o "$ZIP" \
+            "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" || {
+            echo "No se pudo descargar FFmpeg. Descárgalo a mano y ejecuta: FFMPEG_EXE=/ruta/ffmpeg.exe bash scripts/package_windows.sh"
+            exit 1
+        }
+    fi
+    rm -rf "$EXTRACT"
+    mkdir -p "$EXTRACT"
+    if command -v unzip >/dev/null 2>&1; then
+        unzip -q -o "$ZIP" -d "$EXTRACT"
+    else
+        ( cd "$EXTRACT" && powershell.exe -NoProfile -Command \
+            "Expand-Archive -LiteralPath '$(cygpath -w "$ZIP")' -DestinationPath '.' -Force" )
+    fi
+    FFMPEG_EXE="$(find "$EXTRACT" -type f -name 'ffmpeg.exe' | head -1)"
+    FFMPEG_LICENSE="$(find "$EXTRACT" -type f -name 'LICENSE' | head -1)"
+fi
+if [ -z "$FFMPEG_EXE" ] || [ ! -f "$FFMPEG_EXE" ]; then
+    echo "No se encontró ffmpeg.exe (revisa FFMPEG_EXE)."; exit 1
+fi
+mkdir -p "$STAGE/tools"
+cp "$FFMPEG_EXE" "$STAGE/tools/ffmpeg.exe"
+if [ -n "$FFMPEG_LICENSE" ] && [ -f "$FFMPEG_LICENSE" ]; then
+    cp "$FFMPEG_LICENSE" "$STAGE/licenses/FFmpeg-LICENSE.txt"
+else
+    cp "$ROOT/licenses/GPL-3.0.txt" "$STAGE/licenses/FFmpeg-LICENSE.txt"
+fi
+
 # 5. Versión portable: misma carpeta + portable.flag (ajustes en settings.ini junto al .exe)
 cp -r "$STAGE" "$PORTABLE"
 touch "$PORTABLE/portable.flag"

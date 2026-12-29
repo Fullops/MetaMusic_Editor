@@ -55,6 +55,15 @@ cmake -S . -B "$BUILD/app-build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
 cmake --build "$BUILD/app-build"
 DESTDIR="$APPDIR" cmake --install "$BUILD/app-build" --prefix /usr
 
+# 2b. FFmpeg incluido en usr/bin (el conversor de formato lo necesita).
+#   Se puede indicar otro binario con FFMPEG_BIN=/ruta/ffmpeg (p. ej. uno estatico).
+FFMPEG_BIN="${FFMPEG_BIN:-$(command -v ffmpeg || true)}"
+if [ -z "$FFMPEG_BIN" ] || [ ! -x "$FFMPEG_BIN" ]; then
+    echo "Falta ffmpeg (instala ffmpeg o define FFMPEG_BIN=/ruta/ffmpeg)."
+    exit 1
+fi
+install -D -m 755 "$FFMPEG_BIN" "$APPDIR/usr/bin/ffmpeg"
+
 # 3. linuxdeploy + plugin de Qt
 [ -f "$TOOLS/linuxdeploy-x86_64.AppImage" ] || curl -sL -o "$TOOLS/linuxdeploy-x86_64.AppImage" \
     https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage

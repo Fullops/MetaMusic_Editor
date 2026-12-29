@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QHash>
+#include <QImage>
+#include <QStringList>
 #include <QWidget>
 
 #include "core/Track.h"
@@ -21,9 +23,22 @@ public:
     explicit TrackEditorWidget(QWidget *parent = nullptr);
 
     // Recarga completa (null = sin pista). index/total se usan para el
-    // indicador "Pista X de Y" (index < 0 lo oculta).
+    // indicador "Pista X de Y" (index < 0 lo oculta). La portada se fija
+    // aparte con setCover()/setCoverLoading().
     void setTrack(const Track *track, int index = -1, int total = 0);
     void updateButtons(const Track &track); // solo visibilidad de botones
+
+    // Portada bajo demanda: `cacheKey` permite reutilizar la miniatura ya
+    // decodificada sin volver a leer/decodificar la imagen. Si data esta vacio
+    // y la clave esta en cache se usa la cache; si no, "Sin portada".
+    void setCover(const QByteArray &data, const QString &mime, const QString &cacheKey = QString());
+    void setCoverLoading();
+    bool hasCachedCover(const QString &cacheKey) const;
+    void clearCoverCache();
+
+    // Aplica la escala de fuente/iconos vigente (UiTheme) a la portada, los
+    // botones de icono y las alturas de los campos de texto.
+    void applyAppearance();
 
 signals:
     void fieldEdited(Field field, const QString &value);
@@ -39,12 +54,19 @@ private:
         QToolButton *convert = nullptr;
         QToolButton *revert = nullptr;
     };
+    struct CoverCacheEntry {
+        QImage image;        // ya escalada a 320 px como maximo
+        bool hasCover = false;
+    };
 
     QToolButton *makeSmallButton(const QString &text, const QString &objectName, const QString &tip);
     QWidget *makeButtonBox(QToolButton *convert, QToolButton *revert);
     QLineEdit *addLineRow(QGridLayout *grid, int row, Field field);
     void chooseCover();
-    void showCover(const QByteArray &data);
+    void renderCover();
+    void cacheCover(const QString &key, const CoverCacheEntry &entry);
+    void touchCoverKey(const QString &key);
+    void showHelp();
     bool isConvertibleField(Field field) const;
 
     QHash<int, LineControls> m_lines;
@@ -60,9 +82,19 @@ private:
     QLabel *m_coverPreview = nullptr;
     QPushButton *m_coverLoad = nullptr;
     QPushButton *m_coverClear = nullptr;
+    QLabel *m_coverHint = nullptr;
     QLabel *m_positionLabel = nullptr;
+    QToolButton *m_helpButton = nullptr;
     QLabel *m_hint = nullptr;
     QWidget *m_content = nullptr;
+
+    // Portada mostrada actualmente y cache LRU de miniaturas ya decodificadas.
+    QImage m_coverImage;
+    bool m_coverHasCover = false;
+    bool m_coverLoading = false;
+    QHash<QString, CoverCacheEntry> m_coverCache;
+    QStringList m_coverCacheOrder;
+    static constexpr int kCoverCacheMax = 16;
 
     Track m_trackCopy;
     bool m_hasTrack = false;

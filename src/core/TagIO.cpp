@@ -254,7 +254,7 @@ void writeId3v2MbIds(TagLib::ID3v2::Tag *tag, const TrackFields &f)
     addTxxx(kMbIdTxxxReleaseGroup, f.mbReleaseGroupId);
 }
 
-void readId3v2(TagLib::ID3v2::Tag *tag, TrackFields &f)
+void readId3v2(TagLib::ID3v2::Tag *tag, TrackFields &f, bool includeCover)
 {
     if (!tag)
         return;
@@ -282,19 +282,21 @@ void readId3v2(TagLib::ID3v2::Tag *tag, TrackFields &f)
     parseNumberPair(frameText("TRCK"), f.track, f.trackTotal);
     parseNumberPair(frameText("TPOS"), f.disc, f.discTotal);
 
-    const auto apicIt = tag->frameListMap().find(TagLib::ByteVector("APIC", 4));
-    if (apicIt != tag->frameListMap().end()) {
-        for (TagLib::ID3v2::Frame *frame : apicIt->second) {
-            auto *pic = dynamic_cast<TagLib::ID3v2::AttachedPictureFrame *>(frame);
-            if (!pic || pic->picture().isEmpty())
-                continue;
-            const bool front = (pic->type() == TagLib::ID3v2::AttachedPictureFrame::FrontCover);
-            if (front || f.cover.isEmpty()) {
-                f.cover = fromBV(pic->picture());
-                f.coverMime = cleanCoverMime(fromTag(pic->mimeType()));
+    if (includeCover) {
+        const auto apicIt = tag->frameListMap().find(TagLib::ByteVector("APIC", 4));
+        if (apicIt != tag->frameListMap().end()) {
+            for (TagLib::ID3v2::Frame *frame : apicIt->second) {
+                auto *pic = dynamic_cast<TagLib::ID3v2::AttachedPictureFrame *>(frame);
+                if (!pic || pic->picture().isEmpty())
+                    continue;
+                const bool front = (pic->type() == TagLib::ID3v2::AttachedPictureFrame::FrontCover);
+                if (front || f.cover.isEmpty()) {
+                    f.cover = fromBV(pic->picture());
+                    f.coverMime = cleanCoverMime(fromTag(pic->mimeType()));
+                }
+                if (front)
+                    break;
             }
-            if (front)
-                break;
         }
     }
 
@@ -388,7 +390,7 @@ void xiphSet(TagLib::Ogg::XiphComment *tag, const char *key, const QString &valu
 }
 
 void readXiph(TagLib::Ogg::XiphComment *tag, const TagLib::List<TagLib::FLAC::Picture *> &pictures,
-              TrackFields &f)
+              TrackFields &f, bool includeCover)
 {
     if (!tag)
         return;
@@ -422,16 +424,18 @@ void readXiph(TagLib::Ogg::XiphComment *tag, const TagLib::List<TagLib::FLAC::Pi
     if (f.lyrics.isEmpty())
         f.lyrics = xiphGet(tag, "UNSYNCEDLYRICS");
 
-    for (TagLib::FLAC::Picture *pic : pictures) {
-        if (!pic || pic->data().isEmpty())
-            continue;
-        const bool front = (pic->type() == TagLib::FLAC::Picture::FrontCover);
-        if (front || f.cover.isEmpty()) {
-            f.cover = fromBV(pic->data());
-            f.coverMime = cleanCoverMime(fromTag(pic->mimeType()));
+    if (includeCover) {
+        for (TagLib::FLAC::Picture *pic : pictures) {
+            if (!pic || pic->data().isEmpty())
+                continue;
+            const bool front = (pic->type() == TagLib::FLAC::Picture::FrontCover);
+            if (front || f.cover.isEmpty()) {
+                f.cover = fromBV(pic->data());
+                f.coverMime = cleanCoverMime(fromTag(pic->mimeType()));
+            }
+            if (front)
+                break;
         }
-        if (front)
-            break;
     }
 
     f.mbRecordingId = xiphGet(tag, kMbIdXiphRecording);
@@ -513,7 +517,7 @@ QString mp4Get(TagLib::MP4::Tag *tag, const char *key)
     return list.isEmpty() ? QString() : fromTag(list.front());
 }
 
-void readMp4(TagLib::MP4::Tag *tag, TrackFields &f)
+void readMp4(TagLib::MP4::Tag *tag, TrackFields &f, bool includeCover)
 {
     if (!tag)
         return;
@@ -543,7 +547,7 @@ void readMp4(TagLib::MP4::Tag *tag, TrackFields &f)
             f.discTotal = pair.second;
         }
     }
-    if (tag->contains("covr")) {
+    if (includeCover && tag->contains("covr")) {
         const TagLib::MP4::Item item = tag->item("covr");
         if (item.type() == TagLib::MP4::Item::Type::CoverArtList) {
             const TagLib::MP4::CoverArtList list = item.toCoverArtList();
@@ -648,7 +652,8 @@ bool isSupportedExtension(const QString &suffix)
     return supportedExtensions().contains(suffix.toLower());
 }
 
-bool read(const QString &path, const QString &suffix, TrackFields *out, QString *error, int *durationMs)
+bool read(const QString &path, const QString &suffix, TrackFields *out, QString *error, int *durationMs,
+          bool includeCover)
 {
     if (!out)
         return fail(error, QStringLiteral("Destino de lectura nulo."));
@@ -669,13 +674,14 @@ bool read(const QString &path, const QString &suffix, TrackFields *out, QString 
             TagLib::MPEG::File file(MM_FILE_ARG(path));
             if (!file.isValid())
                 return fail(error, QStringLiteral("No es un MP3 válido."));
-            readId3v2(file.ID3v2Tag(), *out);
+            readId3v2(file.ID3v2Tag(), *out, includeCover);
             setDuration(file.audioProperties());
         } else if (ext == QLatin1String("flac")) {
             TagLib::FLAC::File file(MM_FILE_ARG(path));
             if (!file.isValid())
                 return fail(error, QStringLiteral("No es un FLAC válido."));
-            readXiph(file.xiphComment(), file.pictureList(), *out);
+            const TagLib::List<TagLib::FLAC::Picture *> noPictures;
+            readXiph(file.xiphComment(), includeCover ? file.pictureList() : noPictures, *out, includeCover);
             setDuration(file.audioProperties());
         } else if (ext == QLatin1String("ogg")) {
             TagLib::Ogg::Vorbis::File file(MM_FILE_ARG(path));
@@ -683,8 +689,8 @@ bool read(const QString &path, const QString &suffix, TrackFields *out, QString 
                 return fail(error, QStringLiteral("No es un Ogg Vorbis válido."));
             TagLib::Ogg::XiphComment *tag = file.tag();
             const TagLib::List<TagLib::FLAC::Picture *> pics =
-                tag ? tag->pictureList() : TagLib::List<TagLib::FLAC::Picture *>();
-            readXiph(tag, pics, *out);
+                (includeCover && tag) ? tag->pictureList() : TagLib::List<TagLib::FLAC::Picture *>();
+            readXiph(tag, pics, *out, includeCover);
             setDuration(file.audioProperties());
         } else if (ext == QLatin1String("opus")) {
             TagLib::Ogg::Opus::File file(MM_FILE_ARG(path));
@@ -692,20 +698,20 @@ bool read(const QString &path, const QString &suffix, TrackFields *out, QString 
                 return fail(error, QStringLiteral("No es un Opus válido."));
             TagLib::Ogg::XiphComment *tag = file.tag();
             const TagLib::List<TagLib::FLAC::Picture *> pics =
-                tag ? tag->pictureList() : TagLib::List<TagLib::FLAC::Picture *>();
-            readXiph(tag, pics, *out);
+                (includeCover && tag) ? tag->pictureList() : TagLib::List<TagLib::FLAC::Picture *>();
+            readXiph(tag, pics, *out, includeCover);
             setDuration(file.audioProperties());
         } else if (ext == QLatin1String("m4a") || ext == QLatin1String("mp4")) {
             TagLib::MP4::File file(MM_FILE_ARG(path));
             if (!file.isValid())
                 return fail(error, QStringLiteral("No es un M4A/MP4 válido."));
-            readMp4(file.tag(), *out);
+            readMp4(file.tag(), *out, includeCover);
             setDuration(file.audioProperties());
         } else if (ext == QLatin1String("wav")) {
             TagLib::RIFF::WAV::File file(MM_FILE_ARG(path));
             if (!file.isValid())
                 return fail(error, QStringLiteral("No es un WAV válido."));
-            readId3v2(file.ID3v2Tag(), *out);
+            readId3v2(file.ID3v2Tag(), *out, includeCover);
             setDuration(file.audioProperties());
         } else {
             return fail(error, QStringLiteral("Formato no soportado: .%1").arg(ext));
@@ -715,6 +721,23 @@ bool read(const QString &path, const QString &suffix, TrackFields *out, QString 
     } catch (...) {
         return fail(error, QStringLiteral("Error desconocido al leer etiquetas."));
     }
+    return true;
+}
+
+bool readCover(const QString &path, const QString &suffix, QByteArray *outData, QString *outMime,
+               QString *error)
+{
+    if (outData)
+        outData->clear();
+    if (outMime)
+        outMime->clear();
+    TrackFields fields;
+    if (!read(path, suffix, &fields, error, nullptr, true))
+        return false;
+    if (outData)
+        *outData = fields.cover;
+    if (outMime)
+        *outMime = fields.coverMime;
     return true;
 }
 

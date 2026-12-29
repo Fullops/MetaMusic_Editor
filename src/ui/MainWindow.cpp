@@ -8,6 +8,7 @@
 #include <QDirIterator>
 #include <QDragEnterEvent>
 #include <QDropEvent>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
@@ -28,6 +29,7 @@
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QSplitter>
+#include <QStandardPaths>
 #include <QStatusBar>
 #include <QTableView>
 #include <QThread>
@@ -40,16 +42,25 @@
 #include <functional>
 
 #include "app/AppPaths.h"
+#include "core/ImportWorker.h"
+#include "core/ProjectFile.h"
 #include "core/TagIO.h"
-#include "ui/ReportDialog.h"
+#include "ui/ConverterDialog.h"
 #include "ui/MusicBrainzDialog.h"
+#include "ui/RemoveConfirmDialog.h"
+#include "ui/ReportDialog.h"
 #include "ui/SaveDialog.h"
 #include "ui/SettingsDialog.h"
+#include "ui/TaskProgressDialog.h"
 #include "ui/TrackEditorWidget.h"
 #include "ui/TrackTableModel.h"
+#include "ui/UiTheme.h"
 
 namespace {
 constexpr int kCoverNoteMax = 3;
+constexpr int kSyncImportThreshold = 20;  // mas archivos -> lectura en segundo plano
+constexpr int kCoverDelayMs = 120;        // retardo al leer portada al navegar
+constexpr int kAutoSaveIntervalMs = 30000; // copia de recuperacion periodica
 
 QString pathKey(const QString &path)
 {
@@ -61,80 +72,22 @@ QString pathKey(const QString &path)
 #endif
 }
 
-// Dialogo de progreso propio para la exportacion. QProgressDialog puede
-// ejecutar un bucle de eventos interno al llegar al maximo, lo que permitia
-// que la exportacion terminase de forma reentrante mientras aun se estaba
-// actualizando el dialogo (y provocaba fallos al guardar). Este dialogo no
-// procesa eventos en sus setters, asi que es seguro actualizarlo desde las
-// senales del hilo de trabajo.
-class ExportProgressDialog : public QDialog {
-public:
-    ExportProgressDialog(const QString &title, int total, QWidget *parent)
-        : QDialog(parent)
-    {
-        setWindowTitle(title);
-        setWindowModality(Qt::ApplicationModal);
-        setMinimumWidth(480);
-
-        auto *layout = new QVBoxLayout(this);
-        m_label = new QLabel(QStringLiteral("Preparando…"), this);
-        m_label->setWordWrap(true);
-        m_label->setMinimumHeight(36);
-        m_bar = new QProgressBar(this);
-        m_bar->setRange(0, qMax(1, total));
-        m_bar->setValue(0);
-        m_bar->setFormat(QStringLiteral("%v de %m"));
-        auto *row = new QHBoxLayout;
-        row->addStretch(1);
-        m_cancel = new QPushButton(QStringLiteral("Cancelar"), this);
-        row->addWidget(m_cancel);
-        layout->addWidget(m_label);
-        layout->addWidget(m_bar);
-        layout->addLayout(row);
-
-        connect(m_cancel, &QPushButton::clicked, this, [this]() {
-            m_cancel->setEnabled(false);
-            m_label->setText(QStringLiteral("Cancelando… se terminará el archivo en curso."));
-            if (onCancel)
-                onCancel();
-        });
+void setUniqueShortcuts(QAction *action, const QList<QKeySequence> &sequences)
+{
+    QList<QKeySequence> unique;
+    for (const QKeySequence &seq : sequences) {
+        if (!seq.isEmpty() && !unique.contains(seq))
+            unique << seq;
     }
-
-    void setProgress(int done, int total, const QString &name)
-    {
-        m_bar->setMaximum(qMax(1, total));
-        m_bar->setValue(done);
-        const int shown = qMin(done + 1, total);
-        m_label->setText(QStringLiteral("Procesando: %1\n%2 de %3").arg(name).arg(shown).arg(total));
-    }
-
-    void reject() override
-    {
-        // Cerrar con Esc o con la X equivale a pulsar Cancelar.
-        if (m_cancel->isEnabled())
-            m_cancel->click();
-    }
-
-    void closeEvent(QCloseEvent *event) override
-    {
-        event->ignore();
-        if (m_cancel->isEnabled())
-            m_cancel->click();
-    }
-
-    std::function<void()> onCancel;
-
-private:
-    QLabel *m_label = nullptr;
-    QProgressBar *m_bar = nullptr;
-    QPushButton *m_cancel = nullptr;
-};
+    action->setShortcuts(unique);
+}
 } // namespace
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
 {
     qRegisterMetaType<ExportReport>("ExportReport");
+    qRegisterMetaType<ImportResult>("ImportResult");
 
     setWindowTitle(QStringLiteral("MetaMusic Editor"));
     setWindowIcon(QIcon(QStringLiteral(":/icons/app.png")));
@@ -143,6 +96,18 @@ MainWindow::MainWindow(QWidget *parent)
 
     m_settings = Settings::load();
     m_romanOptions = m_settings.romanizerOptions();
+
+    // Tema global: Fusion, tipografia del sistema y color de acento azul.
+    UiTheme::install();
+    UiTheme::applyAppearance(m_settings.fontScale, m_settings.iconScale);
+
+    m_coverTimer = new QTimer(this);
+    m_coverTimer->setSingleShot(true);
+    connect(m_coverTimer, &QTimer::timeout, this, &MainWindow::onCoverTimerTimeout);
+
+    m_autoSaveTimer = new QTimer(this);
+    m_autoSaveTimer->setInterval(kAutoSaveIntervalMs);
+    connect(m_autoSaveTimer, &QTimer::timeout, this, [this]() { saveRecoveryNow(); });
 
     QString dictError;
     initRomanizer(&dictError);
@@ -154,6 +119,12 @@ MainWindow::MainWindow(QWidget *parent)
     buildUi();
     buildActions();
     restoreUiState();
+    connect(UiTheme::notifier(), &UiTheme::Notifier::appearanceChanged,
+            this, &MainWindow::onAppearanceChanged);
+    onAppearanceChanged();
+    updateRecentMenu();
+    updateWindowTitle();
+    updateAutoSaveTimer();
     updateActions();
 
     if (!m_romanizerReady) {
@@ -187,6 +158,8 @@ void MainWindow::buildUi()
     m_table->setAlternatingRowColors(true);
     m_table->setWordWrap(false);
     m_table->setShowGrid(false);
+    m_table->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    m_table->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_table->verticalHeader()->setVisible(false);
     m_table->verticalHeader()->setDefaultSectionSize(26);
@@ -250,6 +223,32 @@ void MainWindow::buildActions()
     toolbar->setFloatable(false);
     toolbar->setToolButtonStyle(Qt::ToolButtonTextOnly);
 
+    // Proyectos: guardar/reabrir la sesion completa (pistas, ediciones, estado).
+    m_actNewProject = new QAction(QStringLiteral("Nuevo proyecto"), this);
+    m_actNewProject->setObjectName(QStringLiteral("actionNewProject"));
+    m_actNewProject->setToolTip(QStringLiteral("Empezar una sesión nueva vacía"));
+    connect(m_actNewProject, &QAction::triggered, this, &MainWindow::onNewProject);
+
+    m_actOpenProject = new QAction(QStringLiteral("Abrir proyecto…"), this);
+    m_actOpenProject->setObjectName(QStringLiteral("actionOpenProject"));
+    m_actOpenProject->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+O")));
+    m_actOpenProject->setToolTip(QStringLiteral("Abrir un proyecto (.mmproj) para continuar donde lo dejaste — Ctrl+Alt+O"));
+    connect(m_actOpenProject, &QAction::triggered, this, &MainWindow::onOpenProject);
+
+    m_actSaveProject = new QAction(QStringLiteral("Guardar proyecto"), this);
+    m_actSaveProject->setObjectName(QStringLiteral("actionSaveProject"));
+    m_actSaveProject->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+S")));
+    m_actSaveProject->setToolTip(QStringLiteral("Guardar las pistas, los cambios y el estado en un proyecto (.mmproj) — Ctrl+Shift+S"));
+    connect(m_actSaveProject, &QAction::triggered, this, &MainWindow::onSaveProject);
+
+    m_actSaveProjectAs = new QAction(QStringLiteral("Guardar proyecto como…"), this);
+    m_actSaveProjectAs->setObjectName(QStringLiteral("actionSaveProjectAs"));
+    m_actSaveProjectAs->setToolTip(QStringLiteral("Guardar el proyecto en otro archivo (.mmproj)"));
+    connect(m_actSaveProjectAs, &QAction::triggered, this, &MainWindow::onSaveProjectAs);
+
+    m_recentMenu = new QMenu(QStringLiteral("Abrir reciente"), this);
+    m_recentMenu->setObjectName(QStringLiteral("recentProjectsMenu"));
+
     m_actAddFiles = new QAction(QStringLiteral("Añadir archivos…"), this);
     m_actAddFiles->setShortcut(QKeySequence::Open);
     m_actAddFiles->setToolTip(QStringLiteral("Añadir archivos de audio (MP3, FLAC, WAV, OGG, Opus, M4A/MP4) — Ctrl+O"));
@@ -293,6 +292,15 @@ void MainWindow::buildActions()
     m_actConvert->setVisible(false);
     connect(m_actConvert, &QAction::triggered, this, &MainWindow::onConvertClicked);
 
+    m_actConvertFormat = new QAction(QStringLiteral("Convertir formato…"), this);
+    m_actConvertFormat->setObjectName(QStringLiteral("actionConvertFormat"));
+    m_actConvertFormat->setToolTip(QStringLiteral(
+        "Convierte el audio a otro formato (MP3, FLAC, WAV, OGG Vorbis, Opus o M4A/AAC) con perfiles "
+        "simplificados (máxima calidad / equilibrado / reducido) u opciones avanzadas.\n"
+        "Actúa sobre las pistas seleccionadas si hay 2 o más; si no, sobre todas las cargadas.\n"
+        "Las etiquetas y la portada se copian al archivo convertido; el original no se modifica."));
+    connect(m_actConvertFormat, &QAction::triggered, this, &MainWindow::onConvertFormat);
+
     m_actUndo = new QAction(QStringLiteral("Deshacer conversión"), this);
     m_actUndo->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+Z")));
     m_actUndo->setToolTip(QStringLiteral("Devolver los campos convertidos a sus valores anteriores (solo en memoria; Ctrl+Shift+Z)"));
@@ -306,6 +314,48 @@ void MainWindow::buildActions()
     m_actSettings = new QAction(QStringLiteral("Ajustes…"), this);
     m_actSettings->setShortcut(QKeySequence(QStringLiteral("Ctrl+,")));
     connect(m_actSettings, &QAction::triggered, this, &MainWindow::onSettings);
+
+    // Accesibilidad: escala de fuente e iconos.
+    m_actFontIncrease = new QAction(QStringLiteral("Aumentar tamaño de fuente"), this);
+    m_actFontIncrease->setObjectName(QStringLiteral("actionFontIncrease"));
+    m_actFontDecrease = new QAction(QStringLiteral("Disminuir tamaño de fuente"), this);
+    m_actFontDecrease->setObjectName(QStringLiteral("actionFontDecrease"));
+    m_actFontReset = new QAction(QStringLiteral("Tamaño de fuente normal"), this);
+    m_actFontReset->setObjectName(QStringLiteral("actionFontReset"));
+    setUniqueShortcuts(m_actFontIncrease, { QKeySequence(QStringLiteral("Ctrl++")),
+                                            QKeySequence(Qt::CTRL | Qt::Key_Plus),
+                                            QKeySequence(Qt::CTRL | Qt::Key_Equal),
+                                            QKeySequence(QStringLiteral("Ctrl+=")) });
+    setUniqueShortcuts(m_actFontDecrease, { QKeySequence(QStringLiteral("Ctrl+-")),
+                                            QKeySequence(Qt::CTRL | Qt::Key_Minus) });
+    setUniqueShortcuts(m_actFontReset, { QKeySequence(Qt::CTRL | Qt::Key_0) });
+    connect(m_actFontIncrease, &QAction::triggered, this, &MainWindow::increaseFontScale);
+    connect(m_actFontDecrease, &QAction::triggered, this, &MainWindow::decreaseFontScale);
+    connect(m_actFontReset, &QAction::triggered, this, &MainWindow::resetFontScale);
+    for (QAction *a : { m_actFontIncrease, m_actFontDecrease, m_actFontReset }) {
+        a->setShortcutContext(Qt::WindowShortcut);
+        addAction(a);
+    }
+
+    m_actIconIncrease = new QAction(QStringLiteral("Aumentar tamaño de iconos"), this);
+    m_actIconIncrease->setObjectName(QStringLiteral("actionIconIncrease"));
+    m_actIconDecrease = new QAction(QStringLiteral("Disminuir tamaño de iconos"), this);
+    m_actIconDecrease->setObjectName(QStringLiteral("actionIconDecrease"));
+    m_actIconReset = new QAction(QStringLiteral("Tamaño de iconos normal"), this);
+    m_actIconReset->setObjectName(QStringLiteral("actionIconReset"));
+    setUniqueShortcuts(m_actIconIncrease, { QKeySequence(QStringLiteral("Ctrl+Shift++")),
+                                            QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Plus),
+                                            QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Equal) });
+    setUniqueShortcuts(m_actIconDecrease, { QKeySequence(QStringLiteral("Ctrl+Shift+-")),
+                                            QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Minus) });
+    setUniqueShortcuts(m_actIconReset, { QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_0) });
+    connect(m_actIconIncrease, &QAction::triggered, this, &MainWindow::increaseIconScale);
+    connect(m_actIconDecrease, &QAction::triggered, this, &MainWindow::decreaseIconScale);
+    connect(m_actIconReset, &QAction::triggered, this, &MainWindow::resetIconScale);
+    for (QAction *a : { m_actIconIncrease, m_actIconDecrease, m_actIconReset }) {
+        a->setShortcutContext(Qt::WindowShortcut);
+        addAction(a);
+    }
 
     // Quitar de la lista (Supr) solo cuando la tabla tiene el foco.
     m_actRemove = new QAction(QStringLiteral("Quitar de la lista"), this);
@@ -342,6 +392,7 @@ void MainWindow::buildActions()
     toolbar->addAction(m_actDetect);
     toolbar->addAction(m_actMusicBrainz);
     toolbar->addAction(m_actConvert);
+    toolbar->addAction(m_actConvertFormat);
     m_omitReview = new QCheckBox(QStringLiteral("Omitir revisión"));
     m_omitReview->setChecked(m_settings.omitReview);
     m_omitReview->setToolTip(QStringLiteral(
@@ -362,6 +413,12 @@ void MainWindow::buildActions()
 
     // Menu Archivo (descubribilidad y accesibilidad).
     QMenu *fileMenu = menuBar()->addMenu(QStringLiteral("&Archivo"));
+    fileMenu->addAction(m_actNewProject);
+    fileMenu->addAction(m_actOpenProject);
+    fileMenu->addMenu(m_recentMenu);
+    fileMenu->addAction(m_actSaveProject);
+    fileMenu->addAction(m_actSaveProjectAs);
+    fileMenu->addSeparator();
     fileMenu->addAction(m_actAddFiles);
     fileMenu->addAction(m_actAddFolder);
     fileMenu->addAction(m_actClear);
@@ -369,6 +426,7 @@ void MainWindow::buildActions()
     fileMenu->addAction(m_actDetect);
     fileMenu->addAction(m_actMusicBrainz);
     fileMenu->addAction(m_actConvert);
+    fileMenu->addAction(m_actConvertFormat);
     fileMenu->addAction(m_actUndo);
     fileMenu->addAction(m_actUndoMb);
     fileMenu->addSeparator();
@@ -385,6 +443,18 @@ void MainWindow::buildActions()
     editMenu->addSeparator();
     editMenu->addAction(m_actNextTrack);
     editMenu->addAction(m_actPrevTrack);
+
+    QMenu *viewMenu = menuBar()->addMenu(QStringLiteral("&Ver"));
+    viewMenu->addAction(m_actFontIncrease);
+    viewMenu->addAction(m_actFontDecrease);
+    viewMenu->addAction(m_actFontReset);
+    viewMenu->addSeparator();
+    viewMenu->addAction(m_actIconIncrease);
+    viewMenu->addAction(m_actIconDecrease);
+    viewMenu->addAction(m_actIconReset);
+    viewMenu->addSeparator();
+    QAction *appearance = viewMenu->addAction(QStringLiteral("Apariencia…"));
+    connect(appearance, &QAction::triggered, this, &MainWindow::onSettings);
 }
 
 void MainWindow::restoreUiState()
@@ -458,6 +528,331 @@ QString MainWindow::defaultOutputFolder() const
 }
 
 // ---------------------------------------------------------------------------
+// Proyectos, recuperacion y proyectos recientes
+// ---------------------------------------------------------------------------
+
+void MainWindow::updateWindowTitle()
+{
+    QString title = QStringLiteral("MetaMusic Editor");
+    if (!m_projectPath.isEmpty())
+        title = QFileInfo(m_projectPath).fileName() + QStringLiteral(" — ") + title;
+    else if (m_projectDirty)
+        title = QStringLiteral("Proyecto sin guardar — ") + title;
+    if (m_projectDirty)
+        title += QStringLiteral(" *");
+    setWindowTitle(title);
+}
+
+void MainWindow::markProjectDirty()
+{
+    m_recoveryDirty = true;
+    if (!m_projectDirty) {
+        m_projectDirty = true;
+        updateWindowTitle();
+    }
+    if (m_autoSaveTimer && m_settings.autoSaveRecovery && !m_autoSaveTimer->isActive())
+        m_autoSaveTimer->start(kAutoSaveIntervalMs);
+}
+
+void MainWindow::removeRecoveryFile()
+{
+    QFile::remove(AppPaths::recoveryFile());
+    m_recoveryDirty = false;
+}
+
+void MainWindow::updateAutoSaveTimer()
+{
+    if (!m_autoSaveTimer)
+        return;
+    if (m_settings.autoSaveRecovery) {
+        if (!m_autoSaveTimer->isActive())
+            m_autoSaveTimer->start(kAutoSaveIntervalMs);
+    } else {
+        m_autoSaveTimer->stop();
+    }
+}
+
+bool MainWindow::saveRecoveryNow()
+{
+    if (!m_settings.autoSaveRecovery || m_tracks.isEmpty() || isBusy())
+        return false;
+    if (!m_recoveryDirty)
+        return true;
+    QString err;
+    if (!ProjectFile::save(AppPaths::recoveryFile(), m_tracks, currentRow(), &err))
+        return false;
+    m_recoveryDirty = false;
+    return true;
+}
+
+void MainWindow::addRecentProject(const QString &path)
+{
+    const QString clean = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+    m_settings.recentProjects.removeAll(clean);
+    m_settings.recentProjects.prepend(clean);
+    while (m_settings.recentProjects.size() > 10)
+        m_settings.recentProjects.removeLast();
+    m_settings.save();
+    updateRecentMenu();
+}
+
+void MainWindow::updateRecentMenu()
+{
+    if (!m_recentMenu)
+        return;
+    m_recentMenu->clear();
+    QStringList valid;
+    for (const QString &p : m_settings.recentProjects) {
+        if (QFileInfo::exists(p))
+            valid << p;
+    }
+    if (valid.size() != m_settings.recentProjects.size()) {
+        m_settings.recentProjects = valid;
+        m_settings.save();
+    }
+    if (valid.isEmpty()) {
+        QAction *none = m_recentMenu->addAction(QStringLiteral("(sin proyectos recientes)"));
+        none->setEnabled(false);
+        return;
+    }
+    for (const QString &p : valid) {
+        const QFileInfo fi(p);
+        const QString label = fi.fileName() + QStringLiteral("  —  ") + QDir::toNativeSeparators(fi.absolutePath());
+        QAction *a = m_recentMenu->addAction(label);
+        a->setToolTip(QDir::toNativeSeparators(p));
+        connect(a, &QAction::triggered, this, [this, p]() {
+            if (isBusy() || !confirmDiscardCurrent(QStringLiteral("abrir otro proyecto")))
+                return;
+            QString err;
+            if (!loadProjectFile(p, &err)) {
+                QMessageBox::warning(this, QStringLiteral("Abrir proyecto"),
+                                     QStringLiteral("No se pudo abrir el proyecto:\n%1").arg(err));
+            }
+        });
+    }
+    m_recentMenu->addSeparator();
+    QAction *clear = m_recentMenu->addAction(QStringLiteral("Vaciar lista de recientes"));
+    connect(clear, &QAction::triggered, this, [this]() {
+        m_settings.recentProjects.clear();
+        m_settings.save();
+        updateRecentMenu();
+    });
+}
+
+bool MainWindow::saveProjectFile(const QString &path, QString *error)
+{
+    if (isBusy())
+        return false;
+    QString err;
+    if (!ProjectFile::save(path, m_tracks, currentRow(), &err)) {
+        if (error)
+            *error = err;
+        return false;
+    }
+    m_projectPath = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+    m_projectDirty = false;
+    removeRecoveryFile();
+    updateWindowTitle();
+    addRecentProject(m_projectPath);
+    updateActions();
+    return true;
+}
+
+void MainWindow::replaceTracks(QList<Track> tracks, int selectedRow, const QString &projectPath, bool dirty)
+{
+    if (m_coverTimer)
+        m_coverTimer->stop();
+    m_pendingCoverRow = -1;
+    m_lastEditorRow = -2;
+    m_tracks = std::move(tracks);
+    m_projectPath = projectPath;
+    m_projectDirty = dirty;
+    m_recoveryDirty = dirty;
+    if (m_editor)
+        m_editor->clearCoverCache();
+    m_model->refreshAll();
+    rebuildCounts();
+    if (m_tracks.isEmpty()) {
+        refreshEditor();
+    } else {
+        selectRow(qBound(0, selectedRow, static_cast<int>(m_tracks.size()) - 1));
+    }
+    updateWindowTitle();
+    updateActions();
+}
+
+bool MainWindow::loadProjectFile(const QString &path, QString *error)
+{
+    if (isBusy())
+        return false;
+    QList<Track> tracks;
+    int selectedRow = -1;
+    QStringList missing;
+    QString err;
+    if (!ProjectFile::load(path, &tracks, &selectedRow, &missing, &err)) {
+        if (error)
+            *error = err;
+        return false;
+    }
+    const QString clean = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+    replaceTracks(tracks, selectedRow, clean, false);
+    saveSettings();
+    addRecentProject(clean);
+    QString msg = QStringLiteral("Proyecto abierto: %1 pista(s).").arg(m_tracks.size());
+    if (!missing.isEmpty())
+        msg += QStringLiteral(" %1 archivo(s) original(es) no se encontraron en disco; sus metadatos se han restaurado igualmente.").arg(missing.size());
+    showStatus(msg, 15000);
+    return true;
+}
+
+bool MainWindow::saveProjectAsInteractive()
+{
+    if (isBusy())
+        return false;
+    QString startDir = m_projectPath.isEmpty()
+                           ? QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)
+                           : QFileInfo(m_projectPath).absolutePath();
+    if (startDir.isEmpty())
+        startDir = QDir::homePath();
+    const QString suggested = m_projectPath.isEmpty()
+                                  ? QDir(startDir).filePath(QStringLiteral("Mi proyecto.mmproj"))
+                                  : m_projectPath;
+    QString path = QFileDialog::getSaveFileName(this, QStringLiteral("Guardar proyecto"), suggested,
+                                                ProjectFile::fileFilter());
+    if (path.isEmpty())
+        return false;
+    if (QFileInfo(path).suffix().isEmpty())
+        path += QStringLiteral(".mmproj");
+    QString err;
+    if (!saveProjectFile(path, &err)) {
+        QMessageBox::warning(this, QStringLiteral("Guardar proyecto"),
+                             QStringLiteral("No se pudo guardar el proyecto:\n%1").arg(err));
+        return false;
+    }
+    showStatus(QStringLiteral("Proyecto guardado: %1").arg(QDir::toNativeSeparators(m_projectPath)), 12000);
+    return true;
+}
+
+bool MainWindow::saveProjectInteractive()
+{
+    if (!m_projectPath.isEmpty()) {
+        QString err;
+        if (!saveProjectFile(m_projectPath, &err)) {
+            QMessageBox::warning(this, QStringLiteral("Guardar proyecto"),
+                                 QStringLiteral("No se pudo guardar el proyecto:\n%1").arg(err));
+            return false;
+        }
+        showStatus(QStringLiteral("Proyecto guardado: %1").arg(QDir::toNativeSeparators(m_projectPath)), 12000);
+        return true;
+    }
+    return saveProjectAsInteractive();
+}
+
+bool MainWindow::promptUnsavedChanges(const QString &title, const QString &message)
+{
+    QMessageBox box(QMessageBox::Warning, title, message, QMessageBox::NoButton, this);
+    QPushButton *saveBtn = box.addButton(QStringLiteral("Guardar proyecto"), QMessageBox::AcceptRole);
+    QPushButton *discardBtn = box.addButton(QStringLiteral("No guardar"), QMessageBox::DestructiveRole);
+    QPushButton *cancelBtn = box.addButton(QStringLiteral("Cancelar"), QMessageBox::RejectRole);
+    box.setDefaultButton(saveBtn);
+    box.setEscapeButton(cancelBtn);
+    box.exec();
+    if (box.clickedButton() == saveBtn)
+        return saveProjectInteractive();
+    if (box.clickedButton() == discardBtn) {
+        removeRecoveryFile();
+        return true;
+    }
+    return false;
+}
+
+bool MainWindow::confirmDiscardCurrent(const QString &actionText)
+{
+    if (!m_projectDirty)
+        return true;
+    return promptUnsavedChanges(
+        QStringLiteral("Proyecto sin guardar"),
+        QStringLiteral("Hay cambios sin guardar en el proyecto actual.\n¿Quieres guardarlos antes de %1?")
+            .arg(actionText));
+}
+
+void MainWindow::onNewProject()
+{
+    if (isBusy())
+        return;
+    if (!confirmDiscardCurrent(QStringLiteral("empezar un proyecto nuevo")))
+        return;
+    replaceTracks(QList<Track>(), -1, QString(), false);
+    removeRecoveryFile();
+    showStatus(QStringLiteral("Proyecto nuevo. Añade archivos de audio para empezar."));
+}
+
+void MainWindow::onOpenProject()
+{
+    if (isBusy())
+        return;
+    if (!confirmDiscardCurrent(QStringLiteral("abrir otro proyecto")))
+        return;
+    const QString startDir = m_projectPath.isEmpty()
+                                 ? QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)
+                                 : QFileInfo(m_projectPath).absolutePath();
+    const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("Abrir proyecto"), startDir,
+                                                      ProjectFile::fileFilter());
+    if (path.isEmpty())
+        return;
+    QString err;
+    if (!loadProjectFile(path, &err)) {
+        QMessageBox::warning(this, QStringLiteral("Abrir proyecto"),
+                             QStringLiteral("No se pudo abrir el proyecto:\n%1").arg(err));
+    }
+}
+
+void MainWindow::onSaveProject()
+{
+    if (!isBusy())
+        saveProjectInteractive();
+}
+
+void MainWindow::onSaveProjectAs()
+{
+    if (!isBusy())
+        saveProjectAsInteractive();
+}
+
+void MainWindow::checkRecovery()
+{
+    const QString rec = AppPaths::recoveryFile();
+    if (!QFileInfo::exists(rec) || QFileInfo(rec).size() == 0)
+        return;
+    QList<Track> tracks;
+    int selectedRow = -1;
+    QStringList missing;
+    QString err;
+    if (!ProjectFile::load(rec, &tracks, &selectedRow, &missing, &err) || tracks.isEmpty()) {
+        removeRecoveryFile();
+        if (!err.isEmpty())
+            showStatus(QStringLiteral("La copia de recuperación estaba dañada y se descartó."), 12000);
+        return;
+    }
+    QMessageBox box(QMessageBox::Question, QStringLiteral("Recuperar sesión"),
+                    QStringLiteral("Se encontró una sesión sin guardar con %1 pista(s) (copia de recuperación automática).\n"
+                                   "¿Quieres restaurarla y continuar donde lo dejaste?").arg(tracks.size()),
+                    QMessageBox::NoButton, this);
+    QPushButton *restoreBtn = box.addButton(QStringLiteral("Restaurar"), QMessageBox::AcceptRole);
+    box.addButton(QStringLiteral("Descartar"), QMessageBox::DestructiveRole);
+    box.exec();
+    if (box.clickedButton() == restoreBtn) {
+        replaceTracks(tracks, selectedRow, QString(), true);
+        // La copia sigue en disco hasta guardar el proyecto o descartar al salir.
+        m_recoveryDirty = true;
+        updateWindowTitle();
+        showStatus(QStringLiteral("Sesión recuperada. Guarda el proyecto para conservarla."), 15000);
+    } else {
+        removeRecoveryFile();
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Carga de archivos
 // ---------------------------------------------------------------------------
 
@@ -483,11 +878,13 @@ void MainWindow::onAddFolder()
 
 void MainWindow::appendPaths(const QStringList &paths)
 {
+    if (isBusy())
+        return;
     QSet<QString> known;
     for (const Track &t : m_tracks)
         known.insert(pathKey(t.filePath));
 
-    QList<QPair<QString, QString>> candidates; // (archivo, rootDir)
+    QList<ImportCandidate> candidates;
     QStringList problems;
 
     for (const QString &raw : paths) {
@@ -496,6 +893,7 @@ void MainWindow::appendPaths(const QStringList &paths)
             problems << QStringLiteral("No existe: %1").arg(raw);
             continue;
         }
+        QList<ImportCandidate> foundCandidates;
         if (fi.isDir()) {
             const QString root = QDir::cleanPath(fi.absoluteFilePath());
             QStringList found;
@@ -509,11 +907,18 @@ void MainWindow::appendPaths(const QStringList &paths)
                 return QString::localeAwareCompare(a, b) < 0;
             });
             for (const QString &f : found)
-                candidates.append({ f, root });
+                foundCandidates.append({ f, root });
         } else if (fi.isFile() && Export::isSupportedExtension(fi.suffix())) {
-            candidates.append({ fi.absoluteFilePath(), QString() });
+            foundCandidates.append({ QDir::cleanPath(fi.absoluteFilePath()), QString() });
         } else {
             problems << QStringLiteral("Formato no soportado: %1").arg(fi.fileName());
+        }
+        for (const ImportCandidate &c : foundCandidates) {
+            const QString key = pathKey(c.filePath);
+            if (known.contains(key))
+                continue;
+            known.insert(key);
+            candidates.append(c);
         }
     }
 
@@ -525,35 +930,47 @@ void MainWindow::appendPaths(const QStringList &paths)
         return;
     }
 
+    // Lotes grandes: lectura en segundo plano con progreso y Cancelar.
+    if (candidates.size() > kSyncImportThreshold) {
+        if (!problems.isEmpty()) {
+            QStringList shown = problems.mid(0, 12);
+            if (problems.size() > shown.size())
+                shown << QStringLiteral("… y %1 más").arg(problems.size() - shown.size());
+            QMessageBox::warning(this, QStringLiteral("Añadir archivos"),
+                                 QStringLiteral("Incidencias:\n%1").arg(shown.join(QLatin1Char('\n'))));
+        }
+        startImport(candidates);
+        return;
+    }
+
+    // Lotes pequenos: lectura inmediata (sin portadas: carga diferida).
     QApplication::setOverrideCursor(Qt::WaitCursor);
     QList<Track> added;
-    for (const auto &c : candidates) {
-        const QString key = pathKey(c.first);
-        if (known.contains(key))
-            continue;
-        const QFileInfo fi(c.first);
+    for (const ImportCandidate &c : candidates) {
+        const QFileInfo fi(c.filePath);
         const QString suffix = fi.suffix().toLower();
         Track t;
         t.filePath = QDir::cleanPath(fi.absoluteFilePath());
-        t.rootDir = c.second;
+        t.rootDir = c.rootDir;
         t.suffix = suffix;
         QString err;
-        if (!TagIO::read(t.filePath, suffix, &t.original, &err, &t.durationMs)) {
+        if (!TagIO::read(t.filePath, suffix, &t.original, &err, &t.durationMs, false)) {
             problems << QStringLiteral("%1: %2").arg(fi.fileName(), err);
             continue;
         }
         t.current = t.original;
-        known.insert(key);
         added.append(t);
     }
     QApplication::restoreOverrideCursor();
 
+    const int firstAdded = static_cast<int>(m_tracks.size());
     if (!added.isEmpty()) {
-        const int first = static_cast<int>(m_tracks.size());
-        m_model->beginAppendRows(first, static_cast<int>(added.size()));
+        m_model->beginAppendRows(firstAdded, static_cast<int>(added.size()));
         for (const Track &t : added)
             m_tracks.append(t);
         m_model->endAppendRows();
+        rebuildCounts();
+        markProjectDirty();
         m_table->resizeColumnToContents(TrackTableModel::ColState);
 
         showStatus(QStringLiteral("Se añadieron %1 pista(s).").arg(added.size()));
@@ -569,7 +986,72 @@ void MainWindow::appendPaths(const QStringList &paths)
     }
     updateActions();
     if (!added.isEmpty() && currentRow() < 0)
-        selectRow(static_cast<int>(m_tracks.size()) - added.size());
+        selectRow(firstAdded);
+}
+
+void MainWindow::startImport(const QList<ImportCandidate> &candidates)
+{
+    if (candidates.isEmpty() || isBusy())
+        return;
+    auto *thread = new QThread(this);
+    auto *worker = new ImportWorker(candidates);
+    worker->moveToThread(thread);
+    m_importThread = thread;
+    m_importWorker = worker;
+
+    auto *progress = new TaskProgressDialog(QStringLiteral("Leyendo etiquetas"), candidates.size(), this);
+    progress->onCancel = [worker]() { worker->requestCancel(); };
+    progress->show();
+
+    connect(worker, &ImportWorker::progress, this,
+            [progress](int done, int total, const QString &name) { progress->setProgress(done, total, name); });
+    connect(worker, &ImportWorker::finished, this,
+            [this, progress, thread](const ImportResult &result) {
+                progress->hide();
+                progress->deleteLater();
+                thread->quit();
+                thread->wait();
+                thread->deleteLater();
+                m_importThread = nullptr;
+                m_importWorker = nullptr;
+                finishImport(result);
+            });
+    connect(thread, &QThread::finished, worker, &QObject::deleteLater);
+    connect(thread, &QThread::started, worker, &ImportWorker::run);
+    connect(thread, &QThread::finished, this, &MainWindow::updateActions);
+    thread->start();
+    updateActions();
+}
+
+void MainWindow::finishImport(const ImportResult &result)
+{
+    const int firstAdded = static_cast<int>(m_tracks.size());
+    if (!result.tracks.isEmpty()) {
+        m_model->beginAppendRows(firstAdded, static_cast<int>(result.tracks.size()));
+        for (const Track &t : result.tracks)
+            m_tracks.append(t);
+        m_model->endAppendRows();
+        rebuildCounts();
+        markProjectDirty();
+        m_table->resizeColumnToContents(TrackTableModel::ColState);
+        showStatus(result.cancelled
+                       ? QStringLiteral("Lectura cancelada: se añadieron %1 pista(s).").arg(result.tracks.size())
+                       : QStringLiteral("Se añadieron %1 pista(s).").arg(result.tracks.size()));
+    } else if (result.cancelled) {
+        showStatus(QStringLiteral("Lectura cancelada."));
+    }
+
+    if (!result.problems.isEmpty()) {
+        QStringList shown = result.problems.mid(0, 12);
+        if (result.problems.size() > shown.size())
+            shown << QStringLiteral("… y %1 más").arg(result.problems.size() - shown.size());
+        QMessageBox::warning(this, QStringLiteral("Algunos archivos no se pudieron añadir"),
+                             QStringLiteral("Se añadieron %1 pista(s).\n\nIncidencias:\n%2")
+                                 .arg(result.tracks.size()).arg(shown.join(QLatin1Char('\n'))));
+    }
+    updateActions();
+    if (!result.tracks.isEmpty() && currentRow() < 0)
+        selectRow(firstAdded);
 }
 
 // ---------------------------------------------------------------------------
@@ -617,11 +1099,146 @@ void MainWindow::selectRow(int row)
 void MainWindow::refreshEditor()
 {
     const int row = currentRow();
-    m_editor->setTrack(row >= 0 ? &m_tracks[row] : nullptr, row, static_cast<int>(m_tracks.size()));
+    m_lastEditorRow = row;
+    if (m_coverTimer)
+        m_coverTimer->stop();
+    m_pendingCoverRow = -1;
+    if (row < 0 || row >= m_tracks.size()) {
+        m_editor->setTrack(nullptr);
+        m_editor->setCover(QByteArray(), QString(), QString());
+        return;
+    }
+    const Track &t = m_tracks.at(row);
+    m_editor->setTrack(&t, row, static_cast<int>(m_tracks.size()));
+    refreshEditorCover();
+}
+
+void MainWindow::refreshEditorCover()
+{
+    const int row = currentRow();
+    if (row < 0 || row >= m_tracks.size() || row != m_lastEditorRow)
+        return;
+    const Track &t = m_tracks.at(row);
+    if (t.coverStored) {
+        // Portada cambiada/eliminada en memoria: siempre disponible.
+        m_editor->setCover(t.current.cover, t.current.coverMime, QString());
+        return;
+    }
+    const QString key = pathKey(t.filePath);
+    if (m_editor->hasCachedCover(key)) {
+        m_editor->setCover(QByteArray(), QString(), key);
+        return;
+    }
+    // Portada original bajo demanda: se pide tras una pequena pausa para no
+    // leer/decodificar portadas intermedias al navegar rapido entre pistas.
+    m_editor->setCoverLoading();
+    m_pendingCoverRow = row;
+    if (m_coverTimer)
+        m_coverTimer->start(kCoverDelayMs);
+}
+
+void MainWindow::onCoverTimerTimeout()
+{
+    const int row = m_pendingCoverRow;
+    m_pendingCoverRow = -1;
+    if (row < 0 || row >= m_tracks.size() || row != currentRow())
+        return;
+    const Track &t = m_tracks.at(row);
+    if (t.coverStored) {
+        refreshEditorCover();
+        return;
+    }
+    const QString key = pathKey(t.filePath);
+    if (m_editor->hasCachedCover(key)) {
+        m_editor->setCover(QByteArray(), QString(), key);
+        return;
+    }
+    QByteArray data;
+    QString mime;
+    QString err;
+    if (!TagIO::readCover(t.filePath, t.suffix, &data, &mime, &err)) {
+        data.clear();
+        mime.clear();
+    }
+    if (row == currentRow() && row < m_tracks.size()) {
+        if (m_tracks.at(row).coverStored) {
+            refreshEditorCover();
+            return;
+        }
+        m_editor->setCover(data, mime, key);
+    }
 }
 
 void MainWindow::refreshRow(int row)
 {
+    m_model->refreshRow(row);
+}
+
+quint8 MainWindow::enabledConvertMask() const
+{
+    quint8 mask = 0;
+    int i = 0;
+    for (Field f : Fields::kConvertible) {
+        if (m_settings.convertField(f))
+            mask |= static_cast<quint8>(1u << i);
+        ++i;
+    }
+    return mask;
+}
+
+quint8 MainWindow::trackFlags(const Track &t) const
+{
+    quint8 flags = 0;
+    const quint8 jp = t.jpMask();
+    if (jp != 0)
+        flags |= FlagWithJp;
+    if ((jp & enabledConvertMask()) != 0)
+        flags |= FlagEligible;
+    if (t.isModified())
+        flags |= FlagModified;
+    if (t.converted || !t.preConvert.isEmpty())
+        flags |= FlagConverted;
+    if (t.hasPreMb)
+        flags |= FlagMbUndo;
+    return flags;
+}
+
+void MainWindow::applyFlagDelta(quint8 flags, int delta)
+{
+    if (flags & FlagWithJp) m_counts.withJp += delta;
+    if (flags & FlagEligible) m_counts.eligible += delta;
+    if (flags & FlagModified) m_counts.modified += delta;
+    if (flags & FlagConverted) m_counts.converted += delta;
+    if (flags & FlagMbUndo) m_counts.mbUndo += delta;
+}
+
+void MainWindow::rebuildCounts()
+{
+    m_rowFlags.resize(static_cast<qsizetype>(m_tracks.size()));
+    m_counts = Counts();
+    for (int i = 0; i < m_tracks.size(); ++i) {
+        Track &t = m_tracks[i];
+        t.invalidateCache();
+        const quint8 f = trackFlags(t);
+        m_rowFlags[i] = f;
+        applyFlagDelta(f, 1);
+    }
+}
+
+void MainWindow::refreshRowState(int row)
+{
+    if (row < 0 || row >= m_tracks.size())
+        return;
+    Track &t = m_tracks[row];
+    t.invalidateCache();
+    if (row < m_rowFlags.size()) {
+        applyFlagDelta(m_rowFlags.at(row), -1);
+        const quint8 nf = trackFlags(t);
+        m_rowFlags[row] = nf;
+        applyFlagDelta(nf, 1);
+    } else {
+        rebuildCounts();
+    }
     m_model->refreshRow(row);
 }
 
@@ -652,32 +1269,82 @@ bool MainWindow::hasJapaneseInEnabled(const TrackFields &f) const
     return false;
 }
 
+bool MainWindow::isBusy() const
+{
+    return m_exportThread != nullptr || m_convThread != nullptr || m_importThread != nullptr;
+}
+
+void MainWindow::onAppearanceChanged()
+{
+    if (m_table && m_table->verticalHeader()) {
+        const int rowHeight = qMax(24, qRound(26.0 * UiTheme::fontScale() / 100.0));
+        m_table->verticalHeader()->setDefaultSectionSize(rowHeight);
+        m_table->resizeColumnToContents(TrackTableModel::ColState);
+    }
+    if (m_editor)
+        m_editor->applyAppearance();
+}
+
+void MainWindow::applyScaleChange()
+{
+    UiTheme::applyAppearance(m_settings.fontScale, m_settings.iconScale);
+    m_settings.save();
+    showStatus(QStringLiteral("Fuente: %1 % · iconos: %2 %")
+                   .arg(m_settings.fontScale).arg(m_settings.iconScale), 4000);
+}
+
+void MainWindow::increaseFontScale()
+{
+    m_settings.fontScale = UiTheme::clampFontScale(m_settings.fontScale + UiTheme::kFontScaleStep);
+    applyScaleChange();
+}
+
+void MainWindow::decreaseFontScale()
+{
+    m_settings.fontScale = UiTheme::clampFontScale(m_settings.fontScale - UiTheme::kFontScaleStep);
+    applyScaleChange();
+}
+
+void MainWindow::resetFontScale()
+{
+    m_settings.fontScale = 100;
+    applyScaleChange();
+}
+
+void MainWindow::increaseIconScale()
+{
+    m_settings.iconScale = UiTheme::clampIconScale(m_settings.iconScale + UiTheme::kIconScaleStep);
+    applyScaleChange();
+}
+
+void MainWindow::decreaseIconScale()
+{
+    m_settings.iconScale = UiTheme::clampIconScale(m_settings.iconScale - UiTheme::kIconScaleStep);
+    applyScaleChange();
+}
+
+void MainWindow::resetIconScale()
+{
+    m_settings.iconScale = 100;
+    applyScaleChange();
+}
+
 void MainWindow::updateActions()
 {
-    int withJp = 0;
-    int eligibleAll = 0;
-    int modified = 0;
-    int converted = 0;
-    bool hasMbUndo = false;
-    for (const Track &t : m_tracks) {
-        if (TrackUtil::hasJapaneseInConvertible(t.current))
-            ++withJp;
-        if (hasJapaneseInEnabled(t.current))
-            ++eligibleAll;
-        if (t.isModified())
-            ++modified;
-        if (t.converted || !t.preConvert.isEmpty())
-            ++converted;
-        if (t.hasPreMb)
-            hasMbUndo = true;
-    }
+    const bool busy = isBusy();
+    const int withJp = m_counts.withJp;
+    const int eligibleAll = m_counts.eligible;
+    const int modified = m_counts.modified;
+    const int converted = m_counts.converted;
+    const bool hasMbUndo = m_counts.mbUndo > 0;
 
     const QList<int> sel = selectedRows();
     const bool scopeSelection = sel.size() >= 2;
     int eligibleScope = 0;
     if (scopeSelection) {
+        const quint8 mask = enabledConvertMask();
         for (int row : sel) {
-            if (row >= 0 && row < m_tracks.size() && hasJapaneseInEnabled(m_tracks.at(row).current))
+            if (row >= 0 && row < m_tracks.size() && (m_tracks.at(row).jpMask() & mask) != 0)
                 ++eligibleScope;
         }
     } else {
@@ -687,28 +1354,46 @@ void MainWindow::updateActions()
     m_actConvert->setVisible(eligibleAll > 0 || (scopeSelection && eligibleScope > 0));
     if (scopeSelection) {
         m_actConvert->setText(QStringLiteral("Convertir a romaji (selección, %1)").arg(eligibleScope));
-        m_actConvert->setEnabled(eligibleScope > 0 && m_romanizerReady);
+        m_actConvert->setEnabled(eligibleScope > 0 && m_romanizerReady && !busy);
     } else {
         m_actConvert->setText(QStringLiteral("Convertir a romaji (todas, %1)").arg(eligibleAll));
-        m_actConvert->setEnabled(eligibleAll > 0 && m_romanizerReady);
+        m_actConvert->setEnabled(eligibleAll > 0 && m_romanizerReady && !busy);
     }
 
-    m_actDetect->setEnabled(!m_tracks.isEmpty());
-    m_actMusicBrainz->setEnabled(!m_tracks.isEmpty() && m_exportThread == nullptr);
+    const bool hasContent = !m_tracks.isEmpty() || !m_projectPath.isEmpty();
+    if (m_actNewProject)
+        m_actNewProject->setEnabled(!busy && hasContent);
+    if (m_actOpenProject)
+        m_actOpenProject->setEnabled(!busy);
+    if (m_actSaveProject)
+        m_actSaveProject->setEnabled(!busy && hasContent);
+    if (m_actSaveProjectAs)
+        m_actSaveProjectAs->setEnabled(!busy && hasContent);
+    if (m_actAddFiles)
+        m_actAddFiles->setEnabled(!busy);
+    if (m_actAddFolder)
+        m_actAddFolder->setEnabled(!busy);
+
+    m_actDetect->setEnabled(!m_tracks.isEmpty() && !busy);
+    m_actMusicBrainz->setEnabled(!m_tracks.isEmpty() && !busy);
     m_actUndoMb->setVisible(hasMbUndo);
-    m_actUndoMb->setEnabled(hasMbUndo);
-    m_actClear->setEnabled(!m_tracks.isEmpty());
-    m_actUndo->setEnabled(converted > 0);
+    m_actUndoMb->setEnabled(hasMbUndo && !busy);
+    m_actClear->setEnabled(!m_tracks.isEmpty() && !busy);
+    m_actUndo->setEnabled(converted > 0 && !busy);
+    if (m_actConvertFormat)
+        m_actConvertFormat->setEnabled(!m_tracks.isEmpty() && !busy);
     // Guardar siempre disponible mientras haya pistas: tambien se puede
     // volver a guardar justo despues de guardar.
-    m_actSave->setEnabled(!m_tracks.isEmpty() && m_exportThread == nullptr);
+    m_actSave->setEnabled(!m_tracks.isEmpty() && !busy);
     m_actSave->setText(modified > 0
                            ? QStringLiteral("Guardar como nuevos archivos (%1)…").arg(modified)
                            : QStringLiteral("Guardar como nuevos archivos…"));
-    m_omitReview->setEnabled(eligibleAll > 0);
+    m_omitReview->setEnabled(eligibleAll > 0 && !busy);
 
     QString summary = QStringLiteral("%1 pista(s) · %2 con japonés").arg(m_tracks.size()).arg(withJp);
-    if (!m_romanizerReady)
+    if (m_romanizerReady)
+        summary += QStringLiteral(" · %1 modificada(s)").arg(modified);
+    else
         summary += QStringLiteral(" · sin diccionario");
     m_summaryLabel->setText(summary);
 }
@@ -724,7 +1409,11 @@ void MainWindow::showStatus(const QString &text, int timeout)
 
 void MainWindow::onSelectionChanged()
 {
-    refreshEditor();
+    const int row = currentRow();
+    // selectionChanged y currentRowChanged llegan por el mismo cambio: solo
+    // recargamos el editor (y su portada) si de verdad cambio la pista actual.
+    if (row != m_lastEditorRow)
+        refreshEditor();
     updateActions();
 }
 
@@ -739,7 +1428,8 @@ void MainWindow::onFieldEdited(Field field, const QString &value)
     Fields::setText(t.current, field, value);
     t.preConvert.remove(static_cast<int>(field));
     m_editor->updateButtons(t);
-    refreshRow(row);
+    refreshRowState(row);
+    markProjectDirty();
     updateActions();
 }
 
@@ -758,7 +1448,8 @@ void MainWindow::onNumberEdited(Field field, int value)
     case Field::DiscTotal:  if (f.discTotal == value) return; f.discTotal = value; break;
     default: return;
     }
-    refreshRow(row);
+    refreshRowState(row);
+    markProjectDirty();
     updateActions();
 }
 
@@ -770,8 +1461,11 @@ void MainWindow::onCoverChanged(const QByteArray &data, const QString &mime)
     Track &t = m_tracks[row];
     t.current.cover = data;
     t.current.coverMime = mime;
-    refreshRow(row);
-    m_editor->setTrack(&t);
+    t.coverStored = true;
+    t.coverDirty = true;
+    refreshRowState(row);
+    refreshEditor();
+    markProjectDirty();
     updateActions();
 }
 
@@ -783,8 +1477,11 @@ void MainWindow::onCoverCleared()
     Track &t = m_tracks[row];
     t.current.cover.clear();
     t.current.coverMime.clear();
-    refreshRow(row);
-    m_editor->setTrack(&t);
+    t.coverStored = true;
+    t.coverDirty = true;
+    refreshRowState(row);
+    refreshEditor();
+    markProjectDirty();
     updateActions();
 }
 
@@ -845,8 +1542,9 @@ void MainWindow::onFieldConvertRequested(Field field)
         if (!t.warnings.contains(note))
             t.warnings.append(note);
     }
-    refreshRow(row);
-    m_editor->setTrack(&t);
+    refreshRowState(row);
+    refreshEditor();
+    markProjectDirty();
     updateActions();
     if (w.isEmpty())
         showStatus(QStringLiteral("%1: «%2» → «%3»").arg(Fields::label(field), before, after), 10000);
@@ -868,8 +1566,9 @@ void MainWindow::onFieldRevertRequested(Field field)
         t.converted = false;
         t.warnings.clear();
     }
-    refreshRow(row);
-    m_editor->setTrack(&t);
+    refreshRowState(row);
+    refreshEditor();
+    markProjectDirty();
     updateActions();
     showStatus(QStringLiteral("%1 restaurado a «%2».").arg(Fields::label(field), old));
 }
@@ -880,28 +1579,21 @@ void MainWindow::onFieldRevertRequested(Field field)
 
 void MainWindow::onDetectClicked()
 {
-    refreshEditor();
-    updateActions();
-    int withJp = 0;
-    int eligible = 0;
+    const int withJp = m_counts.withJp;
+    const int eligible = m_counts.eligible;
     int tracksWithKanji = 0;
     for (const Track &t : m_tracks) {
-        const JapaneseInfo info = [&t]() {
-            JapaneseInfo merged;
-            for (Field f : Fields::kConvertible) {
-                const JapaneseInfo i = detectJapanese(Fields::text(t.current, f));
-                merged.hasJapanese = merged.hasJapanese || i.hasJapanese;
-                merged.hasKanji = merged.hasKanji || i.hasKanji;
-                merged.hasKana = merged.hasKana || i.hasKana;
+        if (!t.hasJapaneseInConvertible())
+            continue;
+        bool hasKanji = false;
+        for (Field f : Fields::kConvertible) {
+            if (detectJapanese(Fields::text(t.current, f)).hasKanji) {
+                hasKanji = true;
+                break;
             }
-            return merged;
-        }();
-        if (info.hasJapanese)
-            ++withJp;
-        if (info.hasKanji)
+        }
+        if (hasKanji)
             ++tracksWithKanji;
-        if (hasJapaneseInEnabled(t.current))
-            ++eligible;
     }
     if (m_tracks.isEmpty()) {
         showStatus(QStringLiteral("No hay pistas cargadas."));
@@ -973,18 +1665,32 @@ bool MainWindow::applyMbCandidate(const MbGroup &group, const MbCandidate &candi
         Track &t = m_tracks[row];
         if (!t.hasPreMb) {
             t.preMbFields = t.current;
+            t.preMbCoverStored = t.coverStored;
+            t.preMbCoverDirty = t.coverDirty;
             t.hasPreMb = true;
         }
+        const QByteArray prevCover = t.current.cover;
+        const QString prevCoverMime = t.current.coverMime;
+        const bool prevCoverStored = t.coverStored;
+        const bool prevCoverDirty = t.coverDirty;
         t.current = map.fields.at(j);
         if (setCover) {
             t.current.cover = coverData;
             t.current.coverMime = coverMime;
+            t.coverStored = true;
+            t.coverDirty = true;
+        } else {
+            // Se conserva la portada que tuviera la pista (propia o diferida).
+            t.current.cover = prevCover;
+            t.current.coverMime = prevCoverMime;
+            t.coverStored = prevCoverStored;
+            t.coverDirty = prevCoverDirty;
         }
         // Los datos de MusicBrainz sustituyen a la conversion pendiente.
         t.preConvert.clear();
         t.converted = false;
         t.warnings.clear();
-        m_model->refreshRow(row);
+        refreshRowState(row);
         ++applied;
     }
     if (applied == 0)
@@ -992,6 +1698,7 @@ bool MainWindow::applyMbCandidate(const MbGroup &group, const MbCandidate &candi
 
     if (!coverErr.isEmpty() && m_mbOptions.downloadCover && candidate.release.coverFront)
         showStatus(QStringLiteral("MusicBrainz: no se pudo descargar la portada (%1). Se conserva la actual.").arg(coverErr), 12000);
+    markProjectDirty();
     refreshEditor();
     updateActions();
     return true;
@@ -999,7 +1706,7 @@ bool MainWindow::applyMbCandidate(const MbGroup &group, const MbCandidate &candi
 
 void MainWindow::onMusicBrainz()
 {
-    if (m_tracks.isEmpty() || m_exportThread)
+    if (m_tracks.isEmpty() || isBusy())
         return;
     configureMusicBrainz();
 
@@ -1122,15 +1829,20 @@ void MainWindow::onUndoMusicBrainz()
         if (!t.hasPreMb)
             continue;
         t.current = t.preMbFields;
+        t.coverStored = t.preMbCoverStored;
+        t.coverDirty = t.preMbCoverDirty;
         t.hasPreMb = false;
         t.preMbFields = TrackFields();
-        m_model->refreshRow(row);
+        t.preMbCoverStored = false;
+        t.preMbCoverDirty = false;
+        refreshRowState(row);
         ++restored;
     }
     if (restored == 0) {
         showStatus(QStringLiteral("No hay cambios de MusicBrainz que deshacer."));
         return;
     }
+    markProjectDirty();
     refreshEditor();
     updateActions();
     showStatus(QStringLiteral("MusicBrainz deshecho en %1 pista(s).").arg(restored), 10000);
@@ -1143,7 +1855,7 @@ void MainWindow::onConvertClicked()
                                  QStringLiteral("No hay diccionario de MeCab cargado. Revísalo en Ajustes → Diccionario."));
         return;
     }
-    if (m_tracks.isEmpty() || m_exportThread)
+    if (m_tracks.isEmpty() || isBusy())
         return;
 
     const QList<int> sel = selectedRows();
@@ -1234,7 +1946,7 @@ void MainWindow::onConvertClicked()
         ++convertedTracks;
         if (firstRow < 0)
             firstRow = row;
-        refreshRow(row);
+        refreshRowState(row);
     }
 
     if (convertedTracks == 0) {
@@ -1243,6 +1955,7 @@ void MainWindow::onConvertClicked()
         return;
     }
 
+    markProjectDirty();
     if (firstRow >= 0 && currentRow() != firstRow)
         selectRow(firstRow);
     refreshEditor();
@@ -1267,12 +1980,13 @@ void MainWindow::onUndoConversion()
         t.converted = false;
         t.warnings.clear();
         ++restored;
-        refreshRow(row);
+        refreshRowState(row);
     }
     if (restored == 0) {
         showStatus(QStringLiteral("No hay conversiones que deshacer."));
         return;
     }
+    markProjectDirty();
     refreshEditor();
     updateActions();
     showStatus(QStringLiteral("Conversión deshecha en %1 pista(s).").arg(restored), 10000);
@@ -1332,6 +2046,8 @@ bool MainWindow::buildDestinationItems(const QList<int> &rows, const QList<Track
         item.destPath = dest;
         item.original = t.original;
         item.fields = fieldSets.at(i);
+        item.coverFromSource = !t.coverStored;
+        item.coverChanged = t.coverDirty;
         item.notes = notesList.value(i);
         item.warnings = warningsList.value(i);
         items->append(item);
@@ -1341,7 +2057,7 @@ bool MainWindow::buildDestinationItems(const QList<int> &rows, const QList<Track
 
 void MainWindow::onSaveAsNew()
 {
-    if (m_exportThread || m_tracks.isEmpty())
+    if (isBusy() || m_tracks.isEmpty())
         return;
     QList<int> rows;
     QList<TrackFields> fieldSets;
@@ -1395,9 +2111,167 @@ void MainWindow::onSaveAsNew()
     startExport(items, false);
 }
 
+// ---------------------------------------------------------------------------
+// Conversor de formato (FFmpeg)
+// ---------------------------------------------------------------------------
+
+void MainWindow::onConvertFormat()
+{
+    if (m_tracks.isEmpty() || isBusy())
+        return;
+
+    const QList<int> sel = selectedRows();
+    QList<int> scope;
+    if (sel.size() >= 2) {
+        scope = sel;
+    } else {
+        for (int i = 0; i < m_tracks.size(); ++i)
+            scope << i;
+    }
+    if (scope.isEmpty())
+        return;
+
+    Settings working = m_settings;
+    ConverterDialog dlg(m_tracks, scope, &working, this);
+    connect(&dlg, &ConverterDialog::ffmpegPathChanged, this, [this](const QString &path) {
+        m_settings.ffmpegPath = path;
+        m_settings.save();
+    });
+    if (dlg.exec() != QDialog::Accepted) {
+        // La ruta de FFmpeg elegida con Examinar ya se guardo en el aviso anterior.
+        return;
+    }
+    m_settings.ffmpegPath = working.ffmpegPath;
+    m_settings.convTarget = working.convTarget;
+    m_settings.convProfile = working.convProfile;
+    m_settings.convAdvanced = working.convAdvanced;
+    saveSettings();
+
+    const QString target = dlg.targetFormat();
+    const ConvertOptions options = dlg.options();
+    const QList<int> rows = dlg.eligibleRows();
+    if (rows.isEmpty()) {
+        QMessageBox::information(this, QStringLiteral("Convertir formato"),
+                                 QStringLiteral("No hay pistas que convertir al formato elegido."));
+        return;
+    }
+    const QString ffmpeg = Converter::resolveFfmpeg(m_settings.ffmpegPath);
+    if (ffmpeg.isEmpty()) {
+        QMessageBox::warning(this, QStringLiteral("Convertir formato"),
+                             QStringLiteral("No se encontró FFmpeg. Indica su ruta en Ajustes → Conversión."));
+        return;
+    }
+
+    // Destino de los archivos convertidos: mismo dialogo, con la extension destino.
+    ExportNaming init = namingFromSettings();
+    if (init.outputFolder.isEmpty())
+        init.outputFolder = defaultOutputFolder();
+    init.outputSuffix = Converter::outputExtension(target);
+    QList<ExportPreviewEntry> previews;
+    previews.reserve(rows.size());
+    for (int row : rows) {
+        if (row < 0 || row >= m_tracks.size())
+            continue;
+        const Track &t = m_tracks.at(row);
+        previews.append({ t.filePath, t.rootDir, t.current });
+    }
+    SaveDialog saveDlg(init, previews, m_settings.exportLastFileDir, this);
+    if (saveDlg.exec() != QDialog::Accepted)
+        return;
+    ExportNaming naming = saveDlg.naming();
+    rememberNaming(naming);
+    saveSettings();
+
+    naming.outputSuffix = Converter::outputExtension(target);
+    QSet<QString> reserved;
+    QList<ConvertItem> items;
+    for (int row : rows) {
+        if (row < 0 || row >= m_tracks.size())
+            continue;
+        const Track &t = m_tracks.at(row);
+        const QString candidate = Export::destinationFor(t.filePath, t.rootDir, t.current, naming);
+        const QString dest = Export::resolveDestination(candidate, t.filePath, naming.collision, reserved);
+        ConvertItem item;
+        item.sourcePath = t.filePath;
+        item.destPath = dest;
+        item.fields = t.current;
+        item.coverFromSource = !t.coverStored;
+        items.append(item);
+    }
+    if (items.isEmpty())
+        return;
+    startConversion(ffmpeg, options, items);
+}
+
+void MainWindow::startConversion(const QString &ffmpeg, const ConvertOptions &options,
+                                 const QList<ConvertItem> &items)
+{
+    if (items.isEmpty() || isBusy())
+        return;
+
+    auto *thread = new QThread(this);
+    auto *worker = new ConversionWorker(ffmpeg, options, items);
+    worker->moveToThread(thread);
+    m_convThread = thread;
+    m_convWorker = worker;
+
+    auto *progress = new TaskProgressDialog(
+        QStringLiteral("Convirtiendo a %1").arg(Converter::displayName(options.target)),
+        static_cast<int>(items.size()), this);
+    progress->onCancel = [worker]() { worker->requestCancel(); };
+    progress->show();
+
+    connect(worker, &ConversionWorker::progress, this,
+            [progress](int done, int total, const QString &name) { progress->setProgress(done, total, name); });
+    connect(worker, &ConversionWorker::finished, this,
+            [this, progress, thread](const ConvertReport &report) {
+                progress->hide();
+                progress->deleteLater();
+                thread->quit();
+                thread->wait();
+                thread->deleteLater();
+                m_convThread = nullptr;
+                m_convWorker = nullptr;
+                onConversionFinished(report);
+            });
+    connect(thread, &QThread::finished, worker, &QObject::deleteLater);
+    connect(thread, &QThread::started, worker, &ConversionWorker::run);
+    thread->start();
+    updateActions();
+}
+
+void MainWindow::onConversionFinished(const ConvertReport &report)
+{
+    int ok = 0, skipped = 0, failed = 0;
+    QString lastOkDir;
+    for (const ConvertOutcome &o : report.outcomes) {
+        if (o.status == ConvertOutcome::Status::Ok) {
+            ++ok;
+            lastOkDir = QFileInfo(o.destPath).absolutePath();
+        } else if (o.status == ConvertOutcome::Status::Skipped) {
+            ++skipped;
+        } else {
+            ++failed;
+        }
+    }
+    if (!lastOkDir.isEmpty()) {
+        m_settings.exportLastFileDir = lastOkDir;
+        saveSettings();
+    }
+    updateActions();
+
+    QString summary = QStringLiteral("%1 archivo(s) convertido(s) · %2 omitido(s) · %3 con error")
+                          .arg(ok).arg(skipped).arg(failed);
+    if (report.cancelled)
+        summary += QStringLiteral(" · cancelado (%1 sin procesar)").arg(report.pending);
+    ReportDialog dlg(QStringLiteral("Conversión de formato"), summary, Converter::reportText(report), this);
+    dlg.exec();
+    showStatus(summary, 12000);
+}
+
 void MainWindow::startExport(const QList<ExportItem> &items, bool autoMode)
 {
-    if (items.isEmpty() || m_exportThread)
+    if (items.isEmpty() || isBusy())
         return;
 
     auto *thread = new QThread(this);
@@ -1406,7 +2280,7 @@ void MainWindow::startExport(const QList<ExportItem> &items, bool autoMode)
     m_exportThread = thread;
     m_worker = worker;
 
-    auto *progress = new ExportProgressDialog(
+    auto *progress = new TaskProgressDialog(
         autoMode ? QStringLiteral("Convirtiendo y guardando") : QStringLiteral("Guardando archivos nuevos"),
         static_cast<int>(items.size()), this);
     progress->onCancel = [worker]() { worker->requestCancel(); };
@@ -1435,32 +2309,48 @@ void MainWindow::onExportFinished(const ExportReport &report, bool autoMode)
 {
     // Las pistas exportadas con exito quedan como "Guardado" y se pueden
     // volver a guardar cuando se quiera.
+    QHash<QString, int> rowByPath;
+    rowByPath.reserve(m_tracks.size());
+    for (int i = 0; i < m_tracks.size(); ++i)
+        rowByPath.insert(pathKey(m_tracks.at(i).filePath), i);
+
     QString lastOkDir;
+    bool touched = false;
     for (const ExportOutcome &o : report.outcomes) {
         if (o.status != ExportOutcome::Status::Ok)
             continue;
         lastOkDir = QFileInfo(o.destPath).absolutePath();
-        for (Track &t : m_tracks) {
-            if (!samePath(t.filePath, o.sourcePath))
-                continue;
-            if (!autoMode) {
-                t.original = t.current;
-                t.preConvert.clear();
-                t.converted = false;
-                t.warnings.clear();
-                t.hasPreMb = false;
-                t.preMbFields = TrackFields();
-            }
-            t.savedOnce = true;
+        const auto it = rowByPath.constFind(pathKey(o.sourcePath));
+        if (it == rowByPath.constEnd())
+            continue;
+        const int row = it.value();
+        Track &t = m_tracks[row];
+        if (!autoMode) {
+            // La linea base pasa a ser el estado actual; la portada original
+            // sigue siendo diferida si no se modifico.
+            t.original = t.current;
+            t.original.cover.clear();
+            t.original.coverMime.clear();
+            t.coverDirty = false;
+            t.preConvert.clear();
+            t.converted = false;
+            t.warnings.clear();
+            t.hasPreMb = false;
+            t.preMbFields = TrackFields();
+            t.preMbCoverStored = false;
+            t.preMbCoverDirty = false;
         }
+        t.savedOnce = true;
+        refreshRowState(row);
+        touched = true;
     }
     if (!lastOkDir.isEmpty()) {
         // Recordar la ruta donde se guardo el ultimo archivo generado.
         m_settings.exportLastFileDir = lastOkDir;
         saveSettings();
     }
-    for (int row = 0; row < m_tracks.size(); ++row)
-        m_model->refreshRow(row);
+    if (touched)
+        markProjectDirty();
     refreshEditor();
     updateActions();
 
@@ -1493,6 +2383,9 @@ void MainWindow::onSettings()
     m_settings = dlg.settings();
     m_settings.save();
     configureMusicBrainz();
+    UiTheme::applyAppearance(m_settings.fontScale, m_settings.iconScale);
+    updateAutoSaveTimer();
+    rebuildCounts();
     m_romanOptions = m_settings.romanizerOptions();
     QString err;
     const bool wasReady = m_romanizerReady;
@@ -1514,21 +2407,28 @@ void MainWindow::onSettings()
 
 void MainWindow::onClearList()
 {
-    if (m_tracks.isEmpty())
+    if (isBusy() || m_tracks.isEmpty())
         return;
     const bool modified = std::any_of(m_tracks.cbegin(), m_tracks.cend(),
                                       [](const Track &t) { return t.isModified(); });
-    if (modified) {
-        const auto ans = QMessageBox::question(
-            this, QStringLiteral("Vaciar lista"),
-            QStringLiteral("Hay cambios en memoria que no se han guardado en archivos nuevos.\n¿Vaciar la lista de todos modos?"),
-            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-        if (ans != QMessageBox::Yes)
+    if (modified || m_projectDirty) {
+        QMessageBox box(QMessageBox::Question, QStringLiteral("Vaciar lista"),
+                        QStringLiteral("Se quitarán todas las pistas de la lista (los archivos del disco no se modifican).\n"
+                                       "Si hay cambios sin guardar en el proyecto, se perderán.\n¿Vaciar la lista de todos modos?"),
+                        QMessageBox::Yes | QMessageBox::No, this);
+        box.setDefaultButton(QMessageBox::No);
+        if (box.exec() != QMessageBox::Yes)
             return;
     }
+    m_lastEditorRow = -2;
     m_tracks.clear();
+    m_rowFlags.clear();
+    m_counts = Counts();
     m_model->refreshAll();
     refreshEditor();
+    markProjectDirty();
+    if (m_tracks.isEmpty())
+        removeRecoveryFile();
     updateActions();
     showStatus(QStringLiteral("Lista vaciada."));
 }
@@ -1565,7 +2465,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 
 void MainWindow::selectRelativeTrack(int delta)
 {
-    if (m_tracks.isEmpty() || m_exportThread || delta == 0)
+    if (m_tracks.isEmpty() || isBusy() || delta == 0)
         return;
     const int n = static_cast<int>(m_tracks.size());
     const int cur = currentRow();
@@ -1582,7 +2482,7 @@ void MainWindow::selectRelativeTrack(int delta)
 
 void MainWindow::removeSelectedFromList()
 {
-    if (m_exportThread || m_tracks.isEmpty())
+    if (isBusy() || m_tracks.isEmpty())
         return;
     QList<int> rows = selectedRows();
     if (rows.isEmpty()) {
@@ -1600,26 +2500,32 @@ void MainWindow::removeSelectedFromList()
             break;
         }
     }
-    if (anyModified) {
-        const auto ans = QMessageBox::question(
-            this, QStringLiteral("Quitar de la lista"),
-            QStringLiteral("Hay cambios sin guardar en las pistas seleccionadas.\n¿Quitarlas de la lista igualmente? Los archivos no se modifican."),
-            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-        if (ans != QMessageBox::Yes)
+    if (m_settings.confirmRemoveFromList) {
+        RemoveConfirmDialog dlg(static_cast<int>(rows.size()), anyModified, this);
+        if (dlg.exec() != QDialog::Accepted)
             return;
+        if (dlg.dontAskAgain()) {
+            m_settings.confirmRemoveFromList = false;
+            saveSettings();
+            showStatus(QStringLiteral("No se volverá a preguntar al quitar pistas. Puedes reactivarlo en Ajustes → General."), 10000);
+        }
     }
 
     std::sort(rows.begin(), rows.end());
     rows.erase(std::unique(rows.begin(), rows.end()), rows.end());
     const int firstRemoved = rows.first();
     const int removedCount = static_cast<int>(rows.size());
+    m_lastEditorRow = -2;
     {
         // Evitar recargas intermedias del editor mientras se quitan filas.
         const QSignalBlocker blocker(m_table->selectionModel());
         for (int k = removedCount - 1; k >= 0; --k)
             m_model->removeRowAt(rows.at(k));
     }
+    rebuildCounts();
+    markProjectDirty();
     if (m_tracks.isEmpty()) {
+        removeRecoveryFile();
         refreshEditor();
     } else {
         const int next = qMin(firstRemoved, static_cast<int>(m_tracks.size()) - 1);
@@ -1687,23 +2593,23 @@ void MainWindow::dropEvent(QDropEvent *event)
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
-    if (m_exportThread) {
+    if (isBusy()) {
         event->ignore();
         return;
     }
-    const bool modified = std::any_of(m_tracks.cbegin(), m_tracks.cend(),
-                                      [](const Track &t) { return t.isModified(); });
-    if (modified) {
-        const auto ans = QMessageBox::question(
-            this, QStringLiteral("Salir"),
-            QStringLiteral("Hay cambios en memoria que no se han guardado en archivos nuevos.\nLos archivos originales no se han tocado.\n¿Salir de todos modos?"),
-            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-        if (ans != QMessageBox::Yes) {
+    if (m_projectDirty) {
+        const bool proceed = promptUnsavedChanges(
+            QStringLiteral("Salir"),
+            QStringLiteral("Hay cambios sin guardar en el proyecto.\n"
+                           "Los archivos originales de audio no se han modificado.\n"
+                           "¿Quieres guardar el proyecto antes de salir?"));
+        if (!proceed) {
             event->ignore();
             return;
         }
     }
     saveUiState();
     saveSettings();
+    removeRecoveryFile();
     event->accept();
 }

@@ -16,6 +16,11 @@
       <li>Detección automática de japonés por campo y por pista.</li>
       <li>Conversión a romaji por campo, por pista o masiva, con vista previa editable y opción de guardar directamente.</li>
       <li>Diccionario de correcciones propio para nombres de artistas.</li>
+      <li>Conversor de formato (MP3, FLAC, WAV, OGG Vorbis, Opus y M4A) con perfiles simplificados y opciones avanzadas.</li>
+      <li>Accesibilidad: tamaño de fuente e iconos ajustable con el teclado, tipografía del sistema y color de acento azul.</li>
+      <li>Exportación e importación de la configuración y de las correcciones (JSON y CSV).</li>
+      <li>Proyectos (.mmproj) para guardar la lista, las ediciones y el estado y continuar después, con autoguardado de recuperación y proyectos recientes.</li>
+      <li>Rendimiento para listas grandes (miles de pistas): portadas bajo demanda, cachés por pista y lectura en segundo plano con progreso.</li>
       <li>Los archivos originales nunca se modifican: siempre se crean archivos nuevos.</li>
     </ul>
   </description>
@@ -24,6 +29,16 @@
     <binary>MetaMusicEditor</binary>
   </provides>
   <releases>
+    <release version="1.5.0" date="2026-12-29">
+      <description>
+        <p>Proyectos: guardar/abrir/guardar como (.mmproj) con pistas, metadatos originales y actuales, ediciones, portadas modificadas, estado de conversión y MusicBrainz; título con cambios sin guardar, aviso al cerrar, proyectos recientes y copia de recuperación automática cada 30 s. Rendimiento para listas grandes: portadas bajo demanda (mucho menos memoria con cientos o miles de pistas), detección de japonés sin asignaciones, cachés por pista y contadores incrementales, un solo refresco por selección y lectura en segundo plano con progreso/Cancelar para lotes grandes. FLAC con niveles 0–8.</p>
+      </description>
+    </release>
+    <release version="1.4.0" date="2026-12-29">
+      <description>
+        <p>Accesibilidad y apariencia: tamaño de fuente e iconos ajustable (Ctrl + + / - / 0 y Ctrl + Shift + + / - / 0), tipografía por defecto del sistema, portada más grande, Comentario y Letra al mismo ancho, ayudas de formato, color de selección azul y cursor de mano en los controles. Quitar pistas de la lista pide confirmación con opción de no volver a preguntar (reactivable en Ajustes → General). Exportar e importar configuración y correcciones (JSON/CSV). Conversor de formato con FFmpeg incluido en los paquetes: perfiles simplificados (máxima calidad, equilibrado, tamaño reducido; sin pérdida en FLAC/WAV) y opciones avanzadas, validando que el destino sea distinto del origen.</p>
+      </description>
+    </release>
     <release version="1.3.0" date="2026-12-29">
       <description>
         <p>La aplicación pasa a llamarse MetaMusic Editor (antes «Modificador de Metadatos»): nuevo ejecutable, identificador io.github.tuusuario.MetaMusicEditor e icono/escritorio actualizados. Los ajustes de la versión instalada anterior se migran automáticamente la primera vez que se abre.</p>

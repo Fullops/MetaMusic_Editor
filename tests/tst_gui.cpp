@@ -1,23 +1,49 @@
 #include <QtTest>
 
+#include <QAbstractButton>
 #include <QAbstractItemModel>
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QCryptographicHash>
 #include <QDialog>
 #include <QDir>
+#include <QElapsedTimer>
+#include <QEnterEvent>
 #include <QFile>
 #include <QFileInfo>
+#include <QIcon>
+#include <QMessageBox>
 #include <QItemSelectionModel>
+#include <QJsonDocument>
+#include <QLabel>
 #include <QLineEdit>
+#include <QPalette>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QRadioButton>
+#include <QSpinBox>
 #include <QTableView>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QToolButton>
 
 #include "app/AppPaths.h"
+#include "app/ConfigTransfer.h"
 #include "app/Settings.h"
+#include "core/Converter.h"
+#include "core/Exporter.h"
+#include "core/ProjectFile.h"
 #include "core/TagIO.h"
+#include "core/Track.h"
 #include "core/TrackFields.h"
+#include "ui/ConverterDialog.h"
 #include "ui/MainWindow.h"
+#include "ui/SettingsDialog.h"
+#include "ui/TrackEditorWidget.h"
+#include "ui/TrackTableModel.h"
+#include "ui/UiTheme.h"
 
 namespace {
 
@@ -35,6 +61,25 @@ QString copyFixture(const QString &name, const QString &destDir)
     return dst;
 }
 
+QByteArray readAll(const QString &path)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly))
+        return {};
+    return f.readAll();
+}
+
+QByteArray sha(const QByteArray &data)
+{
+    return QCryptographicHash::hash(data, QCryptographicHash::Sha256);
+}
+
+QByteArray tinyPng()
+{
+    return QByteArray::fromBase64(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
+}
+
 QAction *findActionByPrefix(QWidget *w, const QString &prefix)
 {
     for (QAction *a : w->findChildren<QAction *>()) {
@@ -44,6 +89,46 @@ QAction *findActionByPrefix(QWidget *w, const QString &prefix)
     return nullptr;
 }
 
+QAction *findActionByName(QWidget *w, const QString &name)
+{
+    for (QAction *a : w->findChildren<QAction *>()) {
+        if (a->objectName() == name)
+            return a;
+    }
+    return nullptr;
+}
+
+// Acepta (o rechaza) automaticamente los avisos de confirmacion al quitar
+// pistas de la lista.
+struct RemoveDialogAuto {
+    QTimer timer;
+    int count = 0;
+    bool checkDontAsk = false;
+    bool rejectMode = false;
+    bool pending = false;
+
+    RemoveDialogAuto()
+    {
+        timer.setInterval(15);
+        QObject::connect(&timer, &QTimer::timeout, [this]() {
+            QWidget *m = QApplication::activeModalWidget();
+            if (!m || m->objectName() != QLatin1String("removeConfirmDialog"))
+                return;
+            if (pending)
+                return;
+            pending = true;
+            ++count;
+            if (!rejectMode && checkDontAsk) {
+                if (auto *cb = m->findChild<QCheckBox *>(QStringLiteral("dontAskAgainCheck")))
+                    cb->setChecked(true);
+            }
+            QMetaObject::invokeMethod(m, rejectMode ? "reject" : "accept", Qt::QueuedConnection);
+            QTimer::singleShot(80, [this]() { pending = false; });
+        });
+        timer.start();
+    }
+};
+
 } // namespace
 
 class TestGui : public QObject {
@@ -52,18 +137,39 @@ class TestGui : public QObject {
 private slots:
     void initTestCase();
     void navigationAndDelete();
+    void removeConfirmPreference();
+    void appearanceAndTheme();
+    void backupImportExport();
+    void converterValidation();
+    void convertFlow();
     void saveTwice();
+    void projectSaveLoadAndRecovery();
+    void lazyCoverInEditor();
+    void largeListPerformance();
+    void backgroundImport();
+    void cleanupTestCase();
 };
 
 void TestGui::initTestCase()
 {
     // Ajustes por defecto para que el dialogo de guardado use sufijo y renombrado.
     QFile::remove(AppPaths::settingsFile());
+    QFile::remove(AppPaths::recoveryFile());
     QVERIFY2(QFileInfo::exists(audioFixture(QStringLiteral("Lemon.flac"))), "faltan los audios de prueba");
+}
+
+void TestGui::cleanupTestCase()
+{
+    QFile::remove(AppPaths::recoveryFile());
 }
 
 void TestGui::navigationAndDelete()
 {
+    {
+        Settings s = Settings::load();
+        s.confirmRemoveFromList = true;
+        s.save();
+    }
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     QStringList files;
@@ -118,7 +224,7 @@ void TestGui::navigationAndDelete()
     QCOMPARE(currentRow(), 1);
 
     // Ctrl+Tab tambien funciona con el foco dentro de un campo del editor.
-    auto *titleEdit = w.findChildren<QLineEdit *>().value(0);
+    auto *titleEdit = w.findChild<QLineEdit *>(QStringLiteral("edit_title"));
     QVERIFY(titleEdit);
     titleEdit->setFocus();
     QCoreApplication::processEvents();
@@ -132,23 +238,785 @@ void TestGui::navigationAndDelete()
     QTest::keyClick(titleEdit, Qt::Key_Delete);
     QCOMPARE(model->rowCount(), 3);
 
-    // Suprimir en la tabla quita la pista seleccionada (fila 2, hanani.mp3).
+    // Suprimir en la tabla pide confirmacion y quita la pista seleccionada
+    // (fila 2, hanani.mp3).
+    RemoveDialogAuto remover;
     table->setFocus();
     QCoreApplication::processEvents();
     QTest::keyClick(table, Qt::Key_Delete);
+    QCOMPARE(remover.count, 1);
     QCOMPARE(model->rowCount(), 2);
     QVERIFY2(QFileInfo::exists(files.at(2)), "Suprimir no debe borrar el archivo del disco");
     // Se selecciona la nueva ultima pista (indice 1).
     QCOMPARE(currentRow(), 1);
 
-    // Seleccion multiple + Suprimir: se quitan las dos y no pregunta (no hay cambios).
+    // Seleccion multiple + Suprimir: se quitan las dos tras confirmar y el
+    // dialogo indica cuantas pistas se van a quitar.
     table->selectionModel()->select(model->index(0, 0), QItemSelectionModel::Select | QItemSelectionModel::Rows);
     QCOMPARE(table->selectionModel()->selectedRows().size(), 2);
     QTest::keyClick(table, Qt::Key_Delete);
+    QCOMPARE(remover.count, 2);
     QCOMPARE(model->rowCount(), 0);
     QVERIFY(QFileInfo::exists(files.at(0)));
     QVERIFY(QFileInfo::exists(files.at(1)));
     QVERIFY(!save->isEnabled()); // sin pistas no hay nada que guardar
+}
+
+void TestGui::removeConfirmPreference()
+{
+    {
+        Settings s = Settings::load();
+        s.confirmRemoveFromList = true;
+        s.save();
+    }
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString f1 = copyFixture(QStringLiteral("yoru_ni_kakeru.mp3"), dir.path());
+    QVERIFY(!f1.isEmpty());
+
+    // Cancelar: la pista sigue en la lista.
+    {
+        MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.appendPaths({ f1 });
+        auto *table = w.findChild<QTableView *>();
+        QVERIFY(table);
+        RemoveDialogAuto remover;
+        remover.rejectMode = true;
+        table->setFocus();
+        QCoreApplication::processEvents();
+        QTest::keyClick(table, Qt::Key_Delete);
+        QCOMPARE(remover.count, 1);
+        QCOMPARE(table->model()->rowCount(), 1);
+        QVERIFY(Settings::load().confirmRemoveFromList);
+    }
+
+    // Aceptar marcando "No volver a preguntar": se quita y se guarda la preferencia.
+    {
+        MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.appendPaths({ f1, copyFixture(QStringLiteral("hanani.mp3"), dir.path()) });
+        auto *table = w.findChild<QTableView *>();
+        QVERIFY(table);
+        RemoveDialogAuto remover;
+        remover.checkDontAsk = true;
+        table->setFocus();
+        QCoreApplication::processEvents();
+        QTest::keyClick(table, Qt::Key_Delete);
+        QCOMPARE(remover.count, 1);
+        QCOMPARE(table->model()->rowCount(), 1);
+        QVERIFY(!Settings::load().confirmRemoveFromList);
+
+        // Segunda vez: ya no pregunta.
+        QTest::keyClick(table, Qt::Key_Delete);
+        QCOMPARE(remover.count, 1);
+        QCOMPARE(table->model()->rowCount(), 0);
+        QVERIFY(!Settings::load().confirmRemoveFromList);
+    }
+
+    // Reactivar desde Ajustes > General.
+    {
+        SettingsDialog dlg(Settings::load());
+        auto *check = dlg.findChild<QCheckBox *>(QStringLiteral("confirmRemoveCheck"));
+        QVERIFY(check);
+        QVERIFY(!check->isChecked());
+        check->setChecked(true);
+        QVERIFY(dlg.settings().confirmRemoveFromList);
+        Settings s = Settings::load();
+        s.confirmRemoveFromList = true;
+        s.save();
+    }
+    {
+        MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.appendPaths({ copyFixture(QStringLiteral("yoru_ni_kakeru.mp3"), dir.path()) });
+        auto *table = w.findChild<QTableView *>();
+        QVERIFY(table);
+        RemoveDialogAuto remover;
+        table->setFocus();
+        QCoreApplication::processEvents();
+        QTest::keyClick(table, Qt::Key_Delete);
+        QCOMPARE(remover.count, 1);
+        QCOMPARE(table->model()->rowCount(), 0);
+        QVERIFY(Settings::load().confirmRemoveFromList);
+    }
+}
+
+void TestGui::appearanceAndTheme()
+{
+    UiTheme::install();
+    UiTheme::applyAppearance(100, 100);
+
+    // Tipografia por defecto del sistema (nunca una fuente fija impuesta).
+    QCOMPARE(UiTheme::primaryFontFamily(), UiTheme::systemFontFamily());
+    QCOMPARE(UiTheme::baseFont().families().value(0), UiTheme::systemFontFamily());
+    QVERIFY(!UiTheme::systemFontFamily().isEmpty());
+
+    // Color de acento azul para seleccion y controles.
+    const QColor accent(0x25, 0x63, 0xEB);
+    QCOMPARE(UiTheme::accentColor(), accent);
+    QCOMPARE(QApplication::palette().color(QPalette::Active, QPalette::Highlight), accent);
+    QCOMPARE(QApplication::palette().color(QPalette::Inactive, QPalette::Highlight), accent);
+    QCOMPARE(QApplication::palette().color(QPalette::Active, QPalette::HighlightedText), QColor(Qt::white));
+
+    {
+        Settings s = Settings::load();
+        s.fontScale = 100;
+        s.iconScale = 100;
+        s.confirmRemoveFromList = true;
+        s.omitReview = false;
+        s.fontScale = 100;
+        s.save();
+    }
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString f1 = copyFixture(QStringLiteral("yoru_ni_kakeru.mp3"), dir.path());
+    const QString f2 = copyFixture(QStringLiteral("hanani.mp3"), dir.path());
+    QVERIFY(!f1.isEmpty() && !f2.isEmpty());
+
+    MainWindow w;
+    w.resize(1280, 820);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    w.appendPaths({ f1, f2 });
+
+    auto *table = w.findChild<QTableView *>();
+    auto *comment = w.findChild<QPlainTextEdit *>(QStringLiteral("commentEdit"));
+    auto *lyrics = w.findChild<QPlainTextEdit *>(QStringLiteral("lyricsEdit"));
+    auto *cover = w.findChild<QLabel *>(QStringLiteral("coverPreview"));
+    auto *helpBtn = w.findChild<QToolButton *>(QStringLiteral("editorHelpButton"));
+    auto *lyricsHint = w.findChild<QLabel *>(QStringLiteral("lyricsHint"));
+    auto *tagsHint = w.findChild<QLabel *>(QStringLiteral("tagsHint"));
+    auto *coverHint = w.findChild<QLabel *>(QStringLiteral("coverHint"));
+    QVERIFY(table && comment && lyrics && cover && helpBtn);
+    QVERIFY(lyricsHint && tagsHint && coverHint);
+    QCoreApplication::processEvents();
+
+    // Portada mas grande (220 px al 100 % de la escala de iconos).
+    QCOMPARE(cover->size(), QSize(220, 220));
+    // Comentario y letra ocupan exactamente el mismo ancho.
+    QCOMPARE(comment->width(), lyrics->width());
+    QVERIFY2(comment->width() > 250, qPrintable(QString::number(comment->width())));
+
+    // Ayudas de formato y estructura de los textos.
+    QVERIFY2(lyricsHint->text().contains(QStringLiteral("UTF-8")), qPrintable(lyricsHint->text()));
+    QVERIFY(lyricsHint->text().contains(QStringLiteral("una línea por verso")));
+    QVERIFY(lyricsHint->text().contains(QStringLiteral("USLT")));
+    QVERIFY(lyricsHint->text().contains(QStringLiteral("LYRICS")));
+    QVERIFY(lyricsHint->text().contains(QStringLiteral("©lyr")));
+    QVERIFY(lyrics->placeholderText().contains(QStringLiteral("UTF-8")));
+    QVERIFY(comment->placeholderText().contains(QStringLiteral("Unicode")));
+    QVERIFY(tagsHint->text().contains(QStringLiteral("Unicode")));
+    QVERIFY(tagsHint->text().contains(QStringLiteral("4 dígitos")));
+    QVERIFY(coverHint->text().contains(QStringLiteral("JPG")) && coverHint->text().contains(QStringLiteral("20 MB")));
+    QVERIFY(helpBtn->toolTip().contains(QStringLiteral("Formatos")));
+
+    // Cursor de mano en botones, checkbox y botones de icono; no en campos de texto.
+    QPushButton *coverLoad = nullptr;
+    for (QPushButton *b : w.findChildren<QPushButton *>()) {
+        if (b->text().startsWith(QStringLiteral("Cargar portada")))
+            coverLoad = b;
+    }
+    QVERIFY(coverLoad);
+    QCOMPARE(coverLoad->cursor().shape(), Qt::PointingHandCursor);
+    QCOMPARE(helpBtn->cursor().shape(), Qt::PointingHandCursor);
+    QCheckBox *omit = nullptr;
+    for (QCheckBox *c : w.findChildren<QCheckBox *>()) {
+        if (c->text() == QStringLiteral("Omitir revisión"))
+            omit = c;
+    }
+    QVERIFY(omit);
+    QCOMPARE(omit->cursor().shape(), Qt::PointingHandCursor);
+    auto *convertBtn = w.findChild<QToolButton *>(QStringLiteral("convertButton"));
+    QVERIFY(convertBtn);
+    QCOMPARE(convertBtn->cursor().shape(), Qt::PointingHandCursor);
+    auto *titleEdit = w.findChild<QLineEdit *>(QStringLiteral("edit_title"));
+    QVERIFY(titleEdit);
+    QVERIFY(titleEdit->cursor().shape() != Qt::PointingHandCursor);
+    // El boton de limpiar del campo (la «x» de eliminar el texto) usa mano,
+    // y la recupera aunque el boton interno la devuelva a flecha al entrar.
+    auto *clearButton = titleEdit->findChild<QAbstractButton *>();
+    QVERIFY2(clearButton, "no se encontró el botón de limpiar del campo");
+    QCOMPARE(clearButton->cursor().shape(), Qt::PointingHandCursor);
+    clearButton->setCursor(Qt::ArrowCursor);
+    {
+        QEnterEvent enterEvent(QPointF(2, 2), QPointF(2, 2), QPointF(2, 2));
+        QCoreApplication::sendEvent(clearButton, &enterEvent);
+    }
+    QCOMPARE(clearButton->cursor().shape(), Qt::PointingHandCursor);
+    clearButton->setCursor(Qt::ArrowCursor);
+    {
+        QEvent enabledEvent(QEvent::EnabledChange);
+        QCoreApplication::sendEvent(clearButton, &enabledEvent);
+    }
+    QCOMPARE(clearButton->cursor().shape(), Qt::PointingHandCursor);
+    // El campo de texto sigue con cursor de escritura, no de mano.
+    QVERIFY(titleEdit->cursor().shape() != Qt::PointingHandCursor);
+
+    // Icono de deshacer dibujado (no un glifo diminuto) y escalable.
+    auto *revertBtn = w.findChild<QToolButton *>(QStringLiteral("revertButton"));
+    QVERIFY(revertBtn);
+    QVERIFY(!revertBtn->icon().isNull());
+    QCOMPARE(revertBtn->toolButtonStyle(), Qt::ToolButtonIconOnly);
+    QVERIFY(revertBtn->text().isEmpty());
+    QVERIFY(revertBtn->toolTip().contains(QStringLiteral("Restaurar")));
+    QCOMPARE(revertBtn->cursor().shape(), Qt::PointingHandCursor);
+    const int defaultIconWidth = revertBtn->iconSize().width();
+    QVERIFY2(defaultIconWidth >= 18, qPrintable(QString::number(defaultIconWidth)));
+
+    // Paleta azul en la tabla y en los checkbox.
+    QCOMPARE(table->palette().color(QPalette::Highlight), accent);
+    QCOMPARE(omit->palette().color(QPalette::Highlight), accent);
+
+    // --- Atajos y escala de fuente ---
+    QAction *fontUp = findActionByName(&w, QStringLiteral("actionFontIncrease"));
+    QAction *fontDown = findActionByName(&w, QStringLiteral("actionFontDecrease"));
+    QAction *fontReset = findActionByName(&w, QStringLiteral("actionFontReset"));
+    QAction *iconUp = findActionByName(&w, QStringLiteral("actionIconIncrease"));
+    QAction *iconDown = findActionByName(&w, QStringLiteral("actionIconDecrease"));
+    QAction *iconReset = findActionByName(&w, QStringLiteral("actionIconReset"));
+    QVERIFY(fontUp && fontDown && fontReset && iconUp && iconDown && iconReset);
+
+    const qreal basePoint = QApplication::font().pointSizeF();
+    table->setFocus();
+    QCoreApplication::processEvents();
+
+    QTest::keyClick(table, Qt::Key_Equal, Qt::ControlModifier); // Ctrl + +
+    QCOMPARE(UiTheme::fontScale(), 110);
+    QVERIFY(QApplication::font().pointSizeF() > basePoint);
+    QCOMPARE(Settings::load().fontScale, 110);
+    QVERIFY(w.findChild<QPlainTextEdit *>(QStringLiteral("commentEdit"))->height() > 54);
+
+    QTest::keyClick(table, Qt::Key_Minus, Qt::ControlModifier); // Ctrl + -
+    QCOMPARE(UiTheme::fontScale(), 100);
+    QCOMPARE(QApplication::font().pointSizeF(), basePoint);
+
+    // --- Atajos y escala de iconos (con Shift) ---
+    QTest::keyClick(table, Qt::Key_Equal, Qt::ControlModifier | Qt::ShiftModifier); // Ctrl+Shift + +
+    QCOMPARE(UiTheme::iconScale(), 110);
+    QCOMPARE(cover->size(), QSize(242, 242));
+    QCOMPARE(Settings::load().iconScale, 110);
+    QVERIFY2(revertBtn->iconSize().width() > defaultIconWidth,
+             qPrintable(QStringLiteral("%1 vs %2").arg(revertBtn->iconSize().width()).arg(defaultIconWidth)));
+
+    QTest::keyClick(table, Qt::Key_Minus, Qt::ControlModifier | Qt::ShiftModifier); // Ctrl+Shift + -
+    QCOMPARE(UiTheme::iconScale(), 100);
+    QCOMPARE(cover->size(), QSize(220, 220));
+    QCOMPARE(revertBtn->iconSize().width(), defaultIconWidth);
+
+    // Restablecer con Ctrl+0 y Ctrl+Shift+0.
+    fontUp->trigger();
+    fontUp->trigger();
+    QCOMPARE(UiTheme::fontScale(), 120);
+    QTest::keyClick(table, Qt::Key_0, Qt::ControlModifier);
+    QCOMPARE(UiTheme::fontScale(), 100);
+    iconUp->trigger();
+    QCOMPARE(UiTheme::iconScale(), 110);
+    QTest::keyClick(table, Qt::Key_0, Qt::ControlModifier | Qt::ShiftModifier);
+    QCOMPARE(UiTheme::iconScale(), 100);
+
+    // Limites 80..180 y 80..160.
+    for (int i = 0; i < 20; ++i)
+        fontUp->trigger();
+    QCOMPARE(UiTheme::fontScale(), 180);
+    QCOMPARE(Settings::load().fontScale, 180);
+    for (int i = 0; i < 30; ++i)
+        fontDown->trigger();
+    QCOMPARE(UiTheme::fontScale(), 80);
+    iconReset->trigger();
+    for (int i = 0; i < 20; ++i)
+        iconUp->trigger();
+    QCOMPARE(UiTheme::iconScale(), 160);
+    for (int i = 0; i < 30; ++i)
+        iconDown->trigger();
+    QCOMPARE(UiTheme::iconScale(), 80);
+    QCOMPARE(cover->size(), QSize(176, 176));
+
+    fontReset->trigger();
+    iconReset->trigger();
+    QCOMPARE(UiTheme::fontScale(), 100);
+    QCOMPARE(UiTheme::iconScale(), 100);
+    QCOMPARE(Settings::load().fontScale, 100);
+    QCOMPARE(Settings::load().iconScale, 100);
+    QCOMPARE(revertBtn->iconSize().width(), defaultIconWidth);
+
+    // Boton "Añadir" de Correcciones con fondo azul (boton principal).
+    SettingsDialog dlg(Settings::load());
+    auto *addBtn = dlg.findChild<QPushButton *>(QStringLiteral("addCorrectionButton"));
+    QVERIFY(addBtn);
+    QVERIFY(addBtn->property("accent").toBool());
+    auto *confirmCheck = dlg.findChild<QCheckBox *>(QStringLiteral("confirmRemoveCheck"));
+    QVERIFY(confirmCheck && confirmCheck->isChecked());
+    auto *fontValue = dlg.findChild<QLabel *>(QStringLiteral("fontScaleValue"));
+    QVERIFY(fontValue);
+    dlg.findChild<QPushButton *>(QStringLiteral("fontIncrease"))->click();
+    QCOMPARE(fontValue->text(), QStringLiteral("110 %"));
+    dlg.findChild<QPushButton *>(QStringLiteral("fontDecrease"))->click();
+    dlg.findChild<QPushButton *>(QStringLiteral("fontDecrease"))->click();
+    QCOMPARE(fontValue->text(), QStringLiteral("90 %"));
+    dlg.findChild<QPushButton *>(QStringLiteral("fontReset"))->click();
+    QCOMPARE(fontValue->text(), QStringLiteral("100 %"));
+    QCOMPARE(dlg.settings().fontScale, 100);
+}
+
+void TestGui::backupImportExport()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    Settings base;
+    base.style = RomanizationStyle::Kunrei;
+    base.capitalization = Capitalization::EachWord;
+    base.omitReview = true;
+    base.dictDir = QString();
+    base.fontScale = 130;
+    base.iconScale = 120;
+    base.confirmRemoveFromList = false;
+    for (Field f : Fields::kConvertible)
+        base.setConvertField(f, f != Field::Title);
+    base.exportMode = Export::NextToOriginal;
+    base.exportFolderMode = Export::CustomFolders;
+    base.exportFolderTemplate = QStringLiteral("{artist}/{year}");
+    base.exportNameMode = Export::CustomName;
+    base.exportNameTemplate = QStringLiteral("{title}");
+    base.exportSuffix = QStringLiteral(" [conv]");
+    base.collision = 1;
+    base.mbContact = QStringLiteral("https://example.org/mb");
+    base.mbAutoApply = false;
+    base.mbDownloadCover = false;
+    base.mbWriteIds = false;
+    base.ffmpegPath = QString();
+    base.convTarget = QStringLiteral("opus");
+    base.convProfile = 2;
+    base.convAdvanced = true;
+
+    SettingsDialog dlg(base);
+    auto *fontValue = dlg.findChild<QLabel *>(QStringLiteral("fontScaleValue"));
+    auto *iconValue = dlg.findChild<QLabel *>(QStringLiteral("iconScaleValue"));
+    auto *confirm = dlg.findChild<QCheckBox *>(QStringLiteral("confirmRemoveCheck"));
+    auto *style = dlg.findChild<QComboBox *>(QStringLiteral("romanStyleCombo"));
+    auto *cap = dlg.findChild<QComboBox *>(QStringLiteral("capitalizationCombo"));
+    auto *titleCheck = dlg.findChild<QCheckBox *>(QStringLiteral("convertField_title"));
+    auto *artistCheck = dlg.findChild<QCheckBox *>(QStringLiteral("convertField_artist"));
+    auto *mbContact = dlg.findChild<QLineEdit *>(QStringLiteral("mbContactEdit"));
+    auto *mbAuto = dlg.findChild<QCheckBox *>(QStringLiteral("mbAutoApplyCheck"));
+    QVERIFY(fontValue && iconValue && confirm && style && cap && titleCheck && artistCheck && mbContact && mbAuto);
+    for (const char *name : { "exportSettingsButton", "importSettingsButton",
+                              "exportCorrectionsButton", "importCorrectionsButton",
+                              "ffmpegPathEdit", "ffmpegBrowseButton", "ffmpegAutoButton",
+                              "fontDecrease", "fontIncrease", "fontReset",
+                              "iconDecrease", "iconIncrease", "iconReset" }) {
+        QVERIFY2(dlg.findChild<QWidget *>(QString::fromLatin1(name)) != nullptr, name);
+    }
+
+    // La interfaz refleja la configuracion inicial.
+    QCOMPARE(fontValue->text(), QStringLiteral("130 %"));
+    QCOMPARE(iconValue->text(), QStringLiteral("120 %"));
+    QVERIFY(!confirm->isChecked());
+    QCOMPARE(style->currentIndex(), 2);
+    QCOMPARE(cap->currentIndex(), 1);
+    QVERIFY(!titleCheck->isChecked());
+    QVERIFY(artistCheck->isChecked());
+    QCOMPARE(mbContact->text(), QStringLiteral("https://example.org/mb"));
+    QVERIFY(!mbAuto->isChecked());
+
+    // Cambios en la interfaz y exportacion de la configuracion.
+    dlg.findChild<QPushButton *>(QStringLiteral("fontDecrease"))->click();
+    QCOMPARE(fontValue->text(), QStringLiteral("120 %"));
+    dlg.findChild<QPushButton *>(QStringLiteral("iconIncrease"))->click();
+    QCOMPARE(iconValue->text(), QStringLiteral("130 %"));
+    confirm->setChecked(true);
+    style->setCurrentIndex(0);
+    cap->setCurrentIndex(2);
+    titleCheck->setChecked(true);
+    artistCheck->setChecked(false);
+    mbAuto->setChecked(true);
+    QCOMPARE(dlg.settings().fontScale, 120);
+    QCOMPARE(dlg.settings().iconScale, 130);
+    QVERIFY(dlg.settings().confirmRemoveFromList);
+    QCOMPARE(static_cast<int>(dlg.settings().style), static_cast<int>(RomanizationStyle::HepburnAscii));
+    QCOMPARE(static_cast<int>(dlg.settings().capitalization), static_cast<int>(Capitalization::None));
+    QVERIFY(dlg.settings().convertField(Field::Title));
+    QVERIFY(!dlg.settings().convertField(Field::Artist));
+
+    const QString cfg = dir.path() + QStringLiteral("/config.json");
+    QString err;
+    QVERIFY2(dlg.exportSettingsFile(cfg, &err), qPrintable(err));
+    QVERIFY(QFileInfo::exists(cfg));
+    const QJsonObject exported = ConfigTransfer::settingsDocument(dlg.settings());
+
+    // Importar en un dialogo nuevo: se aplican todos los valores y la interfaz.
+    const Settings defaultSettings;
+    SettingsDialog dlg2(defaultSettings);
+    QVERIFY2(dlg2.importSettingsFile(cfg, &err), qPrintable(err));
+    QCOMPARE(dlg2.findChild<QLabel *>(QStringLiteral("fontScaleValue"))->text(), QStringLiteral("120 %"));
+    QCOMPARE(dlg2.findChild<QLabel *>(QStringLiteral("iconScaleValue"))->text(), QStringLiteral("130 %"));
+    QVERIFY(dlg2.findChild<QCheckBox *>(QStringLiteral("confirmRemoveCheck"))->isChecked());
+    QCOMPARE(dlg2.findChild<QComboBox *>(QStringLiteral("romanStyleCombo"))->currentIndex(), 0);
+    QCOMPARE(dlg2.findChild<QComboBox *>(QStringLiteral("capitalizationCombo"))->currentIndex(), 2);
+    QVERIFY(dlg2.findChild<QCheckBox *>(QStringLiteral("convertField_title"))->isChecked());
+    QVERIFY(!dlg2.findChild<QCheckBox *>(QStringLiteral("convertField_artist"))->isChecked());
+    QCOMPARE(dlg2.findChild<QLineEdit *>(QStringLiteral("mbContactEdit"))->text(),
+             QStringLiteral("https://example.org/mb"));
+    QVERIFY(dlg2.findChild<QCheckBox *>(QStringLiteral("mbAutoApplyCheck"))->isChecked());
+    QVERIFY(!dlg2.settings().mbDownloadCover);
+    QVERIFY(!dlg2.settings().mbWriteIds);
+    QCOMPARE(dlg2.settings().convTarget, QStringLiteral("opus"));
+    QCOMPARE(dlg2.settings().convProfile, 2);
+    QVERIFY(dlg2.settings().convAdvanced);
+    QCOMPARE(dlg2.settings().exportNameMode, int(Export::CustomName));
+    QVERIFY(dlg2.settings().omitReview);
+    QCOMPARE(QJsonDocument(ConfigTransfer::settingsDocument(dlg2.settings())).toJson(QJsonDocument::Compact),
+             QJsonDocument(exported).toJson(QJsonDocument::Compact));
+
+    // Exportar/importar correcciones (JSON y CSV) con reemplazar y anadir.
+    using List = QList<QPair<QString, QString>>;
+    const List corr = {
+        { QStringLiteral("米津玄師"), QStringLiteral("Kenshi Yonezu") },
+        { QStringLiteral("東京, 日本"), QStringLiteral("Tokyo, \"Japan\"") },
+    };
+    dlg2.setCorrections(corr);
+    QVERIFY(dlg2.corrections() == corr);
+    const QString corrJson = dir.path() + QStringLiteral("/corr.json");
+    const QString corrCsv = dir.path() + QStringLiteral("/corr.csv");
+    QVERIFY2(dlg2.exportCorrectionsFile(corrJson, &err), qPrintable(err));
+    QVERIFY2(dlg2.exportCorrectionsFile(corrCsv, &err), qPrintable(err));
+    QVERIFY(readAll(corrCsv).startsWith("\xEF\xBB\xBF"));
+
+    dlg2.setCorrections({ { QStringLiteral("X"), QStringLiteral("x") } });
+    QVERIFY2(dlg2.importCorrectionsFile(corrJson, true, &err), qPrintable(err));
+    QVERIFY(dlg2.corrections() == corr);
+    auto *status = dlg2.findChild<QLabel *>(QStringLiteral("backupStatus"));
+    QVERIFY(status && status->text().contains(QStringLiteral("importaron")));
+
+    const QString corr2 = dir.path() + QStringLiteral("/corr2.csv");
+    {
+        QFile f(corr2);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("from,to\nX,x\n米津玄師,Otro\n");
+    }
+    QVERIFY2(dlg2.importCorrectionsFile(corr2, false, &err), qPrintable(err));
+    const List merged = dlg2.corrections();
+    QCOMPARE(merged.size(), 3);
+    QCOMPARE(merged.at(0).first, QStringLiteral("米津玄師"));
+    QCOMPARE(merged.at(0).second, QStringLiteral("Kenshi Yonezu")); // la existente se conserva
+    QCOMPARE(merged.at(1).first, QStringLiteral("東京, 日本"));
+    QCOMPARE(merged.at(1).second, QStringLiteral("Tokyo, \"Japan\""));
+    QCOMPARE(merged.at(2).first, QStringLiteral("X"));
+    QCOMPARE(merged.at(2).second, QStringLiteral("x"));
+
+    // Un archivo invalido no cambia nada en el dialogo.
+    const QString badFile = dir.path() + QStringLiteral("/malo.json");
+    {
+        QFile f(badFile);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("{ esto no es json");
+    }
+    const QJsonObject beforeDoc = ConfigTransfer::settingsDocument(dlg2.settings());
+    const List beforeCorr = dlg2.corrections();
+    QVERIFY(!dlg2.importSettingsFile(badFile, &err));
+    QVERIFY(!err.isEmpty());
+    QCOMPARE(QJsonDocument(ConfigTransfer::settingsDocument(dlg2.settings())).toJson(QJsonDocument::Compact),
+             QJsonDocument(beforeDoc).toJson(QJsonDocument::Compact));
+    QVERIFY(!dlg2.importCorrectionsFile(badFile, true, &err));
+    QVERIFY(dlg2.corrections() == beforeCorr);
+    // JSON de configuracion con la app equivocada.
+    const QString wrongApp = dir.path() + QStringLiteral("/otra.json");
+    {
+        QJsonObject doc = ConfigTransfer::settingsDocument(dlg2.settings());
+        doc.insert(QStringLiteral("app"), QStringLiteral("Otra"));
+        QFile f(wrongApp);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QJsonDocument(doc).toJson());
+    }
+    QVERIFY(!dlg2.importSettingsFile(wrongApp, &err));
+    QCOMPARE(QJsonDocument(ConfigTransfer::settingsDocument(dlg2.settings())).toJson(QJsonDocument::Compact),
+             QJsonDocument(beforeDoc).toJson(QJsonDocument::Compact));
+}
+
+void TestGui::converterValidation()
+{
+    const QString ffmpeg = Converter::resolveFfmpeg();
+    if (ffmpeg.isEmpty())
+        QSKIP("ffmpeg no está disponible; se omite la validación del conversor");
+
+    Settings s;
+    s.ffmpegPath = ffmpeg;
+    s.convTarget = QStringLiteral("mp3");
+    s.convProfile = 0;
+    s.convAdvanced = false;
+
+    QList<Track> tracks(3);
+    tracks[0].suffix = QStringLiteral("mp3");
+    tracks[1].suffix = QStringLiteral("MP3");
+    tracks[2].suffix = QStringLiteral("flac");
+
+    ConverterDialog dlg(tracks, { 0, 1, 2 }, &s);
+    dlg.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+    auto *target = dlg.findChild<QComboBox *>(QStringLiteral("convertTargetCombo"));
+    auto *profile = dlg.findChild<QComboBox *>(QStringLiteral("convertProfileCombo"));
+    auto *simple = dlg.findChild<QRadioButton *>(QStringLiteral("convertSimpleRadio"));
+    auto *advanced = dlg.findChild<QRadioButton *>(QStringLiteral("convertAdvancedRadio"));
+    auto *acceptBtn = dlg.findChild<QPushButton *>(QStringLiteral("convertAcceptButton"));
+    auto *excluded = dlg.findChild<QLabel *>(QStringLiteral("converterExcludedLabel"));
+    auto *lossy = dlg.findChild<QLabel *>(QStringLiteral("converterLossyWarning"));
+    auto *effective = dlg.findChild<QLabel *>(QStringLiteral("converterEffectiveLabel"));
+    QVERIFY(target && profile && simple && advanced && acceptBtn && excluded && lossy && effective);
+
+    // Destino MP3: las dos pistas MP3 se excluyen automaticamente.
+    QCOMPARE(target->currentData().toString(), QStringLiteral("mp3"));
+    QCOMPARE(dlg.eligibleRows(), (QList<int>{ 2 }));
+    QVERIFY(acceptBtn->isEnabled());
+    QVERIFY(!excluded->isHidden());
+    QVERIFY2(excluded->text().contains(QStringLiteral("2 pista")), qPrintable(excluded->text()));
+    QVERIFY(lossy->isHidden());
+    QCOMPARE(profile->itemText(0), QStringLiteral("Máxima calidad"));
+    QVERIFY(effective->text().contains(QStringLiteral("320")));
+
+    // FLAC: perfil sin perdida, sin la etiqueta "Maxima calidad".
+    target->setCurrentIndex(target->findData(QStringLiteral("flac")));
+    QCOMPARE(dlg.targetFormat(), QStringLiteral("flac"));
+    QCOMPARE(dlg.eligibleRows(), (QList<int>{ 0, 1 }));
+    QVERIFY(profile->itemText(0).contains(QStringLiteral("nivel 8")));
+    QVERIFY(!profile->itemText(0).contains(QStringLiteral("Máxima calidad")));
+    QVERIFY(effective->text().contains(QStringLiteral("sin pérdida")));
+    // Hay pistas MP3 de origen -> aviso de que no se recupera calidad.
+    QVERIFY(!lossy->isHidden());
+    QVERIFY2(lossy->text().contains(QStringLiteral("no recupera la calidad")), qPrintable(lossy->text()));
+    QVERIFY(acceptBtn->isEnabled());
+
+    // Todas las pistas ya en el formato destino: Continuar desactivado.
+    {
+        QList<Track> flacs(2);
+        flacs[0].suffix = QStringLiteral("flac");
+        flacs[1].suffix = QStringLiteral("FLAC");
+        Settings s2 = s;
+        s2.convTarget = QStringLiteral("flac");
+        s2.convProfile = 1;
+        ConverterDialog same(flacs, { 0, 1 }, &s2);
+        same.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&same));
+        auto *sameTarget = same.findChild<QComboBox *>(QStringLiteral("convertTargetCombo"));
+        auto *sameAccept = same.findChild<QPushButton *>(QStringLiteral("convertAcceptButton"));
+        auto *sameExcluded = same.findChild<QLabel *>(QStringLiteral("converterExcludedLabel"));
+        auto *sameProfile = same.findChild<QComboBox *>(QStringLiteral("convertProfileCombo"));
+        QVERIFY(sameTarget && sameAccept && sameExcluded && sameProfile);
+        QCOMPARE(same.targetFormat(), QStringLiteral("flac"));
+        QVERIFY(same.eligibleRows().isEmpty());
+        QVERIFY(!sameAccept->isEnabled());
+        QVERIFY(!sameExcluded->isHidden());
+        QVERIFY2(sameExcluded->text().contains(QStringLiteral("debe ser distinto del de origen")),
+                 qPrintable(sameExcluded->text()));
+        QCOMPARE(sameProfile->currentIndex(), 1);
+        QVERIFY(sameProfile->currentText().contains(QStringLiteral("nivel 5")));
+        // Cambiar a Opus vuelve a habilitar Continuar.
+        sameTarget->setCurrentIndex(sameTarget->findData(QStringLiteral("opus")));
+        QCOMPARE(same.eligibleRows(), (QList<int>{ 0, 1 }));
+        QVERIFY(sameAccept->isEnabled());
+        QVERIFY(sameExcluded->isHidden());
+    }
+
+    // M4A tambien considera el mismo formato a MP4.
+    {
+        QList<Track> mp4s(2);
+        mp4s[0].suffix = QStringLiteral("m4a");
+        mp4s[1].suffix = QStringLiteral("mp4");
+        Settings s3 = s;
+        s3.convTarget = QStringLiteral("m4a");
+        ConverterDialog same(mp4s, { 0, 1 }, &s3);
+        auto *sameAccept = same.findChild<QPushButton *>(QStringLiteral("convertAcceptButton"));
+        QVERIFY(sameAccept);
+        QVERIFY(same.eligibleRows().isEmpty());
+        QVERIFY(!sameAccept->isEnabled());
+    }
+
+    // Opciones avanzadas y vuelta al modo simplificado.
+    {
+        auto *flacLevel = dlg.findChild<QSpinBox *>(QStringLiteral("convertFlacLevel"));
+        auto *channels = dlg.findChild<QComboBox *>(QStringLiteral("convertChannels"));
+        auto *sampleRate = dlg.findChild<QComboBox *>(QStringLiteral("convertSampleRate"));
+        QVERIFY(flacLevel && channels && sampleRate);
+        advanced->click();
+        QCOMPARE(flacLevel->value(), 8);
+        QCOMPARE(flacLevel->maximum(), 8);
+        flacLevel->setValue(3);
+        channels->setCurrentIndex(channels->findData(1));
+        sampleRate->setCurrentIndex(sampleRate->findData(44100));
+        const ConvertOptions opts = dlg.options();
+        QVERIFY(opts.advanced);
+        QCOMPARE(opts.target, QStringLiteral("flac"));
+        QCOMPARE(opts.flacLevel, 3);
+        QCOMPARE(opts.channels, 1);
+        QCOMPARE(opts.sampleRate, 44100);
+        const QString sum = Converter::summary(opts);
+        QVERIFY2(sum.contains(QStringLiteral("nivel 3")) && sum.contains(QStringLiteral("mono"))
+                     && sum.contains(QStringLiteral("44,1 kHz")), qPrintable(sum));
+        QVERIFY(effective->text().contains(QStringLiteral("nivel 3")));
+
+        simple->click();
+        const ConvertOptions back = dlg.options();
+        QVERIFY(!back.advanced);
+        QCOMPARE(back.flacLevel, 8);
+        QCOMPARE(back.channels, 0);
+        QCOMPARE(back.sampleRate, 0);
+
+        // MP3 VBR en modo avanzado.
+        target->setCurrentIndex(target->findData(QStringLiteral("mp3")));
+        advanced->click();
+        auto *mp3Mode = dlg.findChild<QComboBox *>(QStringLiteral("convertMp3Mode"));
+        auto *mp3Quality = dlg.findChild<QComboBox *>(QStringLiteral("convertMp3VbrQuality"));
+        auto *mp3Bitrate = dlg.findChild<QComboBox *>(QStringLiteral("convertMp3Bitrate"));
+        QVERIFY(mp3Mode && mp3Quality && mp3Bitrate);
+        mp3Mode->setCurrentIndex(1);
+        mp3Quality->setCurrentIndex(4);
+        const ConvertOptions vbr = dlg.options();
+        QVERIFY(vbr.vbr);
+        QCOMPARE(vbr.vbrQuality, 4);
+        QVERIFY(Converter::summary(vbr).contains(QStringLiteral("VBR V4")));
+
+        // Opus: frecuencia fija a 48 kHz (control deshabilitado).
+        target->setCurrentIndex(target->findData(QStringLiteral("opus")));
+        QVERIFY(!sampleRate->isEnabled());
+        QCOMPARE(dlg.options().sampleRate, 48000);
+    }
+}
+
+void TestGui::convertFlow()
+{
+    const QString ffmpeg = Converter::resolveFfmpeg();
+    if (ffmpeg.isEmpty())
+        QSKIP("ffmpeg no está disponible; se omite la conversión desde la interfaz");
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString src = copyFixture(QStringLiteral("yoru_ni_kakeru.mp3"), dir.path());
+    QVERIFY(!src.isEmpty());
+    const QByteArray srcHash = sha(readAll(src));
+    const QString outRoot = QDir::cleanPath(dir.filePath(QStringLiteral("ConvOut")));
+
+    {
+        Settings s = Settings::load();
+        s.confirmRemoveFromList = true;
+        s.fontScale = 100;
+        s.iconScale = 100;
+        s.exportMode = Export::OutputFolder;
+        s.exportFolder = outRoot;
+        s.exportFolderMode = Export::NoFolders;
+        s.exportNameMode = Export::OriginalName;
+        s.exportSuffix = QString();
+        s.exportNameTemplate = QStringLiteral("{track:02}. {title}");
+        s.collision = 0;
+        s.exportLastFileDir.clear();
+        s.ffmpegPath = ffmpeg;
+        s.convTarget = QStringLiteral("mp3");
+        s.convProfile = 0;
+        s.convAdvanced = false;
+        s.save();
+    }
+
+    MainWindow w;
+    w.resize(1280, 780);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    w.appendPaths({ src });
+
+    QAction *convertFormat = findActionByName(&w, QStringLiteral("actionConvertFormat"));
+    QVERIFY(convertFormat);
+    QVERIFY(convertFormat->isEnabled());
+
+    int converterDialogs = 0;
+    int saveDialogs = 0;
+    int reportDialogs = 0;
+    int messageBoxes = 0;
+    QTimer autoAccept;
+    autoAccept.setInterval(25);
+    QObject::connect(&autoAccept, &QTimer::timeout, [&]() {
+        QWidget *m = QApplication::activeModalWidget();
+        if (!m)
+            return;
+        const QString cls = QString::fromLatin1(m->metaObject()->className());
+        if (cls == QLatin1String("ConverterDialog")) {
+            if (m->property("_mmHandled").toBool())
+                return;
+            auto *target = m->findChild<QComboBox *>(QStringLiteral("convertTargetCombo"));
+            if (target) {
+                const int idx = target->findData(QStringLiteral("flac"));
+                if (idx >= 0)
+                    target->setCurrentIndex(idx);
+            }
+            m->setProperty("_mmHandled", true);
+            ++converterDialogs;
+            QMetaObject::invokeMethod(m, "accept", Qt::QueuedConnection);
+        } else if (cls == QLatin1String("SaveDialog")) {
+            if (m->property("_mmHandled").toBool())
+                return;
+            m->setProperty("_mmHandled", true);
+            ++saveDialogs;
+            QMetaObject::invokeMethod(m, "accept", Qt::QueuedConnection);
+        } else if (cls == QLatin1String("ReportDialog")) {
+            if (m->property("_mmHandled").toBool())
+                return;
+            m->setProperty("_mmHandled", true);
+            ++reportDialogs;
+            QMetaObject::invokeMethod(m, "accept", Qt::QueuedConnection);
+        } else if (cls == QLatin1String("QMessageBox")) {
+            ++messageBoxes;
+            QMetaObject::invokeMethod(m, "accept", Qt::QueuedConnection);
+        }
+    });
+    autoAccept.start();
+
+    convertFormat->trigger();
+
+    const QString dest = outRoot + QStringLiteral("/yoru_ni_kakeru.flac");
+    QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(dest), 30000);
+    QTRY_VERIFY_WITH_TIMEOUT(reportDialogs >= 1, 15000);
+    autoAccept.stop();
+
+    QCOMPARE(converterDialogs, 1);
+    QCOMPARE(saveDialogs, 1);
+    QCOMPARE(messageBoxes, 0);
+    QVERIFY2(sha(readAll(src)) == srcHash, "el original no debe cambiar");
+
+    // El archivo convertido es un FLAC valido con las etiquetas del original.
+    {
+        QFile f(dest);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.read(4), QByteArray("fLaC"));
+    }
+    TrackFields got;
+    TrackFields original;
+    QString err;
+    QVERIFY2(TagIO::read(dest, QStringLiteral("flac"), &got, &err), qPrintable(err));
+    QVERIFY2(TagIO::read(src, QStringLiteral("mp3"), &original, &err), qPrintable(err));
+    QCOMPARE(got.title, original.title);
+    QCOMPARE(got.artist, original.artist);
+    QCOMPARE(got.album, original.album);
+    QCOMPARE(got.track, original.track);
+    QCOMPARE(got.cover, original.cover);
+
+    // Se recuerdan las opciones de conversion y de destino usadas.
+    const Settings saved = Settings::load();
+    QCOMPARE(saved.convTarget, QStringLiteral("flac"));
+    QCOMPARE(saved.exportNameMode, int(Export::OriginalName));
+    QCOMPARE(saved.exportFolder, outRoot);
+    QVERIFY(saved.exportLastFileDir.startsWith(outRoot));
+
+    // Restaurar valores de exportacion por defecto para las demas pruebas.
+    Settings reset = saved;
+    reset.exportMode = Export::OutputFolder;
+    reset.exportFolder.clear();
+    reset.exportFolderMode = Export::ArtistAlbum;
+    reset.exportNameMode = Export::TrackTitle;
+    reset.exportSuffix = QStringLiteral(" [romaji]");
+    reset.exportNameTemplate = QStringLiteral("{track:02}. {title}");
+    reset.collision = 0;
+    reset.exportLastFileDir.clear();
+    reset.save();
 }
 
 void TestGui::saveTwice()
@@ -162,7 +1030,17 @@ void TestGui::saveTwice()
     const QString outRoot = QDir::cleanPath(dir.filePath(QStringLiteral("MiSalida")));
     {
         Settings s = Settings::load();
+        s.confirmRemoveFromList = true;
+        s.fontScale = 100;
+        s.iconScale = 100;
+        s.omitReview = false;
+        s.exportMode = Export::OutputFolder;
         s.exportFolder = outRoot;
+        s.exportFolderMode = Export::ArtistAlbum;
+        s.exportNameMode = Export::TrackTitle;
+        s.exportSuffix = QStringLiteral(" [romaji]");
+        s.exportNameTemplate = QStringLiteral("{track:02}. {title}");
+        s.collision = 0;
         s.exportLastFileDir.clear();
         s.save();
     }
@@ -272,6 +1150,453 @@ void TestGui::saveTwice()
         QVERIFY(TagIO::read(src, QStringLiteral("flac"), &original));
         QCOMPARE(original.artist, QStringLiteral("米津玄師"));
     }
+}
+
+void TestGui::projectSaveLoadAndRecovery()
+{
+    QFile::remove(AppPaths::recoveryFile());
+    {
+        Settings s = Settings::load();
+        s.autoSaveRecovery = true;
+        s.confirmRemoveFromList = true;
+        s.fontScale = 100;
+        s.iconScale = 100;
+        s.omitReview = false;
+        s.exportMode = Export::OutputFolder;
+        s.exportFolder.clear();
+        s.exportFolderMode = Export::ArtistAlbum;
+        s.exportNameMode = Export::TrackTitle;
+        s.exportSuffix = QStringLiteral(" [romaji]");
+        s.exportNameTemplate = QStringLiteral("{track:02}. {title}");
+        s.collision = 0;
+        s.save();
+    }
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString f1 = copyFixture(QStringLiteral("yoru_ni_kakeru.mp3"), dir.path());
+    const QString f2 = copyFixture(QStringLiteral("Lemon.flac"), dir.path());
+    QVERIFY(!f1.isEmpty() && !f2.isEmpty());
+
+    MainWindow w;
+    w.resize(1280, 780);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    w.appendPaths({ f1, f2 });
+    QCOMPARE(w.tracks().size(), 2);
+    QVERIFY(w.isProjectDirty());
+    QVERIFY(w.windowTitle().contains(QLatin1Char('*')));
+    // Carga diferida: las pistas no guardan las portadas en memoria.
+    QVERIFY(w.tracks().at(0).current.cover.isEmpty());
+    QVERIFY(w.tracks().at(1).current.cover.isEmpty());
+    QVERIFY(w.tracks().at(1).original.cover.isEmpty());
+
+    auto *table = w.findChild<QTableView *>();
+    QVERIFY(table);
+    table->selectionModel()->setCurrentIndex(table->model()->index(0, 0),
+                                             QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    QCoreApplication::processEvents();
+    auto *titleEdit = w.findChild<QLineEdit *>(QStringLiteral("edit_title"));
+    QVERIFY(titleEdit);
+    titleEdit->setFocus();
+    titleEdit->selectAll();
+    QTest::keyClicks(titleEdit, QStringLiteral("Nuevo titulo"));
+    QCoreApplication::processEvents();
+    QCOMPARE(w.tracks().at(0).current.title, QStringLiteral("Nuevo titulo"));
+    QVERIFY(w.tracks().at(0).isModified());
+
+    // Portada modificada (señal del editor, como al elegir una imagen).
+    auto *editor = w.findChild<TrackEditorWidget *>();
+    QVERIFY(editor);
+    const QByteArray png = tinyPng();
+    QVERIFY(QMetaObject::invokeMethod(editor, "coverChanged", Qt::DirectConnection,
+                                      Q_ARG(QByteArray, png), Q_ARG(QString, QStringLiteral("image/png"))));
+    QCoreApplication::processEvents();
+    QVERIFY(w.tracks().at(0).coverStored);
+    QVERIFY(w.tracks().at(0).coverDirty);
+    QCOMPARE(w.tracks().at(0).current.cover, png);
+
+    // Conversion a romaji (estado deshacer/preConvert) antes de guardar.
+    QAction *convertAction = findActionByPrefix(&w, QStringLiteral("Convertir a romaji"));
+    QVERIFY(convertAction);
+    convertAction->trigger();
+    QCoreApplication::processEvents();
+    QVERIFY(w.tracks().at(1).converted);
+    QVERIFY(!w.tracks().at(1).preConvert.isEmpty());
+
+    table->selectionModel()->setCurrentIndex(table->model()->index(0, 0),
+                                             QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    QCoreApplication::processEvents();
+
+    const QString proj = dir.path() + QStringLiteral("/album.mmproj");
+    QString err;
+    QVERIFY2(w.saveProjectFile(proj, &err), qPrintable(err));
+    QVERIFY(QFileInfo::exists(proj));
+    QCOMPARE(w.projectPath(), QDir::cleanPath(proj));
+    QVERIFY(!w.isProjectDirty());
+    QVERIFY(!w.windowTitle().contains(QLatin1Char('*')));
+    QVERIFY(w.windowTitle().contains(QStringLiteral("album.mmproj")));
+    QVERIFY(!QFileInfo::exists(AppPaths::recoveryFile()));
+    QVERIFY(Settings::load().recentProjects.contains(QDir::cleanPath(proj)));
+
+    const TrackFields expected0 = w.tracks().at(0).current;
+    const TrackFields expected1 = w.tracks().at(1).current;
+
+    // Abrir el proyecto en otra ventana: lista, ediciones, portada, conversion.
+    {
+        MainWindow w2;
+        w2.resize(1280, 780);
+        w2.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w2));
+        QVERIFY2(w2.loadProjectFile(proj, &err), qPrintable(err));
+        QCOMPARE(w2.tracks().size(), 2);
+        QVERIFY(!w2.isProjectDirty());
+        QVERIFY(w2.windowTitle().contains(QStringLiteral("album.mmproj")));
+        QVERIFY(!w2.windowTitle().contains(QLatin1Char('*')));
+        QVERIFY2(w2.tracks().at(0).current == expected0, "pista 0 distinta tras abrir el proyecto");
+        QVERIFY2(w2.tracks().at(1).current == expected1, "pista 1 distinta tras abrir el proyecto");
+        QVERIFY(w2.tracks().at(0).coverStored && w2.tracks().at(0).coverDirty);
+        QCOMPARE(w2.tracks().at(0).current.cover, png);
+        QVERIFY(w2.tracks().at(1).converted);
+        QVERIFY(!w2.tracks().at(1).preConvert.isEmpty());
+        QVERIFY(w2.tracks().at(1).original.cover.isEmpty());
+        QAction *undoAction = findActionByPrefix(&w2, QStringLiteral("Deshacer conversión"));
+        QVERIFY(undoAction && undoAction->isEnabled());
+        auto *title2 = w2.findChild<QLineEdit *>(QStringLiteral("edit_title"));
+        QVERIFY(title2);
+        QCOMPARE(title2->text(), expected0.title);
+        auto *cover2 = w2.findChild<QLabel *>(QStringLiteral("coverPreview"));
+        QVERIFY(cover2);
+        QCoreApplication::processEvents();
+        QVERIFY2(!cover2->pixmap().isNull(), "la portada modificada debe mostrarse al abrir el proyecto");
+    }
+
+    // Cambio tras guardar + copia de recuperacion.
+    table->selectionModel()->setCurrentIndex(table->model()->index(0, 0),
+                                             QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    QCoreApplication::processEvents();
+    titleEdit = w.findChild<QLineEdit *>(QStringLiteral("edit_title"));
+    QVERIFY(titleEdit);
+    titleEdit->setFocus();
+    titleEdit->selectAll();
+    QTest::keyClicks(titleEdit, QStringLiteral("Cambio sin guardar"));
+    QCoreApplication::processEvents();
+    QVERIFY(w.isProjectDirty());
+    QVERIFY(w.windowTitle().contains(QLatin1Char('*')));
+    QVERIFY(w.saveRecoveryNow());
+    QVERIFY(QFileInfo::exists(AppPaths::recoveryFile()));
+
+    // Restaurar desde la copia de recuperacion.
+    {
+        MainWindow w3;
+        w3.resize(1280, 780);
+        w3.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w3));
+        QTimer autoDialog;
+        autoDialog.setInterval(20);
+        bool clicked = false;
+        QObject::connect(&autoDialog, &QTimer::timeout, [&]() {
+            auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (!box)
+                return;
+            for (QAbstractButton *b : box->buttons()) {
+                if (b->text() == QStringLiteral("Restaurar")) {
+                    clicked = true;
+                    autoDialog.stop();
+                    b->click();
+                    return;
+                }
+            }
+        });
+        autoDialog.start();
+        w3.checkRecovery();
+        QVERIFY(clicked);
+        QCOMPARE(w3.tracks().size(), 2);
+        QCOMPARE(w3.tracks().at(0).current.title, QStringLiteral("Cambio sin guardar"));
+        QVERIFY(w3.isProjectDirty());
+        QVERIFY(w3.projectPath().isEmpty());
+        QVERIFY(w3.windowTitle().contains(QLatin1Char('*')));
+        QVERIFY(QFileInfo::exists(AppPaths::recoveryFile())); // se conserva hasta guardar/descartar
+    }
+
+    // Descartar la recuperacion.
+    {
+        MainWindow w4;
+        w4.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w4));
+        QTimer autoDialog;
+        autoDialog.setInterval(20);
+        QObject::connect(&autoDialog, &QTimer::timeout, [&]() {
+            auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (!box)
+                return;
+            for (QAbstractButton *b : box->buttons()) {
+                if (b->text() == QStringLiteral("Descartar")) {
+                    autoDialog.stop();
+                    b->click();
+                    return;
+                }
+            }
+        });
+        autoDialog.start();
+        w4.checkRecovery();
+        QCOMPARE(w4.tracks().size(), 0);
+        QVERIFY(!QFileInfo::exists(AppPaths::recoveryFile()));
+    }
+
+    // Cierre con cambios sin guardar: se puede descartar sin bloquear.
+    {
+        const QString f3 = copyFixture(QStringLiteral("hanani.mp3"), dir.path());
+        QVERIFY(!f3.isEmpty());
+        MainWindow w5;
+        w5.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w5));
+        w5.appendPaths({ f3 });
+        QVERIFY(w5.isProjectDirty());
+        QTimer autoDialog;
+        autoDialog.setInterval(20);
+        bool clicked = false;
+        QObject::connect(&autoDialog, &QTimer::timeout, [&]() {
+            auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (!box)
+                return;
+            for (QAbstractButton *b : box->buttons()) {
+                if (b->text() == QStringLiteral("No guardar")) {
+                    clicked = true;
+                    autoDialog.stop();
+                    b->click();
+                    return;
+                }
+            }
+        });
+        autoDialog.start();
+        w5.close();
+        QVERIFY(clicked);
+        QVERIFY(!w5.isVisible());
+        QVERIFY(!QFileInfo::exists(AppPaths::recoveryFile()));
+    }
+    QFile::remove(AppPaths::recoveryFile());
+}
+
+void TestGui::lazyCoverInEditor()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString withCover = copyFixture(QStringLiteral("Lemon.flac"), dir.path());
+    const QString withoutCover = copyFixture(QStringLiteral("hanani.mp3"), dir.path());
+    QVERIFY(!withCover.isEmpty() && !withoutCover.isEmpty());
+
+    // Anadir una portada real al archivo de prueba (copia temporal).
+    {
+        TrackFields fields;
+        QString err;
+        QVERIFY(TagIO::read(withCover, QStringLiteral("flac"), &fields, &err));
+        fields.cover = tinyPng();
+        fields.coverMime = QStringLiteral("image/png");
+        QVERIFY2(TagIO::write(withCover, QStringLiteral("flac"), fields, &err), qPrintable(err));
+    }
+
+    Settings s = Settings::load();
+    s.autoSaveRecovery = false;
+    s.save();
+
+    MainWindow w;
+    w.resize(1280, 780);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    w.appendPaths({ withCover, withoutCover });
+    QCOMPARE(w.tracks().size(), 2);
+    // Al importar no se cargan las portadas en memoria.
+    QVERIFY(!w.tracks().at(0).coverStored);
+    QVERIFY(w.tracks().at(0).current.cover.isEmpty());
+    QVERIFY(w.tracks().at(0).original.cover.isEmpty());
+
+    auto *cover = w.findChild<QLabel *>(QStringLiteral("coverPreview"));
+    QVERIFY(cover);
+    auto *table = w.findChild<QTableView *>();
+    QVERIFY(table);
+    // Al seleccionar la pista con portada, se lee bajo demanda tras la pausa.
+    QTRY_VERIFY_WITH_TIMEOUT(!cover->pixmap().isNull(), 3000);
+    // Los bytes no se retienen en la pista (solo la miniatura en el editor).
+    QVERIFY(w.tracks().at(0).current.cover.isEmpty());
+    QVERIFY(w.tracks().at(0).original.cover.isEmpty());
+    QVERIFY(!w.tracks().at(0).coverStored);
+
+    // Cambiar a la pista sin portada y volver: la miniatura sale de la cache.
+    table->selectionModel()->setCurrentIndex(table->model()->index(1, 0),
+                                             QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    QCoreApplication::processEvents();
+    QVERIFY(cover->pixmap().isNull());
+    table->selectionModel()->setCurrentIndex(table->model()->index(0, 0),
+                                             QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    QCoreApplication::processEvents();
+    QVERIFY2(!cover->pixmap().isNull(), "la portada cacheada debe mostrarse sin releer el archivo");
+
+    Settings reset = Settings::load();
+    reset.autoSaveRecovery = true;
+    reset.save();
+}
+
+void TestGui::largeListPerformance()
+{
+    QFile::remove(AppPaths::recoveryFile());
+    {
+        Settings s = Settings::load();
+        s.autoSaveRecovery = false;
+        s.fontScale = 100;
+        s.iconScale = 100;
+        s.confirmRemoveFromList = true;
+        s.save();
+    }
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    // 2000 pistas sinteticas (sin archivos reales ni portadas): proyecto pequeno.
+    QList<Track> tracks;
+    tracks.reserve(2000);
+    for (int i = 0; i < 2000; ++i) {
+        Track t;
+        t.filePath = dir.path() + QStringLiteral("/musica/album%1/track%2.mp3")
+                                      .arg(i / 10).arg(i, 4, 10, QLatin1Char('0'));
+        t.rootDir = dir.path();
+        t.suffix = QStringLiteral("mp3");
+        t.durationMs = 180000 + i;
+        TrackFields f;
+        f.title = (i % 3 == 0) ? QStringLiteral("夜に駆ける %1").arg(i)
+                               : QStringLiteral("Track %1").arg(i);
+        f.artist = (i % 5 == 0) ? QStringLiteral("米津玄師")
+                                : QStringLiteral("Artist %1").arg(i % 50);
+        f.album = QStringLiteral("Album %1").arg(i / 10);
+        f.track = i % 10 + 1;
+        f.trackTotal = 10;
+        f.year = 2020;
+        f.genre = QStringLiteral("J-Pop");
+        t.original = f;
+        t.current = f;
+        tracks << t;
+    }
+    const QString proj = dir.path() + QStringLiteral("/grande.mmproj");
+    QString err;
+    QVERIFY2(ProjectFile::save(proj, tracks, 1000, &err), qPrintable(err));
+    QVERIFY2(QFileInfo(proj).size() < 4 * 1024 * 1024,
+             qPrintable(QString::number(QFileInfo(proj).size())));
+
+    MainWindow w;
+    w.resize(1340, 820);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    QElapsedTimer timer;
+    timer.start();
+    QVERIFY2(w.loadProjectFile(proj, &err), qPrintable(err));
+    const qint64 loadMs = timer.elapsed();
+    QCOMPARE(w.tracks().size(), 2000);
+    QVERIFY2(loadMs < 5000, qPrintable(QStringLiteral("carga de 2000 pistas: %1 ms").arg(loadMs)));
+
+    for (int i = 0; i < 2000; i += 137) {
+        const Track &t = w.tracks().at(i);
+        QVERIFY(t.current.cover.isEmpty());
+        QVERIFY(t.original.cover.isEmpty());
+        QVERIFY(!t.coverStored);
+    }
+
+    auto *table = w.findChild<QTableView *>();
+    QVERIFY(table);
+    QAbstractItemModel *model = table->model();
+
+    // 500 cambios de pista: editor + acciones + modelo deben ser agiles.
+    timer.restart();
+    qint64 maxCall = 0;
+    for (int k = 0; k < 500; ++k) {
+        const int row = (k * 37) % 2000;
+        QElapsedTimer perCall;
+        perCall.start();
+        table->selectionModel()->setCurrentIndex(
+            model->index(row, 0), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+        maxCall = qMax(maxCall, perCall.elapsed());
+    }
+    const qint64 switchMs = timer.elapsed();
+    QVERIFY2(switchMs < 2000,
+             qPrintable(QStringLiteral("500 cambios de seleccion: %1 ms (max %2 ms)").arg(switchMs).arg(maxCall)));
+
+    // data() repetido para todas las columnas y roles: sin escaneos por pintado.
+    timer.restart();
+    volatile int sink = 0;
+    for (int k = 0; k < 2000; ++k) {
+        const int row = (k * 13) % 2000;
+        for (int col = 0; col < TrackTableModel::ColCount; ++col) {
+            const QModelIndex idx = model->index(row, col);
+            sink += model->data(idx, Qt::DisplayRole).toString().size();
+            sink += model->data(idx, Qt::ForegroundRole).isValid() ? 1 : 0;
+            sink += model->data(idx, Qt::FontRole).isValid() ? 1 : 0;
+        }
+    }
+    const qint64 dataMs = timer.elapsed();
+    QVERIFY2(dataMs < 3000,
+             qPrintable(QStringLiteral("data() x%1: %2 ms").arg(2000 * TrackTableModel::ColCount * 3).arg(dataMs)));
+    Q_UNUSED(sink);
+
+    QLabel *summary = nullptr;
+    for (QLabel *l : w.findChildren<QLabel *>()) {
+        if (l->text().contains(QStringLiteral("pista(s)")))
+            summary = l;
+    }
+    QVERIFY(summary);
+    QVERIFY2(summary->text().contains(QStringLiteral("2000 pista(s)")), qPrintable(summary->text()));
+    QVERIFY2(summary->text().contains(QStringLiteral("0 modificada")), qPrintable(summary->text()));
+
+    // Editar una pista actualiza solo su estado y los contadores globales.
+    const int curRow = table->selectionModel()->currentIndex().row();
+    auto *titleEdit = w.findChild<QLineEdit *>(QStringLiteral("edit_title"));
+    QVERIFY(titleEdit);
+    titleEdit->setFocus();
+    titleEdit->selectAll();
+    QTest::keyClicks(titleEdit, QStringLiteral("Editado"));
+    QCoreApplication::processEvents();
+    QVERIFY2(summary->text().contains(QStringLiteral("1 modificada")), qPrintable(summary->text()));
+    QVERIFY(w.isProjectDirty());
+    QVERIFY(w.tracks().at(curRow).isModified());
+    QVERIFY(!QFileInfo::exists(AppPaths::recoveryFile())); // autoguardado desactivado
+
+    Settings s = Settings::load();
+    s.autoSaveRecovery = true;
+    s.save();
+}
+
+void TestGui::backgroundImport()
+{
+    QFile::remove(AppPaths::recoveryFile());
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString base = copyFixture(QStringLiteral("yoru_ni_kakeru.mp3"), dir.path());
+    QVERIFY(!base.isEmpty());
+    QStringList files;
+    for (int i = 0; i < 25; ++i) {
+        const QString dst = dir.path() + QStringLiteral("/copia_%1.mp3").arg(i);
+        QVERIFY(QFile::copy(base, dst));
+        files << dst;
+    }
+
+    MainWindow w;
+    w.resize(1280, 780);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    // Mas de 20 archivos: lectura en segundo plano (no bloquea la interfaz).
+    w.appendPaths(files);
+    auto *table = w.findChild<QTableView *>();
+    QVERIFY(table);
+    QTRY_COMPARE_WITH_TIMEOUT(table->model()->rowCount(), 25, 15000);
+    QAction *addAction = findActionByPrefix(&w, QStringLiteral("Añadir archivos"));
+    QVERIFY(addAction);
+    QTRY_VERIFY_WITH_TIMEOUT(addAction->isEnabled(), 5000);
+    QCOMPARE(w.tracks().size(), 25);
+    for (const Track &t : w.tracks()) {
+        QVERIFY(t.current.cover.isEmpty());
+        QVERIFY(!t.coverStored);
+        QVERIFY(!t.current.title.isEmpty());
+        QVERIFY(t.durationMs > 0);
+    }
+    QVERIFY(w.isProjectDirty());
+    QVERIFY(w.windowTitle().contains(QLatin1Char('*')));
+    QCoreApplication::processEvents();
 }
 
 QTEST_MAIN(TestGui)

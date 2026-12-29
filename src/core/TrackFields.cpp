@@ -75,6 +75,17 @@ bool isText(Field field)
     }
 }
 
+int convertibleIndex(Field field)
+{
+    int i = 0;
+    for (Field f : Fields::kConvertible) {
+        if (f == field)
+            return i;
+        ++i;
+    }
+    return -1;
+}
+
 QString text(const TrackFields &f, Field field)
 {
     switch (field) {
@@ -107,7 +118,30 @@ void setText(TrackFields &f, Field field, const QString &value)
 
 } // namespace Fields
 
-QStringList changedFieldLabels(const TrackFields &a, const TrackFields &b)
+namespace {
+
+// Compara todos los campos salvo portada (bytes/mime).
+bool sameContentIgnoringCover(const TrackFields &a, const TrackFields &b)
+{
+    return a.title == b.title && a.artist == b.artist && a.album == b.album
+        && a.albumArtist == b.albumArtist && a.composer == b.composer
+        && a.genre == b.genre && a.comment == b.comment && a.lyrics == b.lyrics
+        && a.year == b.year && a.track == b.track && a.trackTotal == b.trackTotal
+        && a.disc == b.disc && a.discTotal == b.discTotal
+        && a.mbRecordingId == b.mbRecordingId && a.mbReleaseTrackId == b.mbReleaseTrackId
+        && a.mbReleaseId == b.mbReleaseId && a.mbArtistId == b.mbArtistId
+        && a.mbAlbumArtistId == b.mbAlbumArtistId && a.mbReleaseGroupId == b.mbReleaseGroupId;
+}
+
+} // namespace
+
+bool sameFieldsIgnoringCover(const TrackFields &a, const TrackFields &b)
+{
+    return sameContentIgnoringCover(a, b);
+}
+
+QStringList changedFieldLabels(const TrackFields &a, const TrackFields &b,
+                               bool ignoreCover, bool coverChanged)
 {
     QStringList out;
     for (Field f : Fields::kText) {
@@ -119,7 +153,8 @@ QStringList changedFieldLabels(const TrackFields &a, const TrackFields &b)
     if (a.trackTotal != b.trackTotal) out << Fields::label(Field::TrackTotal);
     if (a.disc != b.disc) out << Fields::label(Field::Disc);
     if (a.discTotal != b.discTotal) out << Fields::label(Field::DiscTotal);
-    if (a.cover != b.cover || a.coverMime != b.coverMime) out << QStringLiteral("Portada");
+    if (coverChanged || (!ignoreCover && (a.cover != b.cover || a.coverMime != b.coverMime)))
+        out << QStringLiteral("Portada");
     if (a.mbRecordingId != b.mbRecordingId || a.mbReleaseTrackId != b.mbReleaseTrackId
         || a.mbReleaseId != b.mbReleaseId || a.mbArtistId != b.mbArtistId
         || a.mbAlbumArtistId != b.mbAlbumArtistId || a.mbReleaseGroupId != b.mbReleaseGroupId)

@@ -4,7 +4,9 @@ Editor de etiquetas de audio para Windows y Linux escrito en **C++20 + Qt 6**, p
 bibliotecas de música japonesa: además de editar todos los campos, **detecta los textos en kana
 o kanji y los convierte a romaji** (Hepburn ASCII, Hepburn con macrones o Kunrei-shiki) usando
 MeCab con el diccionario ipadic. También puede **consultar MusicBrainz** para completar los
-metadatos con la información mantenida por la comunidad.
+metadatos con la información mantenida por la comunidad y **convertir el audio a otro formato**
+(MP3, FLAC, WAV, OGG Vorbis, Opus o M4A/AAC) con FFmpeg usando perfiles sencillos u opciones
+avanzadas.
 
 Los archivos originales **nunca se modifican**: al guardar se crea un archivo nuevo por pista
 (copia del original con las etiquetas cambiadas y el audio intacto).
@@ -22,7 +24,17 @@ Los archivos originales **nunca se modifican**: al guardar se crea un archivo nu
 - **Formatos**: MP3 (ID3v2.3, UTF-16), FLAC (Vorbis comments), WAV (chunk ID3v2), OGG Vorbis,
   Opus y M4A/MP4 (átomos iTunes).
 - **Edición completa**: título, artista, álbum, álbum artist, compositor, género, año,
-  pista/total, disco/total, comentario, letra y portada (JPEG/PNG).
+  pista/total, disco/total, comentario, letra y portada (JPEG/PNG). El editor muestra ayudas de
+  formato y estructura (texto Unicode, año de 4 dígitos, pista/total, letra en texto plano UTF-8
+  una línea por verso y los formatos de etiqueta de cada campo), la portada a 220 px y Comentario
+  y Letra al mismo ancho; el botón `?` resume formatos y campos compatibles.
+- **Accesibilidad y apariencia**: usa la **tipografía por defecto del sistema operativo** (solo
+  añade fuentes de respaldo para kanji/kana). Tamaño de fuente ajustable de 80 % a 180 % con
+  `Ctrl` + `+` / `Ctrl` + `-` / `Ctrl` + `0`, y de iconos (y portada) de 80 % a 160 % con
+  `Ctrl` + `Shift` + `+` / `Ctrl` + `Shift` + `-` / `Ctrl` + `Shift` + `0`; también en **Ver** y en
+  **Ajustes → Apariencia**. La selección de la tabla, los checkbox/radio y los botones principales
+  (como **Añadir** en Correcciones) usan un azul de acento con buen contraste, y el cursor cambia
+  a mano sobre botones, iconos y controles.
 - **Detección de japonés** por campo y por pista (icono `あ` y columna Estado). Se ejecuta al
   cargar, al editar y con el botón **Detectar japonés** (`Ctrl+D`).
 - **Botones contextuales `あ→A`**: aparecen en cada campo que contiene japonés y lo convierten
@@ -70,9 +82,43 @@ Los archivos originales **nunca se modifican**: al guardar se crea un archivo nu
     convertir o aplicar MusicBrainz pasan a «Modificado»/«Convertido»/«Japonés».
 - **Quitar de la lista con Suprimir**: con el foco en la tabla, `Supr` quita las pistas
   seleccionadas de la lista (una o varias). **No borra archivos del disco**; solo las saca de la
-  sesión. Si alguna tiene cambios sin guardar, pide confirmación. También está en el menú
-  contextual (clic derecho) y en el menú Edición. Mientras escribes en un campo del editor,
-  `Supr` sigue borrando texto.
+  sesión. Siempre pide confirmación (con aviso si hay cambios sin guardar) y ofrece la casilla
+  **«No volver a preguntar la próxima vez»**; la pregunta se puede reactivar en
+  **Ajustes → General**. También está en el menú contextual (clic derecho) y en el menú Edición.
+  Mientras escribes en un campo del editor, `Supr` sigue borrando texto.
+- **Proyectos (.mmproj)**: guarda y reabre la sesión completa para continuar después (Archivo →
+  Nuevo proyecto / Abrir proyecto / Abrir reciente / Guardar proyecto / Guardar proyecto como…).
+  Guarda la lista y el orden de pistas, metadatos originales y actuales, IDs de MusicBrainz,
+  estado de edición (modificada, convertida, guardada, avisos, deshacer de conversión y de
+  MusicBrainz), portadas modificadas y la pista seleccionada. Las portadas originales no se
+  duplican: se leen bajo demanda de los archivos fuente. El título de la ventana muestra el
+  proyecto y `*` si hay cambios sin guardar; al cerrar (o al abrir otro proyecto) se pregunta si
+  quieres guardar. **Copia de recuperación automática** cada 30 s si hay cambios (activada por
+  defecto en Ajustes → General): si el programa se cierra inesperadamente, al abrir de nuevo
+  ofrece **Restaurar** o **Descartar**. Guardar el proyecto o cerrar limpiamente borra la copia.
+- **Rendimiento con listas grandes (500–2000+ pistas)**: las **portadas se cargan bajo demanda**
+  (solo la pista seleccionada; el resto no ocupa memoria) con una caché pequeña de miniaturas ya
+  decodificadas, de modo que el consumo de RAM baja de más de 1 GB con cientos de pistas a unas
+  decenas de MB. La detección de japonés no hace asignaciones y cada pista guarda en caché su
+  máscara de japonés y su estado modificado; los contadores globales se actualizan de forma
+  incremental (no se recorre toda la lista en cada selección) y el editor se recarga una sola vez
+  por cambio de pista. Al añadir más de 20 archivos o una carpeta grande, las etiquetas se leen en
+  segundo plano con barra de progreso y **Cancelar**. La tabla usa desplazamiento por píxeles.
+- **Copias de configuración y correcciones** (Ajustes → Copias): exporta e importa **toda la
+  configuración** en un JSON versionado (apariencia, confirmación al quitar, romanización y
+  campos, guardado, MusicBrainz y conversión; excluye correcciones, tamaño/posición de ventana y
+  últimas carpetas usadas) y las **correcciones** en JSON o CSV (UTF-8 con BOM para Excel,
+  columnas `from,to`), con opción de reemplazar o añadir sin duplicados. La importación valida
+  todo el archivo antes de cambiar nada y los errores no modifican la configuración actual.
+- **Conversor de formato** («Convertir formato…» en la barra y en Archivo): convierte a MP3,
+  FLAC, WAV, OGG Vorbis, Opus o M4A (AAC) con FFmpeg, copiando las etiquetas y la portada
+  actuales y sin tocar el original. Excluye automáticamente las pistas que ya están en el formato
+  destino y desactiva Continuar si todas lo están. Perfiles simplificados **Máxima calidad /
+  Equilibrado / Tamaño reducido** (en FLAC/WAV: sin pérdida, con compresión o PCM) u opciones
+  **avanzadas** (bitrate o VBR, calidad Vorbis, compresión FLAC, bits PCM, frecuencia de muestreo
+  y canales). Avisa si se convierte de formato con pérdida a uno sin pérdida. Después elige el
+  destino con el diálogo de guardado habitual (con la extensión destino), muestra el progreso con
+  Cancelar y un informe final.
 - **Navegar entre pistas como pestañas**: `Ctrl+Tab` (siguiente) y `Ctrl+Shift+Tab` (anterior),
   con salto circular, funcionan con el foco en la tabla o en el editor; `Ctrl+RePág` /
   `Ctrl+AvPág` hacen lo mismo. El editor muestra «Pista X de Y».
@@ -89,10 +135,10 @@ Los paquetes ya construidos están en `dist/`:
 
 | Plataforma | Archivo | Uso |
 |---|---|---|
-| Windows (portable) | `MetaMusicEditor-1.3.0-windows-x64-portable.zip` | Descomprimir y ejecutar `MetaMusicEditor.exe`. Ajustes en `settings.ini` junto al `.exe`. |
-| Windows (instalador) | `MetaMusicEditor-1.3.0-windows-x64-setup.exe` | Instalación por usuario (sin administrador) o para todos. Accesos directos y desinstalador. |
-| Linux (Flatpak) | `MetaMusicEditor-1.3.0-x86_64.flatpak` | `flatpak install ./MetaMusicEditor-1.3.0-x86_64.flatpak` y luego `flatpak run io.github.tuusuario.MetaMusicEditor`. |
-| Linux (AppImage) | `MetaMusicEditor-1.3.0-x86_64.AppImage` | `chmod +x` y ejecutar. Si falta FUSE: `./MetaMusicEditor-1.3.0-x86_64.AppImage --appimage-extract-and-run`. |
+| Windows (portable) | `MetaMusicEditor-1.5.0-windows-x64-portable.zip` | Descomprimir y ejecutar `MetaMusicEditor.exe`. Ajustes en `settings.ini` junto al `.exe`. Incluye `tools/ffmpeg.exe` para el conversor. |
+| Windows (instalador) | `MetaMusicEditor-1.5.0-windows-x64-setup.exe` | Instalación por usuario (sin administrador) o para todos. Accesos directos y desinstalador. |
+| Linux (Flatpak) | `MetaMusicEditor-1.5.0-x86_64.flatpak` | `flatpak install ./MetaMusicEditor-1.5.0-x86_64.flatpak` y luego `flatpak run io.github.tuusuario.MetaMusicEditor`. Usa el FFmpeg del runtime de KDE. |
+| Linux (AppImage) | `MetaMusicEditor-1.5.0-x86_64.AppImage` | `chmod +x` y ejecutar. Si falta FUSE: `./MetaMusicEditor-1.5.0-x86_64.AppImage --appimage-extract-and-run`. Incluye FFmpeg. |
 
 Notas:
 
@@ -163,16 +209,83 @@ muestra además la ruta del último archivo generado.
 5. Después puedes revisar, convertir a romaji o editar a mano antes de guardar. Aplicar
    MusicBrainz descarta la conversión pendiente de esas pistas.
 
-**Ajustes** (`Ctrl+,`): estilo de romanización, mayúsculas (primera letra / cada palabra / sin
-cambios), campos que se convierten (título, artista, álbum, álbum artist, compositor y
-comentario; la letra nunca se convierte automáticamente), carpeta del diccionario MeCab, tabla
-de correcciones y pestaña **MusicBrainz** (contacto para el User-Agent, aplicar automáticamente
-si hay una única coincidencia fiable, descargar portada del Cover Art Archive y escribir los
-IDs de MusicBrainz).
+**Ajustes** (`Ctrl+,`): pestaña **General** (preguntar antes de quitar pistas de la lista y
+copia de recuperación automática cada 30 s),
+**Apariencia** (tamaño de fuente e iconos, con la tipografía del sistema en uso), **Conversión**
+(ruta de FFmpeg; automático por defecto), **Romanización** (estilo, mayúsculas y campos que se
+convierten: título, artista, álbum, álbum artist, compositor y comentario; la letra nunca se
+convierte automáticamente), **Diccionario** (carpeta del MeCab ipadic), **MusicBrainz**
+(contacto para el User-Agent, aplicar automáticamente si hay una única coincidencia fiable,
+descargar portada del Cover Art Archive y escribir los IDs de MusicBrainz), **Correcciones**
+(tabla de correcciones) y **Copias** (exportar/importar configuración y correcciones).
+
+### Proyectos y recuperación
+
+- **Archivo → Guardar proyecto** (`Ctrl+Shift+S`), **Guardar proyecto como…**, **Abrir
+  proyecto…** (`Ctrl+Alt+O`), **Abrir reciente** y **Nuevo proyecto**. Los proyectos usan la
+  extensión `.mmproj` (formato binario versionado con escritura atómica).
+- Al cerrar con cambios sin guardar, o al abrir/crear otro proyecto, se pregunta **Guardar
+  proyecto / No guardar / Cancelar**. La pista seleccionada se recuerda al reabrir.
+- El proyecto guarda solo las portadas modificadas o eliminadas; las originales se leen bajo
+  demanda de los archivos fuente, así el archivo es pequeño y se abre rápido. Si algún archivo
+  original falta, se restauran igualmente los metadatos y se avisa (para exportar audio hará
+  falta el archivo).
+- **Autoguardado de recuperación**: mientras haya cambios sin guardar se escribe una copia en la
+  carpeta de configuración (`recuperacion.mmproj`). Al volver a abrir la aplicación tras un cierre
+  inesperado, se ofrece restaurarla o descartarla. Se puede desactivar en **Ajustes → General**;
+  al guardar el proyecto o cerrar limpiamente se elimina.
+- Los proyectos recientes se guardan en `settings.ini` (máximo 10; se excluyen al exportar la
+  configuración). La configuración global (Ajustes) no se guarda dentro del proyecto.
+
+### Listas grandes y portadas bajo demanda
+
+- Al añadir archivos o abrir un proyecto no se leen las portadas de todas las pistas: solo los
+  metadatos. Al seleccionar una pista se lee y decodifica su portada tras una pequeña pausa (para
+  no leer portadas intermedias si navegas rápido con las flechas) y se guarda una miniatura de
+  hasta 320 px en una caché de 16 pistas; las portadas modificadas o eliminadas sí se conservan
+  en memoria mientras exista el cambio.
+- Al exportar o convertir, el hilo de trabajo lee la portada original de cada archivo justo
+  antes de escribirla (una cada vez) y la libera después. En disco no se crean cachés
+  persistentes; los proyectos solo añaden las portadas modificadas.
+- La primera visita a una pista puede leer la etiqueta de su archivo para obtener la portada
+  (imperceptible en SSD; en HDD lento o red puede notarse solo esa primera vez).
+- La lista mantiene por pista una caché de detección de japonés y de estado modificado; los
+  totales de la barra de estado y los botones se actualizan incrementalmente. A partir de 20
+  archivos añadidos de golpe, la lectura se hace en segundo plano con progreso y Cancelar.
+
+### Conversor de formato y FFmpeg
+
+1. Selecciona dos o más pistas para convertir solo la selección; si no, se usan todas las
+   cargadas. Pulsa **Convertir formato…**.
+2. Elige el formato destino. Las pistas que ya están en ese formato se omiten; si todas lo
+   están, **Continuar** se desactiva con el aviso «El formato de destino debe ser distinto del
+   de origen». M4A y MP4 se consideran el mismo formato.
+3. Elige el perfil simplificado o las opciones avanzadas. La configuración efectiva se muestra
+   siempre debajo (p. ej. «MP3 · 320 kbps CBR», «FLAC · compresión nivel 8 (sin pérdida)»). En los
+   perfiles simplificados: MP3 320/192/128 kbps CBR, OGG Vorbis calidad 10/6/3, Opus 510/128/64
+   kbps, M4A (AAC) 320/192/128 kbps, FLAC compresión 8/5/0 (niveles clásicos 0–8) y WAV PCM
+   24 bits / 16 bits / 16 bits a 44,1 kHz. En modo avanzado: CBR o VBR (MP3), bitrate (Opus, AAC),
+   calidad Vorbis, nivel de compresión FLAC (0–8), bits PCM (WAV), frecuencia de muestreo y canales
+   (mono/estéreo).
+4. En el diálogo de destino se reutilizan tus carpetas, nombres y política de colisiones con la
+   extensión del formato destino. La conversión muestra una barra de progreso con **Cancelar** y
+   un informe final. Las etiquetas y la portada se vuelven a escribir y verificar en el archivo
+   convertido; el original nunca se modifica.
+5. FFmpeg se busca en este orden: ruta indicada en **Ajustes → Conversión** → `tools/ffmpeg.exe`
+   (o `tools/ffmpeg`) junto a la aplicación, incluido en los paquetes → `/usr/bin/ffmpeg` del
+   runtime Flatpak → `PATH`. Si no aparece, el diálogo del conversor lo explica y permite elegir
+   el ejecutable con **Examinar…**.
+
+**Copias**: en **Ajustes → Copias**, «Exportar configuración…» guarda un JSON con todas las
+preferencias (sin correcciones ni rutas/geometría de la última sesión) e «Importar
+configuración…» lo valida, pide confirmación y lo aplica al pulsar Guardar. «Exportar
+correcciones…» permite JSON o CSV (UTF-8 con BOM, columnas `from,to`); al importar se valida el
+archivo y se elige entre reemplazar las existentes o añadir solo las nuevas sin duplicar el
+texto original.
 
 ### Dónde se guardan los ajustes
 
-| Modo | `settings.ini` y `corrections.json` |
+| Modo | `settings.ini`, `corrections.json` y copia `recuperacion.mmproj` |
 |---|---|
 | Windows portable (existe `portable.flag`) | Junto a `MetaMusicEditor.exe` |
 | Windows instalado | `%LOCALAPPDATA%\MetaMusicEditor\MetaMusicEditor\` |
@@ -201,6 +314,21 @@ El diccionario se busca en `data/ipadic` junto al ejecutable, en
 - El texto mixto conserva intacto lo que no es japonés (inglés, números, signos ASCII). La
   puntuación japonesa `、。！？` se convierte en `, . ! ?`.
 - WAV usa un chunk ID3v2; algunos reproductores no leen etiquetas en WAV.
+- El conversor **recodifica el audio con FFmpeg** (no es un simple cambio de contenedor): al
+  convertir de un formato con pérdida a otro se pierde algo de calidad y de pérdida a sin
+  pérdida no se recupera la calidad ya perdida (la app lo avisa). M4A usa el codificador AAC
+  nativo de FFmpeg; el perfil de máxima calidad solicita 320 kbps, aunque el bitrate real puede
+  ser algo menor según el contenido. Opus siempre se guarda a 48 kHz.
+- Exportar la configuración no incluye las correcciones (se exportan aparte) ni la geometría de
+  la ventana, las últimas carpetas usadas ni los proyectos recientes, que se conservan al
+  importar.
+- Los proyectos `.mmproj` guardan metadatos y cambios, pero para **exportar audio** de una pista
+  hace falta su archivo original en la ruta guardada. Las portadas originales no se duplican en
+  el proyecto: se leen del archivo fuente cuando se muestran o al exportar.
+- La copia de recuperación se actualiza como máximo cada 30 s: ante un cierre inesperado se puede
+  perder lo editado en los últimos segundos (para conservar todo, guarda el proyecto).
+- Las listas con miles de pistas siguen cargando en memoria los metadatos de texto de todas ellas
+  (unos pocos MB); lo que no se carga es la imagen de la portada salvo la pista seleccionada.
 - MusicBrainz es un servicio externo: requiere internet y a veces responde 503 por saturación
   (la app reintenta con espera y, si aun así falla, lo indica y deja usar la búsqueda manual).
   Solo se consulta; no se envían ediciones ni datos de usuario a MusicBrainz. El género, el
@@ -250,19 +378,45 @@ cmake --build build
 ### Tests
 
 ```bash
-./build/mm_tests            # Qt Test: detector, kana→romaji, romanizador, MusicBrainz, exportación
+./build/mm_tests            # Qt Test: detector, kana→romaji, MusicBrainz, exportación, copias y conversor
 ```
 
-- La prueba de exportación en los 6 formatos usa `ffmpeg` (se omite si no está en el `PATH`) y
-  comprueba también los IDs de MusicBrainz en todos los formatos.
+- Las pruebas de exportación y de conversión real usan `ffmpeg` y `ffprobe` (se omiten si no
+  están en el `PATH`) y comprueban las etiquetas, la portada y los IDs de MusicBrainz en todos
+  los formatos, que el original no cambia y que los perfiles dan la calidad esperada: bitrate
+  real de MP3/AAC, tamaño decreciente de OGG, Opus a 510/128/64 kbps y 48 kHz, FLAC sin pérdida
+  bit a bit (PCM decodificado idéntico) con los niveles 8 y 5 sin superar en tamaño al nivel 0
+  (el más rápido), y WAV de
+  24/16 bits con 44,1 kHz solo en el perfil reducido.
+- `configTransfer` y `correctionsTransfer` cubren la ida y vuelta de configuración (JSON) y
+  correcciones (JSON y CSV con comas, comillas y saltos de línea), la fusión con reemplazar o
+  añadir sin duplicados, y que los archivos inválidos se rechacen sin modificar nada.
+- `lazyCoversAndCache` comprueba la lectura de etiquetas sin portada, `readCover`, la caché de
+  japonés/modificado de `Track`, los cambios con portada diferida y la exportación y conversión
+  leyendo la portada del original solo en el hilo de trabajo.
+- `projectFileRoundTrip` y `projectFileErrors` cubren el `.mmproj`: metadatos, Unicode, saltos de
+  línea, estados, deshacer de conversión y MusicBrainz, portadas modificadas/eliminadas, rutas
+  ausentes y rechazo sin tocar la lista actual ante archivos dañados, truncados, magia incorrecta
+  o versión futura.
 - Las pruebas de MusicBrainz (`mbParser`, `mbGrouping`, `mbScoringAndMapping`) usan fixtures
   JSON en `tests/data/musicbrainz/` y no necesitan red.
 - La prueba en vivo contra MusicBrainz (búsqueda, lookup, búsqueda automática de un álbum y
   descarga de portada) está desactivada por defecto: `MM_LIVE_MB=1 ./build/mm_tests mbLive`.
 - `mm_gui_tests` (Qt Test con la plataforma `offscreen`) prueba la interfaz: `Ctrl+Tab` /
   `Ctrl+Shift+Tab` / `Ctrl+PgDn` / `Ctrl+PgUp`, `Supr` en la tabla y en el editor, selección
-  múltiple, y guardar dos veces seguidas (con y sin cambios) comprobando el estado «Guardado».
-  Se ejecuta con `QT_QPA_PLATFORM=offscreen ./build/mm_gui_tests`.
+  múltiple, la confirmación al quitar pistas (incluida «No volver a preguntar» y su reactivación
+  en Ajustes → General), la tipografía del sistema, los atajos y límites de fuente/iconos, el
+  color de acento, el cursor de mano, la portada de 220 px, el mismo ancho de Comentario y Letra,
+  las ayudas de formato, la importación/exportación desde Ajustes → Copias, la validación del
+  conversor (mismo formato, perfiles y opciones avanzadas), una conversión completa desde la
+  interfaz y guardar dos veces seguidas comprobando el estado «Guardado». Además prueba las
+  portadas bajo demanda en el editor (con caché de miniaturas), guardar/abrir proyecto con
+  portada modificada y estado de conversión, la copia de recuperación (restaurar y descartar), el
+  cierre con cambios sin guardar, la importación en segundo plano de más de 20 archivos y una
+  lista sintética de **2000 pistas** (carga, 500 cambios de selección y llamadas repetidas a
+  `data()` con límites holgados de tiempo). Se ejecuta con
+  `QT_QPA_PLATFORM=offscreen ./build/mm_gui_tests` (con `ffmpeg` en el `PATH` para las pruebas
+  del conversor).
 - La prueba unitaria `destinations` cubre el motor de nombres y carpetas: destino, estructura
   (incluidas «como en el origen» y plantillas), modos de nombre, relleno con ceros, campos
   vacíos, saneado (`/ : * ? …`, nombres reservados de Windows, longitud) y colisiones.
@@ -284,6 +438,10 @@ bash scripts/package_windows.sh
   `packaging/windows/MetaMusicEditor.iss`.
 - `windeployqt` aporta Qt y su runtime; el script copia `libtag-2.dll`, `libmecab-2.dll`,
   `libz-1.dll`, `libiconv-2.dll` y las DLL del compilador.
+- **FFmpeg incluido**: el script coloca `ffmpeg.exe` en `tools/ffmpeg.exe` dentro de ambos
+  paquetes. Usa `FFMPEG_EXE=/ruta/ffmpeg.exe` si ya tienes un binario, o `tools/ffmpeg.exe` en
+  el repositorio; si no, descarga una vez la build «essentials» de Gyan (~110 MB) en
+  `dist/cache/` y copia su licencia a `licenses/FFmpeg-LICENSE.txt`.
 
 ### Flatpak
 
@@ -294,11 +452,12 @@ flatpak run io.github.tuusuario.MetaMusicEditor
 
 # Bundle instalable sin publicar en Flathub:
 flatpak-builder --force-clean --repo=repo build-flatpak packaging/flatpak/io.github.tuusuario.MetaMusicEditor.yml
-flatpak build-bundle repo dist/MetaMusicEditor-1.3.0-x86_64.flatpak io.github.tuusuario.MetaMusicEditor
+flatpak build-bundle repo dist/MetaMusicEditor-1.5.0-x86_64.flatpak io.github.tuusuario.MetaMusicEditor
 ```
 
 El manifiesto usa `org.kde.Platform`/`org.kde.Sdk` 6.12 y compila utfcpp, TagLib 2.3.2, MeCab,
-ipadic (UTF-8) y la aplicación. Requiere el runtime de Flathub.
+ipadic (UTF-8) y la aplicación. Requiere el runtime de Flathub. El conversor usa el `ffmpeg` que
+ya incluye el runtime de KDE (`/usr/bin/ffmpeg`).
 
 ### AppImage
 
@@ -306,8 +465,10 @@ ipadic (UTF-8) y la aplicación. Requiere el runtime de Flathub.
 bash packaging/linux/build_appimage.sh
 ```
 
-Compila TagLib 2.x en un prefijo local, instala la app en un AppDir y usa `linuxdeploy` +
-`linuxdeploy-plugin-qt` para producir `dist/MetaMusicEditor-<ver>-x86_64.AppImage`.
+Compila TagLib 2.x en un prefijo local, instala la app en un AppDir, copia `ffmpeg` a
+`usr/bin/ffmpeg` (o usa `FFMPEG_BIN=/ruta/ffmpeg`) y usa `linuxdeploy` +
+`linuxdeploy-plugin-qt` para producir `dist/MetaMusicEditor-<ver>-x86_64.AppImage` con FFmpeg
+y sus bibliotecas incluidas.
 
 ## Estructura del proyecto
 
@@ -315,13 +476,17 @@ Compila TagLib 2.x en un prefijo local, instala la app en un AppDir y usa `linux
 CMakeLists.txt
 src/
   main.cpp
-  app/        AppPaths (modo portable/instalado, rutas), Settings
-  core/       TrackFields, Track, TagIO (TagLib), Exporter (copia segura + ExportWorker)
+  app/        AppPaths (modo portable/instalado, rutas), Settings, ConfigTransfer
+              (exportar/importar configuración y correcciones)
+  core/       TrackFields, Track, TagIO (TagLib), Exporter (copia segura + ExportWorker),
+              Converter (perfiles, argumentos de FFmpeg y ConversionWorker), ProjectFile
+              (.mmproj), ImportWorker (lectura de lotes en segundo plano)
   translit/   JapaneseDetector, KanaToRomaji, Romanizer (MeCab)
   musicbrainz/ MusicBrainzTypes, MusicBrainzParser, MusicBrainzClient (red, límite 1/s,
               reintentos), MusicBrainzService (agrupación, puntuación, mapeo)
-  ui/         MainWindow, TrackTableModel, TrackEditorWidget, SaveDialog,
-              SettingsDialog, ReportDialog, MusicBrainzDialog
+  ui/         MainWindow, TrackTableModel, TrackEditorWidget, UiTheme (tipografía, escalas,
+              azul de acento, cursor de mano), SaveDialog, ConverterDialog, SettingsDialog,
+              ReportDialog, MusicBrainzDialog, TaskProgressDialog, RemoveConfirmDialog
 data/ipadic/  diccionario compilado (no versionado; README, mecabrc y licencias sí)
 resources/    iconos (app.png, app.ico), app.qrc, app.rc (versión/icono de Windows)
 scripts/      build_ipadic.sh, make_icon.py, package_windows.sh

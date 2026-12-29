@@ -18,6 +18,8 @@ struct ExportItem {
     QString destPath;     // ruta final; vacia = omitido
     TrackFields original; // valores de partida (para el informe)
     TrackFields fields;   // valores que se escribiran en la copia
+    bool coverFromSource = false; // portada diferida: leerla del archivo fuente
+    bool coverChanged = false;    // la portada actual difiere de la linea base
     QStringList notes;    // notas de conversion para el informe
     QStringList warnings; // tokens sin lectura fiable detectados al convertir
 };
@@ -52,6 +54,7 @@ struct ExportNaming {
     QString suffix = QStringLiteral(" [romaji]"); // solo nameMode == 1
     QString nameTemplate = QStringLiteral("{track:02}. {title}");
     int collision = 0;          // 0 = renombrar con (2), 1 = omitir, 2 = sobrescribir
+    QString outputSuffix;       // vacio = extension del origen; p. ej. "mp3" al convertir
 };
 
 // Datos de una pista para la vista previa de nombres del dialogo de guardado.
@@ -101,6 +104,12 @@ QString destinationFor(const QString &sourcePath, const QString &rootDir,
 // la pista debe omitirse. Nunca devuelve la misma ruta que el original.
 QString resolveDestination(const QString &candidate, const QString &sourcePath,
                            int collision, QSet<QString> &reserved);
+
+// Compara los campos deseados con los releidos del archivo escrito.
+QStringList verifyFields(const TrackFields &want, const TrackFields &got);
+
+// Renombrado atomico con reemplazo (temp -> dest). Devuelve false si falla.
+bool replaceFileAtomically(const QString &tempPath, const QString &destPath);
 
 // Copia el original a un .part, escribe las etiquetas, verifica releyendo y
 // renombra de forma atomica. El original nunca se abre para escritura.

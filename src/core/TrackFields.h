@@ -72,10 +72,18 @@ inline constexpr Field kText[] = {
 QString label(Field field);
 QString key(Field field);            // clave estable para QSettings / JSON
 bool isText(Field field);
+int convertibleIndex(Field field);   // indice en kConvertible, o -1
 QString text(const TrackFields &fields, Field field);
 void setText(TrackFields &fields, Field field, const QString &value);
 
 } // namespace Fields
 
+// Compara todos los campos salvo la portada (cuyos bytes pueden no estar
+// cargados en memoria por la carga diferida).
+bool sameFieldsIgnoringCover(const TrackFields &a, const TrackFields &b);
+
 // Etiquetas (en espanol) de los campos que difieren entre dos estados.
-QStringList changedFieldLabels(const TrackFields &a, const TrackFields &b);
+// ignoreCover = true omite la comparacion de bytes de portada; coverChanged
+// fuerza a incluir "Portada" (estado explicito de portada modificada).
+QStringList changedFieldLabels(const TrackFields &a, const TrackFields &b,
+                               bool ignoreCover = false, bool coverChanged = false);

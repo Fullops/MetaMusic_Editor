@@ -67,7 +67,10 @@ bool sameMime(const QString &a, const QString &b)
     return norm(a) == norm(b);
 }
 
-// Compara los campos deseados con los releidos del archivo escrito.
+} // namespace
+
+namespace Export {
+
 QStringList verifyFields(const TrackFields &want, const TrackFields &got)
 {
     QStringList bad;
@@ -86,9 +89,10 @@ QStringList verifyFields(const TrackFields &want, const TrackFields &got)
     return bad;
 }
 
-} // namespace
-
-namespace Export {
+bool replaceFileAtomically(const QString &tempPath, const QString &destPath)
+{
+    return atomicReplace(tempPath, destPath);
+}
 
 QStringList supportedExtensions()
 {
@@ -233,7 +237,11 @@ QString sanitizeComponent(const QString &text, const QString &fallback)
 QString fileNameFor(const TrackFields &fields, const QString &sourcePath, const ExportNaming &naming)
 {
     const QFileInfo src(sourcePath);
-    const QString ext = src.suffix();
+    QString ext = src.suffix();
+    if (!naming.outputSuffix.trimmed().isEmpty())
+        ext = naming.outputSuffix.trimmed().toLower();
+    if (ext.startsWith(QLatin1Char('.')))
+        ext.remove(0, 1);
     const QString orig = src.completeBaseName();
     const QString fallback = sanitizeComponent(orig, QStringLiteral("Sin nombre"));
     const QString titleText = fields.title.trimmed().isEmpty() ? orig : fields.title.trimmed();
@@ -409,8 +417,22 @@ bool exportOne(const ExportItem &item, ExportOutcome *outcome)
         return false;
     }
 
+    // Portada bajo demanda: si no esta almacenada en memoria se lee del
+    // original justo antes de escribir (solo una portada a la vez).
+    TrackFields fieldsToWrite = item.fields;
+    if (item.coverFromSource) {
+        const QString srcExt = QFileInfo(item.sourcePath).suffix().toLower();
+        QByteArray cover;
+        QString mime;
+        QString coverErr;
+        if (TagIO::readCover(item.sourcePath, srcExt, &cover, &mime, &coverErr)) {
+            fieldsToWrite.cover = cover;
+            fieldsToWrite.coverMime = cover.isEmpty() ? QString() : mime;
+        }
+    }
+
     QString err;
-    if (!TagIO::write(temp, item.suffix, item.fields, &err)) {
+    if (!TagIO::write(temp, item.suffix, fieldsToWrite, &err)) {
         QFile::remove(temp);
         res.status = ExportOutcome::Status::Failed;
         res.message = err.isEmpty() ? QStringLiteral("No se pudieron escribir las etiquetas.") : err;
@@ -424,7 +446,7 @@ bool exportOne(const ExportItem &item, ExportOutcome *outcome)
         res.message = QStringLiteral("No se pudo verificar la copia: %1").arg(err);
         return false;
     }
-    const QStringList bad = verifyFields(item.fields, check);
+    const QStringList bad = Export::verifyFields(fieldsToWrite, check);
     if (!bad.isEmpty()) {
         QFile::remove(temp);
         res.status = ExportOutcome::Status::Failed;
@@ -432,7 +454,7 @@ bool exportOne(const ExportItem &item, ExportOutcome *outcome)
         return false;
     }
 
-    if (!atomicReplace(temp, item.destPath)) {
+    if (!Export::replaceFileAtomically(temp, item.destPath)) {
         QFile::remove(temp);
         res.status = ExportOutcome::Status::Failed;
         res.message = QStringLiteral("No se pudo colocar el archivo final en su destino.");
@@ -440,7 +462,7 @@ bool exportOne(const ExportItem &item, ExportOutcome *outcome)
     }
 
     res.status = ExportOutcome::Status::Ok;
-    res.changedFields = changedFieldLabels(item.original, item.fields);
+    res.changedFields = changedFieldLabels(item.original, item.fields, true, item.coverChanged);
     return true;
 }
 

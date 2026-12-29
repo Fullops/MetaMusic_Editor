@@ -19,6 +19,17 @@ struct Track {
     TrackFields original;
     TrackFields current;
 
+    // Portada con carga diferida:
+    //  - coverStored == false: la portada es la del archivo fuente y no se
+    //    conservan sus bytes en memoria (se leen bajo demanda para mostrarla o
+    //    al exportar/convertir).
+    //  - coverStored == true: current.cover es la portada autoritativa
+    //    (anadida, cambiada por MusicBrainz o eliminada si esta vacia).
+    //  - coverDirty indica que la portada actual difiere de la linea base
+    //    guardada (para isModified e informe de cambios).
+    bool coverStored = false;
+    bool coverDirty = false;
+
     bool converted = false;
     QHash<int, QString> preConvert; // campo (int(Field)) -> valor antes de convertir
     QStringList warnings;           // avisos de la ultima conversion
@@ -26,12 +37,52 @@ struct Track {
     // Instantanea previa a la primera aplicacion de MusicBrainz (para deshacer).
     bool hasPreMb = false;
     TrackFields preMbFields;
+    bool preMbCoverStored = false;
+    bool preMbCoverDirty = false;
 
     // true si la pista se ha exportado correctamente en algun momento de la
     // sesion (para mostrarla como "Guardado"; no impide volver a guardar).
     bool savedOnce = false;
 
-    bool isModified() const { return current != original; }
+    // Cache derivado (no se serializa). Se invalida al cambiar campos,
+    // banderas de portada o la instantanea original.
+    mutable bool m_cacheValid = false;
+    mutable bool m_cacheModified = false;
+    mutable quint8 m_cacheJpMask = 0;
+
+    void invalidateCache() const { m_cacheValid = false; }
+
+    void refreshCache() const
+    {
+        if (m_cacheValid)
+            return;
+        m_cacheModified = coverDirty || !sameFieldsIgnoringCover(current, original);
+        quint8 mask = 0;
+        int i = 0;
+        for (Field f : Fields::kConvertible) {
+            if (hasJapanese(Fields::text(current, f)))
+                mask |= static_cast<quint8>(1u << i);
+            ++i;
+        }
+        m_cacheJpMask = mask;
+        m_cacheValid = true;
+    }
+
+    // Mascara de campos convertibles (indice de Fields::kConvertible) con japonés.
+    quint8 jpMask() const
+    {
+        refreshCache();
+        return m_cacheJpMask;
+    }
+
+    bool hasJapaneseInConvertible() const { return jpMask() != 0; }
+
+    bool isModified() const
+    {
+        refreshCache();
+        return m_cacheModified;
+    }
+
     QString fileName() const { return QFileInfo(filePath).fileName(); }
 };
 

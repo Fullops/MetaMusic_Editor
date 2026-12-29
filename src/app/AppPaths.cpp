@@ -79,6 +79,11 @@ QString correctionsFile()
     return QDir(configDir()).filePath(QStringLiteral("corrections.json"));
 }
 
+QString recoveryFile()
+{
+    return QDir(configDir()).filePath(QStringLiteral("recuperacion.mmproj"));
+}
+
 QStringList dictionaryCandidates()
 {
     const QString base = appDir();

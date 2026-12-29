@@ -11,10 +11,9 @@ struct JapaneseInfo {
 // Clasifica un texto segun la escritura japonesa que contiene.
 JapaneseInfo detectJapanese(const QString &text);
 
-inline bool hasJapanese(const QString &text)
-{
-    return detectJapanese(text).hasJapanese;
-}
+// Version rapida sin asignaciones: recorre UTF-16 y devuelve true en cuanto
+// encuentra kana o kanji. Es la que se usa en listas grandes y en el modelo.
+bool hasJapanese(const QString &text);
 
 // Utilidades de clasificacion de caracteres, compartidas con el romanizador.
 namespace Jp {

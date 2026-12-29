@@ -9,10 +9,15 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 
+#include "app/ConfigTransfer.h"
+#include "app/Settings.h"
+#include "core/Converter.h"
 #include "core/Exporter.h"
+#include "core/ProjectFile.h"
 #include "core/TagIO.h"
 #include "core/TrackFields.h"
 #include "musicbrainz/MusicBrainzClient.h"
@@ -126,6 +131,14 @@ private slots:
     void mbLive();
     void exportAllFormats();
     void exportPreservesOriginalOnError();
+    void configTransfer();
+    void correctionsTransfer();
+    void converterOptions();
+    void convertReal();
+    void convertErrors();
+    void lazyCoversAndCache();
+    void projectFileRoundTrip();
+    void projectFileErrors();
 };
 
 void TestCore::detector()
@@ -864,6 +877,1228 @@ void TestCore::exportPreservesOriginalOnError()
     QCOMPARE(readAll(src), before);
     QVERIFY(!QFileInfo::exists(item.destPath));
     QVERIFY(!QFileInfo::exists(item.destPath + ".part"));
+}
+
+void TestCore::configTransfer()
+{
+    Settings s;
+    s.style = RomanizationStyle::HepburnMacron;
+    s.capitalization = Capitalization::EachWord;
+    s.omitReview = true;
+    s.dictDir = QStringLiteral("/datos/diccionario");
+    s.fontScale = 130;
+    s.iconScale = 120;
+    s.confirmRemoveFromList = false;
+    s.autoSaveRecovery = false;
+    for (Field f : Fields::kConvertible)
+        s.setConvertField(f, f != Field::Composer);
+    s.exportMode = 0;
+    s.exportFolderMode = Export::MirrorSource;
+    s.exportFolderTemplate = QStringLiteral("{year}/{album}");
+    s.exportNameMode = Export::ArtistTitle;
+    s.exportNameTemplate = QStringLiteral("{artist} - {title}");
+    s.exportSuffix = QStringLiteral(" [x]");
+    s.collision = 2;
+    s.mbContact = QStringLiteral("https://example.org/contacto");
+    s.mbAutoApply = false;
+    s.mbDownloadCover = false;
+    s.mbWriteIds = false;
+    s.ffmpegPath = QStringLiteral("/opt/bin/ffmpeg");
+    s.convTarget = QStringLiteral("opus");
+    s.convProfile = 2;
+    s.convAdvanced = true;
+    // Proyectos recientes: rutas locales, nunca se exportan.
+    s.recentProjects = QStringList{ QStringLiteral("/ruta/reciente.mmproj") };
+    // Rutas de ultima sesion: nunca se exportan.
+    s.exportFolder = QStringLiteral("/ruta/local/salida");
+    s.exportLastFileDir = QStringLiteral("/ruta/local/ultimo");
+    s.lastOpenDir = QStringLiteral("/ruta/local/abrir");
+
+    const QJsonObject doc = ConfigTransfer::settingsDocument(s);
+    QCOMPARE(doc.value(QStringLiteral("app")).toString(), QStringLiteral("MetaMusicEditor"));
+    QCOMPARE(doc.value(QStringLiteral("kind")).toString(), QStringLiteral("settings"));
+    QCOMPARE(doc.value(QStringLiteral("format")).toInt(), 1);
+    const QJsonObject body = doc.value(QStringLiteral("settings")).toObject();
+    QVERIFY(body.contains(QStringLiteral("appearance")));
+    QVERIFY(!body.value(QStringLiteral("export")).toObject().contains(QStringLiteral("folder")));
+    QVERIFY(!body.value(QStringLiteral("export")).toObject().contains(QStringLiteral("lastFileDir")));
+    QVERIFY(!body.value(QStringLiteral("general")).toObject().contains(QStringLiteral("lastOpenDir")));
+    QVERIFY(!body.value(QStringLiteral("general")).toObject().contains(QStringLiteral("recentProjects")));
+    QVERIFY(!body.contains(QStringLiteral("projects")));
+
+    const auto sameExported = [](const Settings &a, const Settings &b) -> QString {
+        QStringList d;
+        if (a.style != b.style) d << QStringLiteral("style");
+        if (a.capitalization != b.capitalization) d << QStringLiteral("capitalization");
+        if (a.omitReview != b.omitReview) d << QStringLiteral("omitReview");
+        if (a.dictDir != b.dictDir) d << QStringLiteral("dictDir");
+        if (a.fontScale != b.fontScale) d << QStringLiteral("fontScale");
+        if (a.iconScale != b.iconScale) d << QStringLiteral("iconScale");
+        if (a.confirmRemoveFromList != b.confirmRemoveFromList) d << QStringLiteral("confirmRemoveFromList");
+        if (a.autoSaveRecovery != b.autoSaveRecovery) d << QStringLiteral("autoSaveRecovery");
+        for (Field f : Fields::kConvertible) {
+            if (a.convertField(f) != b.convertField(f))
+                d << (QStringLiteral("convert.") + Fields::key(f));
+        }
+        if (a.exportMode != b.exportMode) d << QStringLiteral("exportMode");
+        if (a.exportFolderMode != b.exportFolderMode) d << QStringLiteral("exportFolderMode");
+        if (a.exportFolderTemplate != b.exportFolderTemplate) d << QStringLiteral("exportFolderTemplate");
+        if (a.exportNameMode != b.exportNameMode) d << QStringLiteral("exportNameMode");
+        if (a.exportNameTemplate != b.exportNameTemplate) d << QStringLiteral("exportNameTemplate");
+        if (a.exportSuffix != b.exportSuffix) d << QStringLiteral("exportSuffix");
+        if (a.collision != b.collision) d << QStringLiteral("collision");
+        if (a.mbContact != b.mbContact) d << QStringLiteral("mbContact");
+        if (a.mbAutoApply != b.mbAutoApply) d << QStringLiteral("mbAutoApply");
+        if (a.mbDownloadCover != b.mbDownloadCover) d << QStringLiteral("mbDownloadCover");
+        if (a.mbWriteIds != b.mbWriteIds) d << QStringLiteral("mbWriteIds");
+        if (a.ffmpegPath != b.ffmpegPath) d << QStringLiteral("ffmpegPath");
+        if (a.convTarget != b.convTarget) d << QStringLiteral("convTarget");
+        if (a.convProfile != b.convProfile) d << QStringLiteral("convProfile");
+        if (a.convAdvanced != b.convAdvanced) d << QStringLiteral("convAdvanced");
+        return d.join(QStringLiteral(", "));
+    };
+
+    // Ida y vuelta en memoria; las rutas locales del destino se conservan.
+    Settings target;
+    target.exportFolder = QStringLiteral("/otra/salida");
+    target.exportLastFileDir = QStringLiteral("/otra/ultimo");
+    target.lastOpenDir = QStringLiteral("/otra/abrir");
+    QString err;
+    QVERIFY2(ConfigTransfer::settingsFromJson(doc, &target, &err), qPrintable(err));
+    QVERIFY2(sameExported(s, target).isEmpty(), qPrintable(sameExported(s, target)));
+    QCOMPARE(target.exportFolder, QStringLiteral("/otra/salida"));
+    QCOMPARE(target.exportLastFileDir, QStringLiteral("/otra/ultimo"));
+    QCOMPARE(target.lastOpenDir, QStringLiteral("/otra/abrir"));
+
+    // Ida y vuelta a disco.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.path() + "/sub/carpeta/config.json";
+    QVERIFY2(ConfigTransfer::exportSettings(path, s, &err), qPrintable(err));
+    QVERIFY(QFileInfo::exists(path));
+    Settings fromFile;
+    QVERIFY2(ConfigTransfer::importSettings(path, &fromFile, &err), qPrintable(err));
+    QVERIFY2(sameExported(s, fromFile).isEmpty(), qPrintable(sameExported(s, fromFile)));
+
+    // Validaciones: ningun error debe modificar el destino.
+    const QJsonObject before = ConfigTransfer::settingsDocument(target);
+    const auto rejected = [&](const QJsonObject &bad, const QString &expectedFragment = QString()) {
+        Settings unchanged = target;
+        QString e;
+        const bool ok = ConfigTransfer::settingsFromJson(bad, &unchanged, &e);
+        QVERIFY2(!ok, "se esperaba que la configuracion fuese rechazada");
+        QVERIFY2(!e.isEmpty(), "se esperaba un mensaje de error");
+        if (!expectedFragment.isEmpty())
+            QVERIFY2(e.contains(expectedFragment), qPrintable(e));
+        QVERIFY(ConfigTransfer::settingsDocument(unchanged).value(QStringLiteral("settings"))
+                == ConfigTransfer::settingsDocument(target).value(QStringLiteral("settings")));
+    };
+
+    {
+        QJsonObject bad = doc;
+        bad.insert(QStringLiteral("app"), QStringLiteral("OtraApp"));
+        rejected(bad, QStringLiteral("MetaMusic Editor"));
+    }
+    {
+        QJsonObject bad = doc;
+        bad.insert(QStringLiteral("format"), 99);
+        rejected(bad, QStringLiteral("formato"));
+    }
+    {
+        QJsonObject bad = doc;
+        bad.remove(QStringLiteral("settings"));
+        rejected(bad, QStringLiteral("settings"));
+    }
+    {
+        QJsonObject bad = doc;
+        QJsonObject b = body;
+        QJsonObject appearance = b.value(QStringLiteral("appearance")).toObject();
+        appearance.insert(QStringLiteral("fontScale"), QStringLiteral("grande"));
+        b.insert(QStringLiteral("appearance"), appearance);
+        bad.insert(QStringLiteral("settings"), b);
+        rejected(bad, QStringLiteral("fontScale"));
+    }
+    {
+        QJsonObject bad = doc;
+        QJsonObject b = body;
+        QJsonObject appearance = b.value(QStringLiteral("appearance")).toObject();
+        appearance.insert(QStringLiteral("fontScale"), 500);
+        b.insert(QStringLiteral("appearance"), appearance);
+        bad.insert(QStringLiteral("settings"), b);
+        rejected(bad, QStringLiteral("fontScale"));
+    }
+    {
+        QJsonObject bad = doc;
+        QJsonObject b = body;
+        QJsonObject conversion = b.value(QStringLiteral("conversion")).toObject();
+        conversion.insert(QStringLiteral("target"), QStringLiteral("aac"));
+        b.insert(QStringLiteral("conversion"), conversion);
+        bad.insert(QStringLiteral("settings"), b);
+        rejected(bad, QStringLiteral("target"));
+    }
+    {
+        QJsonObject bad = doc;
+        QJsonObject b = body;
+        QJsonObject general = b.value(QStringLiteral("general")).toObject();
+        general.insert(QStringLiteral("romanStyle"), 7);
+        b.insert(QStringLiteral("general"), general);
+        bad.insert(QStringLiteral("settings"), b);
+        rejected(bad);
+    }
+
+    // Archivos invalidos y errores de disco.
+    const QString badJson = dir.path() + "/malo.json";
+    {
+        QFile f(badJson);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("{ esto no es json");
+    }
+    Settings unchanged = target;
+    QVERIFY(!ConfigTransfer::importSettings(badJson, &unchanged, &err));
+    QVERIFY(!err.isEmpty());
+    QCOMPARE(unchanged.fontScale, target.fontScale);
+    QVERIFY(!ConfigTransfer::importSettings(dir.path() + "/no existe.json", &unchanged, &err));
+
+    // Un bloque vacio es valido y conserva los valores actuales.
+    QJsonObject emptyDoc;
+    emptyDoc.insert(QStringLiteral("app"), QStringLiteral("MetaMusicEditor"));
+    emptyDoc.insert(QStringLiteral("format"), 1);
+    emptyDoc.insert(QStringLiteral("settings"), QJsonObject());
+    Settings kept = target;
+    QVERIFY2(ConfigTransfer::settingsFromJson(emptyDoc, &kept, &err), qPrintable(err));
+    QVERIFY(sameExported(kept, target).isEmpty());
+    Q_UNUSED(before);
+}
+
+void TestCore::correctionsTransfer()
+{
+    using List = QList<QPair<QString, QString>>;
+    const List list = {
+        { QStringLiteral("米津玄師"), QStringLiteral("Kenshi Yonezu") },
+        { QStringLiteral("東京, 日本"), QStringLiteral("Tokyo, \"Japan\"") },
+        { QStringLiteral("a\nb"), QStringLiteral("c\r\nd") },
+        { QStringLiteral("A"), QStringLiteral("B") },
+    };
+    const auto same = [](const List &a, const List &b) {
+        if (a.size() != b.size())
+            return false;
+        for (int i = 0; i < a.size(); ++i) {
+            if (a.at(i).first != b.at(i).first || a.at(i).second != b.at(i).second)
+                return false;
+        }
+        return true;
+    };
+
+    // Documento JSON con cabecera.
+    const QJsonObject doc = ConfigTransfer::correctionsDocument(list);
+    QCOMPARE(doc.value(QStringLiteral("app")).toString(), QStringLiteral("MetaMusicEditor"));
+    QCOMPARE(doc.value(QStringLiteral("kind")).toString(), QStringLiteral("corrections"));
+    List out;
+    QString err;
+    QVERIFY2(ConfigTransfer::correctionsFromJson(QJsonDocument(doc), &out, &err), qPrintable(err));
+    QVERIFY2(same(out, list), "JSON en memoria no coincide");
+
+    // Formato antiguo: array simple (corrections.json).
+    QJsonArray legacy;
+    QJsonObject one;
+    one.insert(QStringLiteral("from"), QStringLiteral("漢字"));
+    one.insert(QStringLiteral("to"), QStringLiteral("kanji"));
+    legacy.append(one);
+    QVERIFY(ConfigTransfer::correctionsFromJson(QJsonDocument(legacy), &out, &err));
+    QCOMPARE(out.size(), 1);
+    QCOMPARE(out.first().second, QStringLiteral("kanji"));
+
+    // Errores de validacion.
+    {
+        QJsonObject bad = doc;
+        bad.insert(QStringLiteral("app"), QStringLiteral("Otra"));
+        QVERIFY(!ConfigTransfer::correctionsFromJson(QJsonDocument(bad), &out, &err));
+        bad = doc;
+        bad.insert(QStringLiteral("format"), 42);
+        QVERIFY(!ConfigTransfer::correctionsFromJson(QJsonDocument(bad), &out, &err));
+        QJsonArray arr;
+        arr.append(QStringLiteral("no es objeto"));
+        QJsonObject holder = doc;
+        holder.insert(QStringLiteral("corrections"), arr);
+        QVERIFY(!ConfigTransfer::correctionsFromJson(QJsonDocument(holder), &out, &err));
+        QJsonObject missingFrom;
+        missingFrom.insert(QStringLiteral("to"), QStringLiteral("x"));
+        arr = QJsonArray{ missingFrom };
+        holder.insert(QStringLiteral("corrections"), arr);
+        QVERIFY(!ConfigTransfer::correctionsFromJson(QJsonDocument(holder), &out, &err));
+        QJsonObject emptyFrom;
+        emptyFrom.insert(QStringLiteral("from"), QStringLiteral("   "));
+        emptyFrom.insert(QStringLiteral("to"), QStringLiteral("x"));
+        arr = QJsonArray{ emptyFrom };
+        holder.insert(QStringLiteral("corrections"), arr);
+        QVERIFY(!ConfigTransfer::correctionsFromJson(QJsonDocument(holder), &out, &err));
+    }
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    // JSON a disco y vuelta.
+    const QString jsonPath = dir.path() + "/correcciones.json";
+    QVERIFY2(ConfigTransfer::exportCorrectionsJson(jsonPath, list, &err), qPrintable(err));
+    out.clear();
+    QVERIFY2(ConfigTransfer::importCorrections(jsonPath, &out, &err), qPrintable(err));
+    QVERIFY2(same(out, list), "JSON en disco no coincide");
+
+    // CSV (UTF-8 con BOM, comillas, comas y saltos de linea).
+    const QString csvPath = dir.path() + "/correcciones.csv";
+    QVERIFY2(ConfigTransfer::exportCorrectionsCsv(csvPath, list, &err), qPrintable(err));
+    const QByteArray csvBytes = readAll(csvPath);
+    QVERIFY(csvBytes.startsWith("\xEF\xBB\xBF"));
+    QVERIFY(csvBytes.contains("from,to"));
+    out.clear();
+    QVERIFY2(ConfigTransfer::importCorrections(csvPath, &out, &err), qPrintable(err));
+    QVERIFY2(same(out, list), "CSV no coincide");
+
+    // CSV sin cabecera y con cabecera en espanol.
+    QVERIFY(ConfigTransfer::parseCorrectionsCsv("米津玄師,Kenshi Yonezu\r\nA,B\r\n", &out, &err));
+    QCOMPARE(out.size(), 2);
+    QCOMPARE(out.at(0).first, QStringLiteral("米津玄師"));
+    QVERIFY(ConfigTransfer::parseCorrectionsCsv("Japonés,Romaji\n漢字,kanji\n", &out, &err));
+    QCOMPARE(out.size(), 1);
+    QCOMPARE(out.first().second, QStringLiteral("kanji"));
+    // Solo cabecera: lista vacia valida.
+    QVERIFY(ConfigTransfer::parseCorrectionsCsv("from,to\n", &out, &err));
+    QVERIFY(out.isEmpty());
+
+    // CSV invalidos.
+    QVERIFY(!ConfigTransfer::parseCorrectionsCsv(QByteArray(), &out, &err));
+    QVERIFY(!err.isEmpty());
+    QVERIFY(!ConfigTransfer::parseCorrectionsCsv("from,to\n\"sin cerrar,x\n", &out, &err));
+    QVERIFY(!ConfigTransfer::parseCorrectionsCsv("a,b,c\n", &out, &err));
+    QVERIFY(!ConfigTransfer::parseCorrectionsCsv("from,to\n,x\n", &out, &err));
+
+    // JSON invalido en disco.
+    const QString badPath = dir.path() + "/malo.json";
+    {
+        QFile f(badPath);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("{ roto");
+    }
+    QVERIFY(!ConfigTransfer::importCorrections(badPath, &out, &err));
+    const QString emptyPath = dir.path() + "/vacio.csv";
+    {
+        QFile f(emptyPath);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+    }
+    QVERIFY(!ConfigTransfer::importCorrections(emptyPath, &out, &err));
+
+    // Fusion: reemplazar y anadir con eliminacion de duplicados.
+    const List existing = {
+        { QStringLiteral("A"), QStringLiteral("a") },
+        { QStringLiteral("B"), QStringLiteral("b") },
+        { QStringLiteral("A"), QStringLiteral("a2") }, // duplicado: gana el ultimo
+    };
+    const List imported = {
+        { QStringLiteral("B"), QStringLiteral("bb") },
+        { QStringLiteral("C"), QStringLiteral("c") },
+        { QStringLiteral("C"), QStringLiteral("cc") }, // duplicado dentro de lo importado
+        { QStringLiteral("   "), QStringLiteral("ignorar") },
+    };
+    const List replaced = ConfigTransfer::mergeCorrections(existing, imported, true);
+    QCOMPARE(replaced.size(), 2);
+    QCOMPARE(replaced.at(0).first, QStringLiteral("B"));
+    QCOMPARE(replaced.at(0).second, QStringLiteral("bb"));
+    QCOMPARE(replaced.at(1).first, QStringLiteral("C"));
+    QCOMPARE(replaced.at(1).second, QStringLiteral("cc"));
+
+    const List appended = ConfigTransfer::mergeCorrections(existing, imported, false);
+    QCOMPARE(appended.size(), 3);
+    QCOMPARE(appended.at(0).first, QStringLiteral("A"));
+    QCOMPARE(appended.at(0).second, QStringLiteral("a2"));
+    QCOMPARE(appended.at(1).first, QStringLiteral("B"));
+    QCOMPARE(appended.at(1).second, QStringLiteral("b")); // las existentes se conservan
+    QCOMPARE(appended.at(2).first, QStringLiteral("C"));
+    QCOMPARE(appended.at(2).second, QStringLiteral("c"));
+}
+
+void TestCore::converterOptions()
+{
+    QCOMPARE(Converter::targetFormats(),
+             (QStringList{ QStringLiteral("mp3"), QStringLiteral("flac"), QStringLiteral("wav"),
+                           QStringLiteral("ogg"), QStringLiteral("opus"), QStringLiteral("m4a") }));
+    for (const QString &t : Converter::targetFormats())
+        QVERIFY(Converter::isTargetFormat(t));
+    QVERIFY(!Converter::isTargetFormat(QStringLiteral("mp4")));
+    QVERIFY(!Converter::isTargetFormat(QStringLiteral("aac")));
+    QCOMPARE(Converter::displayName(QStringLiteral("m4a")), QStringLiteral("M4A (AAC)"));
+
+    QVERIFY(Converter::isSameFormat(QStringLiteral("mp3"), QStringLiteral("mp3")));
+    QVERIFY(Converter::isSameFormat(QStringLiteral("MP3"), QStringLiteral("mp3")));
+    QVERIFY(Converter::isSameFormat(QStringLiteral("m4a"), QStringLiteral("m4a")));
+    QVERIFY(Converter::isSameFormat(QStringLiteral("mp4"), QStringLiteral("m4a")));
+    QVERIFY(!Converter::isSameFormat(QStringLiteral("mp3"), QStringLiteral("flac")));
+    QVERIFY(!Converter::isSameFormat(QStringLiteral("ogg"), QStringLiteral("opus")));
+    QVERIFY(Converter::isLosslessFormat(QStringLiteral("flac")) && Converter::isLosslessFormat(QStringLiteral("wav")));
+    QVERIFY(Converter::isLossyFormat(QStringLiteral("mp3")) && Converter::isLossyFormat(QStringLiteral("ogg"))
+            && Converter::isLossyFormat(QStringLiteral("opus")) && Converter::isLossyFormat(QStringLiteral("m4a")));
+    QVERIFY(!Converter::isLosslessFormat(QStringLiteral("mp3")));
+
+    // --- Perfiles simplificados: maxima calidad real ---
+    {
+        const ConvertOptions p0 = Converter::profileOptions(QStringLiteral("mp3"), 0);
+        const ConvertOptions p1 = Converter::profileOptions(QStringLiteral("mp3"), 1);
+        const ConvertOptions p2 = Converter::profileOptions(QStringLiteral("mp3"), 2);
+        QCOMPARE(p0.bitrateKbps, 320);
+        QCOMPARE(p1.bitrateKbps, 192);
+        QCOMPARE(p2.bitrateKbps, 128);
+        QVERIFY(!p0.vbr);
+        QVERIFY2(Converter::ffmpegArguments(p0).contains(QStringLiteral("320k")), "mp3 max debe pedir 320k");
+        QVERIFY(Converter::ffmpegArguments(p0).contains(QStringLiteral("libmp3lame")));
+        QVERIFY(Converter::ffmpegArguments(p1).contains(QStringLiteral("192k")));
+        QVERIFY(Converter::ffmpegArguments(p2).contains(QStringLiteral("128k")));
+        QVERIFY(Converter::profileSummary(QStringLiteral("mp3"), 0).contains(QStringLiteral("320")));
+        QCOMPARE(Converter::profileLabels(QStringLiteral("mp3")).first(), QStringLiteral("Máxima calidad"));
+    }
+    {
+        const ConvertOptions p0 = Converter::profileOptions(QStringLiteral("ogg"), 0);
+        const ConvertOptions p1 = Converter::profileOptions(QStringLiteral("ogg"), 1);
+        const ConvertOptions p2 = Converter::profileOptions(QStringLiteral("ogg"), 2);
+        QCOMPARE(p0.vorbisQuality, 10);
+        QCOMPARE(p1.vorbisQuality, 6);
+        QCOMPARE(p2.vorbisQuality, 3);
+        const QStringList a0 = Converter::ffmpegArguments(p0);
+        QVERIFY(a0.contains(QStringLiteral("libvorbis")));
+        const int i = a0.indexOf(QStringLiteral("-q:a"));
+        QVERIFY(i >= 0 && a0.value(i + 1) == QStringLiteral("10"));
+        QVERIFY(Converter::profileSummary(QStringLiteral("ogg"), 0).contains(QStringLiteral("10")));
+    }
+    {
+        const ConvertOptions p0 = Converter::profileOptions(QStringLiteral("opus"), 0);
+        const ConvertOptions p1 = Converter::profileOptions(QStringLiteral("opus"), 1);
+        const ConvertOptions p2 = Converter::profileOptions(QStringLiteral("opus"), 2);
+        QCOMPARE(p0.bitrateKbps, 510);
+        QCOMPARE(p1.bitrateKbps, 128);
+        QCOMPARE(p2.bitrateKbps, 64);
+        QCOMPARE(p0.sampleRate, 48000);
+        const QStringList a0 = Converter::ffmpegArguments(p0);
+        QVERIFY(a0.contains(QStringLiteral("libopus")));
+        QVERIFY(a0.contains(QStringLiteral("510k")));
+        QVERIFY(a0.contains(QStringLiteral("48000")));
+        const QStringList a2 = Converter::ffmpegArguments(p2);
+        QVERIFY(a2.contains(QStringLiteral("64k")));
+    }
+    {
+        const ConvertOptions p0 = Converter::profileOptions(QStringLiteral("m4a"), 0);
+        const ConvertOptions p1 = Converter::profileOptions(QStringLiteral("m4a"), 1);
+        const ConvertOptions p2 = Converter::profileOptions(QStringLiteral("m4a"), 2);
+        QCOMPARE(p0.bitrateKbps, 320);
+        QCOMPARE(p1.bitrateKbps, 192);
+        QCOMPARE(p2.bitrateKbps, 128);
+        const QStringList a0 = Converter::ffmpegArguments(p0);
+        QVERIFY(a0.contains(QStringLiteral("aac")));
+        QVERIFY(a0.contains(QStringLiteral("320k")));
+        QCOMPARE(Converter::muxerForTarget(QStringLiteral("m4a")), QStringLiteral("ipod"));
+    }
+    {
+        const ConvertOptions p0 = Converter::profileOptions(QStringLiteral("flac"), 0);
+        const ConvertOptions p1 = Converter::profileOptions(QStringLiteral("flac"), 1);
+        const ConvertOptions p2 = Converter::profileOptions(QStringLiteral("flac"), 2);
+        QCOMPARE(p0.flacLevel, 8);
+        QCOMPARE(p1.flacLevel, 5);
+        QCOMPARE(p2.flacLevel, 0);
+        const QStringList a0 = Converter::ffmpegArguments(p0);
+        QVERIFY(a0.contains(QStringLiteral("flac")));
+        const int li = a0.indexOf(QStringLiteral("-compression_level"));
+        QVERIFY(li >= 0 && a0.value(li + 1) == QStringLiteral("8"));
+        QVERIFY(Converter::profileLabels(QStringLiteral("flac")).first().contains(QStringLiteral("nivel 8")));
+        QVERIFY(!Converter::profileLabels(QStringLiteral("flac")).first().contains(QStringLiteral("Máxima calidad")));
+        QVERIFY(Converter::profileSummary(QStringLiteral("flac"), 0).contains(QStringLiteral("sin pérdida")));
+    }
+    {
+        const ConvertOptions p0 = Converter::profileOptions(QStringLiteral("wav"), 0);
+        const ConvertOptions p1 = Converter::profileOptions(QStringLiteral("wav"), 1);
+        const ConvertOptions p2 = Converter::profileOptions(QStringLiteral("wav"), 2);
+        QCOMPARE(p0.wavBits, 24);
+        QCOMPARE(p1.wavBits, 16);
+        QCOMPARE(p2.wavBits, 16);
+        QCOMPARE(p0.sampleRate, 0);
+        QCOMPARE(p1.sampleRate, 0);
+        QCOMPARE(p2.sampleRate, 44100);
+        QVERIFY(Converter::ffmpegArguments(p0).contains(QStringLiteral("pcm_s24le")));
+        QVERIFY(Converter::ffmpegArguments(p1).contains(QStringLiteral("pcm_s16le")));
+        QVERIFY(Converter::ffmpegArguments(p2).contains(QStringLiteral("44100")));
+        QVERIFY(!Converter::profileLabels(QStringLiteral("wav")).first().contains(QStringLiteral("Máxima calidad")));
+    }
+
+    // --- Opciones avanzadas ---
+    {
+        ConvertOptions o = Converter::profileOptions(QStringLiteral("mp3"), 0);
+        o.advanced = true;
+        o.vbr = true;
+        o.vbrQuality = 3;
+        o.sampleRate = 44100;
+        o.channels = 1;
+        const QStringList a = Converter::ffmpegArguments(o);
+        QVERIFY(a.contains(QStringLiteral("-q:a")));
+        const int qi = a.indexOf(QStringLiteral("-q:a"));
+        QVERIFY(qi >= 0 && a.value(qi + 1) == QStringLiteral("3"));
+        QVERIFY(!a.contains(QStringLiteral("-b:a")));
+        QVERIFY(a.contains(QStringLiteral("-ar")) && a.contains(QStringLiteral("44100")));
+        QVERIFY(a.contains(QStringLiteral("-ac")) && a.contains(QStringLiteral("1")));
+        const QString sum = Converter::summary(o);
+        QVERIFY2(sum.contains(QStringLiteral("VBR V3")) && sum.contains(QStringLiteral("44,1 kHz"))
+                     && sum.contains(QStringLiteral("mono")), qPrintable(sum));
+    }
+    {
+        ConvertOptions o = Converter::profileOptions(QStringLiteral("opus"), 1);
+        o.sampleRate = 44100; // se ignora: Opus siempre a 48 kHz
+        o.bitrateKbps = 96;
+        const QStringList a = Converter::ffmpegArguments(o);
+        QVERIFY(a.contains(QStringLiteral("96k")));
+        QVERIFY(a.contains(QStringLiteral("48000")));
+        QVERIFY(!a.contains(QStringLiteral("44100")));
+    }
+
+    // checkFfmpeg con ruta invalida.
+    QString ver;
+    QString err;
+    QVERIFY(!Converter::checkFfmpeg(QStringLiteral("C:/no/existe/ffmpeg.exe"), &ver, &err));
+    QVERIFY(!err.isEmpty());
+}
+
+namespace {
+
+bool runProcess(const QString &program, const QStringList &args, QByteArray *stdOut = nullptr,
+                QByteArray *stdErr = nullptr, int timeoutMs = 60000)
+{
+    QProcess proc;
+    proc.start(program, args);
+    if (!proc.waitForStarted(10000))
+        return false;
+    if (!proc.waitForFinished(timeoutMs)) {
+        proc.kill();
+        return false;
+    }
+    if (stdOut)
+        *stdOut = proc.readAllStandardOutput();
+    if (stdErr)
+        *stdErr = proc.readAllStandardError();
+    return proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0;
+}
+
+QJsonObject ffprobeStream(const QString &ffprobe, const QString &path)
+{
+    QByteArray out;
+    QStringList args = { QStringLiteral("-v"), QStringLiteral("error"),
+                         QStringLiteral("-select_streams"), QStringLiteral("a:0"),
+                         QStringLiteral("-show_entries"),
+                         QStringLiteral("stream=codec_name,bit_rate,sample_rate,channels,bits_per_sample,bits_per_raw_sample"),
+                         QStringLiteral("-show_entries"), QStringLiteral("format=bit_rate,size"),
+                         QStringLiteral("-of"), QStringLiteral("json"), path };
+    if (!runProcess(ffprobe, args, &out))
+        return {};
+    const QJsonObject root = QJsonDocument::fromJson(out).object();
+    QJsonObject merged = root.value(QStringLiteral("format")).toObject();
+    const QJsonArray streams = root.value(QStringLiteral("streams")).toArray();
+    if (!streams.isEmpty()) {
+        const QJsonObject s = streams.first().toObject();
+        for (auto it = s.begin(); it != s.end(); ++it)
+            merged.insert(it.key(), it.value());
+    }
+    return merged;
+}
+
+} // namespace
+
+void TestCore::convertReal()
+{
+    const QString ffmpeg = Converter::resolveFfmpeg();
+    if (ffmpeg.isEmpty())
+        QSKIP("ffmpeg no está disponible; se omite la prueba de conversión real");
+    QString ffprobe = QStandardPaths::findExecutable(QStringLiteral("ffprobe"));
+#ifdef Q_OS_WIN
+    if (ffprobe.isEmpty())
+        ffprobe = QStandardPaths::findExecutable(QStringLiteral("ffprobe.exe"));
+#endif
+    if (ffprobe.isEmpty()) {
+        const QFileInfo fi(ffmpeg);
+        const QString candidate = fi.absolutePath() + QLatin1Char('/') + QStringLiteral("ffprobe")
+#ifdef Q_OS_WIN
+            + QStringLiteral(".exe")
+#endif
+            ;
+        if (QFileInfo::exists(candidate))
+            ffprobe = candidate;
+    }
+    if (ffprobe.isEmpty())
+        QSKIP("ffprobe no está disponible; se omite la verificación de calidades");
+
+    QString ver;
+    QString err;
+    QVERIFY2(Converter::checkFfmpeg(ffmpeg, &ver, &err), qPrintable(err));
+    QVERIFY2(ver.contains(QStringLiteral("ffmpeg version")), qPrintable(ver));
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString srcWav = dir.path() + "/source.wav";
+    const QString srcMp3 = dir.path() + "/source.mp3";
+    const QString outDir = dir.path() + "/out";
+
+    // Ruido blanco estereo independiente (48 kHz, 24 bits, 3 s): llega de
+    // verdad a los bitrates maximos de AAC/Vorbis/Opus.
+    {
+        QStringList args = { QStringLiteral("-y"), QStringLiteral("-v"), QStringLiteral("error"),
+            QStringLiteral("-f"), QStringLiteral("lavfi"), QStringLiteral("-i"),
+            QStringLiteral("anoisesrc=d=3.0:c=white:r=48000:a=0.5:seed=1"),
+            QStringLiteral("-f"), QStringLiteral("lavfi"), QStringLiteral("-i"),
+            QStringLiteral("anoisesrc=d=3.0:c=white:r=48000:a=0.5:seed=42"),
+            QStringLiteral("-filter_complex"),
+            QStringLiteral("[0:a][1:a]join=inputs=2:channel_layout=stereo"),
+            QStringLiteral("-c:a"), QStringLiteral("pcm_s24le"), srcWav };
+        QByteArray e;
+        QVERIFY2(runProcess(ffmpeg, args, nullptr, &e), e.constData());
+    }
+    {
+        QStringList args = { QStringLiteral("-y"), QStringLiteral("-v"), QStringLiteral("error"),
+            QStringLiteral("-i"), srcWav, QStringLiteral("-c:a"), QStringLiteral("libmp3lame"),
+            QStringLiteral("-b:a"), QStringLiteral("320k"), srcMp3 };
+        QByteArray e;
+        QVERIFY2(runProcess(ffmpeg, args, nullptr, &e), e.constData());
+    }
+
+    TrackFields target;
+    target.title = QStringLiteral("夜に駆ける");
+    target.artist = QStringLiteral("米津玄師");
+    target.album = QStringLiteral("Álbum convertido");
+    target.albumArtist = QStringLiteral("Artista Álbum");
+    target.composer = QStringLiteral("Compositor");
+    target.genre = QStringLiteral("J-Pop");
+    target.comment = QStringLiteral("Comentario con ñ y 漢字");
+    target.lyrics = QStringLiteral("La la la\nsegunda línea");
+    target.year = 2021;
+    target.track = 3;
+    target.trackTotal = 12;
+    target.disc = 1;
+    target.discTotal = 2;
+    target.cover = tinyPng();
+    target.coverMime = QStringLiteral("image/png");
+    target.mbRecordingId = QStringLiteral("8aa1b14d-3913-4e9c-a437-3038a3f76de2");
+    target.mbReleaseTrackId = QStringLiteral("7d562ac5-f241-41a5-a3df-b18b72782ff5");
+    target.mbReleaseId = QStringLiteral("df0ebd2a-e7c5-4899-bdd0-c3a7ac437ec0");
+    target.mbArtistId = QStringLiteral("09d4a85c-4916-4b4e-bc96-c4cfcf371046");
+    target.mbAlbumArtistId = QStringLiteral("09d4a85c-4916-4b4e-bc96-c4cfcf371046");
+    target.mbReleaseGroupId = QStringLiteral("7bf1777c-48b4-491d-aaea-1405c8dd8845");
+
+    const QByteArray srcWavBefore = readAll(srcWav);
+    const QByteArray srcWavHash = sha(srcWavBefore);
+    QByteArray wavPcm;
+    QVERIFY(runProcess(ffmpeg, { QStringLiteral("-v"), QStringLiteral("error"), QStringLiteral("-i"),
+                                 srcWav, QStringLiteral("-f"), QStringLiteral("s32le"), QStringLiteral("-") },
+                       &wavPcm));
+    QVERIFY(wavPcm.size() > 100000);
+    const QByteArray wavPcmHash = sha(wavPcm);
+
+    const auto convertOne = [&](const ConvertOptions &opts, const QString &src, const QString &dest,
+                                ConvertReport *report) -> bool {
+        ConvertItem item;
+        item.sourcePath = src;
+        item.destPath = dest;
+        item.fields = target;
+        ConversionWorker worker(ffmpeg, opts, { item });
+        bool done = false;
+        QObject::connect(&worker, &ConversionWorker::finished, &worker,
+                         [&](const ConvertReport &r) { *report = r; done = true; });
+        worker.run();
+        return done && report->outcomes.size() == 1;
+    };
+
+    for (const QString &fmt : Converter::targetFormats()) {
+        const QString ext = Converter::outputExtension(fmt);
+        const QString src = (fmt == QLatin1String("wav")) ? srcMp3 : srcWav;
+        const QByteArray srcBefore = readAll(src);
+        const QByteArray srcHash = sha(srcBefore);
+        QList<qint64> sizes;
+        QList<double> streamBr;
+        QList<double> fmtBr;
+        QList<int> rates;
+        for (int profile = 0; profile <= 2; ++profile) {
+            const ConvertOptions opts = Converter::profileOptions(fmt, profile);
+            const QString dest = QStringLiteral("%1/%2-p%3.%4").arg(outDir, fmt).arg(profile).arg(ext);
+            ConvertReport report;
+            const bool done = convertOne(opts, src, dest, &report);
+            QVERIFY2(done, qPrintable(QStringLiteral("%1 p%2: el worker no terminó").arg(fmt).arg(profile)));
+            const ConvertOutcome &oc = report.outcomes.first();
+            QVERIFY2(oc.status == ConvertOutcome::Status::Ok,
+                     qPrintable(QStringLiteral("%1 p%2: %3").arg(fmt).arg(profile).arg(oc.message)));
+            QVERIFY(QFileInfo::exists(dest));
+            QVERIFY(!QFileInfo::exists(dest + QStringLiteral(".part.") + ext));
+            QCOMPARE(sha(readAll(src)), srcHash); // el original nunca cambia
+
+            // Etiquetas, portada e IDs de MusicBrainz exactos.
+            TrackFields got;
+            QVERIFY2(TagIO::read(dest, ext, &got, &err), qPrintable(fmt + ": " + err));
+            const QString diffs = describeDiffs(target, got);
+            QVERIFY2(diffs.isEmpty(), qPrintable(QStringLiteral("%1 p%2: %3").arg(fmt).arg(profile).arg(diffs)));
+
+            const QJsonObject info = ffprobeStream(ffprobe, dest);
+            QVERIFY2(!info.isEmpty(), qPrintable(QStringLiteral("%1 p%2: ffprobe vacío").arg(fmt).arg(profile)));
+            const QString codec = info.value(QStringLiteral("codec_name")).toString();
+            const double sbr = info.value(QStringLiteral("bit_rate")).toString().toDouble();
+            const double fbr = info.value(QStringLiteral("format_bit_rate")).toString().toDouble();
+            // format_bit_rate no existe: el objeto format trae bit_rate que se
+            // fusiona; lo releemos por separado para no confundirlo con stream.
+            QByteArray probeOut;
+            QVERIFY(runProcess(ffprobe, { QStringLiteral("-v"), QStringLiteral("error"),
+                                          QStringLiteral("-show_entries"), QStringLiteral("format=bit_rate,size"),
+                                          QStringLiteral("-of"), QStringLiteral("json"), dest }, &probeOut));
+            const QJsonObject fmtObj = QJsonDocument::fromJson(probeOut).object()
+                                           .value(QStringLiteral("format")).toObject();
+            const double formatBr = fmtObj.value(QStringLiteral("bit_rate")).toString().toDouble();
+            const qint64 size = static_cast<qint64>(fmtObj.value(QStringLiteral("size")).toString().toLongLong());
+            const int rate = info.value(QStringLiteral("sample_rate")).toString().toInt();
+            Q_UNUSED(sbr);
+            Q_UNUSED(fbr);
+            sizes << size;
+            fmtBr << formatBr;
+            rates << rate;
+
+            const QString where = QStringLiteral("%1 p%2 (%3, %4 bps, %5 Hz)")
+                                      .arg(fmt).arg(profile).arg(codec).arg(formatBr).arg(rate);
+            if (fmt == QLatin1String("mp3")) {
+                QCOMPARE(codec, QStringLiteral("mp3"));
+                QByteArray so;
+                QVERIFY(runProcess(ffprobe, { QStringLiteral("-v"), QStringLiteral("error"),
+                    QStringLiteral("-select_streams"), QStringLiteral("a:0"),
+                    QStringLiteral("-show_entries"), QStringLiteral("stream=bit_rate"),
+                    QStringLiteral("-of"), QStringLiteral("default=nw=1:nk=1"), dest }, &so));
+                const double br = so.trimmed().toDouble();
+                const double want = profile == 0 ? 320000.0 : (profile == 1 ? 192000.0 : 128000.0);
+                QVERIFY2(qAbs(br - want) / want < 0.03,
+                         qPrintable(QStringLiteral("%1: bitrate %2, esperado %3").arg(where).arg(br).arg(want)));
+                QCOMPARE(rate, 48000);
+            } else if (fmt == QLatin1String("m4a")) {
+                QCOMPARE(codec, QStringLiteral("aac"));
+                const double want = profile == 0 ? 320000.0 : (profile == 1 ? 192000.0 : 128000.0);
+                QVERIFY2(qAbs(formatBr - want) / want < 0.08,
+                         qPrintable(QStringLiteral("%1: bitrate %2, esperado %3").arg(where).arg(formatBr).arg(want)));
+                QCOMPARE(rate, 48000);
+            } else if (fmt == QLatin1String("ogg")) {
+                QCOMPARE(codec, QStringLiteral("vorbis"));
+                QCOMPARE(rate, 48000);
+            } else if (fmt == QLatin1String("opus")) {
+                QCOMPARE(codec, QStringLiteral("opus"));
+                QCOMPARE(rate, 48000);
+                const double want = profile == 0 ? 510000.0 : (profile == 1 ? 128000.0 : 64000.0);
+                QVERIFY2(qAbs(formatBr - want) / want < 0.15,
+                         qPrintable(QStringLiteral("%1: bitrate %2, esperado ~%3").arg(where).arg(formatBr).arg(want)));
+            } else if (fmt == QLatin1String("flac")) {
+                QCOMPARE(codec, QStringLiteral("flac"));
+                // Sin perdida real: el PCM decodificado coincide bit a bit con el original.
+                QByteArray pcm;
+                QVERIFY(runProcess(ffmpeg, { QStringLiteral("-v"), QStringLiteral("error"), QStringLiteral("-i"),
+                                             dest, QStringLiteral("-f"), QStringLiteral("s32le"),
+                                             QStringLiteral("-") }, &pcm));
+                QVERIFY2(sha(pcm) == wavPcmHash,
+                         qPrintable(QStringLiteral("%1: el PCM decodificado difiere del original").arg(where)));
+            } else if (fmt == QLatin1String("wav")) {
+                QCOMPARE(codec, profile == 0 ? QStringLiteral("pcm_s24le") : QStringLiteral("pcm_s16le"));
+                const int bits = info.contains(QStringLiteral("bits_per_sample"))
+                                     ? info.value(QStringLiteral("bits_per_sample")).toInt()
+                                     : info.value(QStringLiteral("bits_per_raw_sample")).toInt();
+                QCOMPARE(bits, profile == 0 ? 24 : 16);
+                QCOMPARE(rate, profile == 2 ? 44100 : 48000);
+            }
+        }
+
+        if (fmt == QLatin1String("ogg")) {
+            QVERIFY2(sizes.at(0) > sizes.at(1) && sizes.at(1) > sizes.at(2),
+                     qPrintable(QStringLiteral("ogg: tamanos %1 %2 %3").arg(sizes.at(0)).arg(sizes.at(1)).arg(sizes.at(2))));
+            QVERIFY2(fmtBr.at(0) > 400000.0,
+                     qPrintable(QStringLiteral("ogg q10: bitrate %1").arg(fmtBr.at(0))));
+        } else if (fmt == QLatin1String("flac")) {
+            // Los tres niveles son sin perdida (comprobado bit a bit arriba).
+            // Los niveles de mayor compresion no superan al mas rapido (nivel 0);
+            // entre 8 y 5 el tamano puede variar ligeramente segun el contenido.
+            QVERIFY2(sizes.at(0) <= sizes.at(2) && sizes.at(1) <= sizes.at(2),
+                     qPrintable(QStringLiteral("flac: tamanos %1 %2 %3").arg(sizes.at(0)).arg(sizes.at(1)).arg(sizes.at(2))));
+        }
+    }
+
+    // Conversion con portada diferida: la portada se lee del archivo fuente.
+    {
+        const QString srcCover = dir.path() + "/source_cover.wav";
+        QVERIFY(QFile::copy(srcWav, srcCover));
+        TrackFields sf;
+        QString err2;
+        QVERIFY(TagIO::read(srcCover, QStringLiteral("wav"), &sf, &err2));
+        sf.cover = tinyPng();
+        sf.coverMime = QStringLiteral("image/png");
+        QVERIFY2(TagIO::write(srcCover, QStringLiteral("wav"), sf, &err2), qPrintable(err2));
+
+        TrackFields lazyFields = sf;
+        lazyFields.cover.clear();
+        lazyFields.coverMime.clear();
+        ConvertItem item;
+        item.sourcePath = srcCover;
+        item.destPath = dir.path() + "/out/cover_lazy.flac";
+        item.fields = lazyFields;
+        item.coverFromSource = true;
+        ConvertReport report;
+        {
+            ConversionWorker worker(ffmpeg, Converter::profileOptions(QStringLiteral("flac"), 1), { item });
+            QObject::connect(&worker, &ConversionWorker::finished, &worker,
+                             [&](const ConvertReport &r) { report = r; });
+            worker.run();
+        }
+        QCOMPARE(report.outcomes.size(), 1);
+        QVERIFY2(report.outcomes.first().status == ConvertOutcome::Status::Ok,
+                 qPrintable(report.outcomes.first().message));
+        TrackFields got;
+        QVERIFY2(TagIO::read(item.destPath, QStringLiteral("flac"), &got, &err2), qPrintable(err2));
+        QCOMPARE(got.cover, tinyPng());
+        QCOMPARE(got.coverMime, QStringLiteral("image/png"));
+    }
+
+    QCOMPARE(sha(readAll(srcWav)), srcWavHash);
+    QVERIFY(dir.isValid());
+}
+
+void TestCore::convertErrors()
+{
+    const QString ffmpeg = Converter::resolveFfmpeg();
+    if (ffmpeg.isEmpty())
+        QSKIP("ffmpeg no está disponible; se omite la prueba de errores de conversión");
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString src = dir.path() + "/src.mp3";
+    QVERIFY(QFile::copy(QStringLiteral(MM_TEST_DATA_DIR "/audio/yoru_ni_kakeru.mp3"), src));
+    const QByteArray before = readAll(src);
+    const ConvertOptions opts = Converter::profileOptions(QStringLiteral("flac"), 0);
+
+    const auto run = [&](const QString &ff, const QList<ConvertItem> &items) {
+        ConversionWorker worker(ff, opts, items);
+        ConvertReport report;
+        QObject::connect(&worker, &ConversionWorker::finished, &worker,
+                         [&](const ConvertReport &r) { report = r; });
+        worker.run();
+        return report;
+    };
+
+    // Destino vacio (omitido por colision) y origen inexistente.
+    {
+        ConvertItem skipped;
+        skipped.sourcePath = src;
+        skipped.destPath.clear();
+        ConvertItem missing;
+        missing.sourcePath = dir.path() + "/no existe.mp3";
+        missing.destPath = dir.path() + "/out.flac";
+        const ConvertReport r = run(ffmpeg, { skipped, missing });
+        QCOMPARE(r.outcomes.size(), 2);
+        QCOMPARE(r.outcomes.at(0).status, ConvertOutcome::Status::Skipped);
+        QCOMPARE(r.outcomes.at(1).status, ConvertOutcome::Status::Failed);
+        QVERIFY(r.outcomes.at(1).message.contains(QStringLiteral("ya no existe")));
+        QVERIFY(!QFileInfo::exists(missing.destPath));
+    }
+
+    // Mismo destino que el original: se rechaza sin tocar el archivo.
+    {
+        ConvertItem same;
+        same.sourcePath = src;
+        same.destPath = src;
+        const ConvertReport r = run(ffmpeg, { same });
+        QCOMPARE(r.outcomes.size(), 1);
+        QCOMPARE(r.outcomes.first().status, ConvertOutcome::Status::Failed);
+        QVERIFY(r.outcomes.first().message.contains(QStringLiteral("original")));
+        QCOMPARE(readAll(src), before);
+    }
+
+    // FFmpeg inexistente: error controlado y sin restos.
+    {
+        ConvertItem item;
+        item.sourcePath = src;
+        item.destPath = dir.path() + "/fallo.flac";
+        ConvertReport r;
+        {
+            ConversionWorker worker(QStringLiteral("C:/no/existe/ffmpeg.exe"), opts, { item });
+            QObject::connect(&worker, &ConversionWorker::finished, &worker,
+                             [&](const ConvertReport &rep) { r = rep; });
+            worker.run();
+        }
+        QCOMPARE(r.outcomes.size(), 1);
+        QCOMPARE(r.outcomes.first().status, ConvertOutcome::Status::Failed);
+        QVERIFY(!r.outcomes.first().message.isEmpty());
+        QVERIFY(!QFileInfo::exists(item.destPath));
+        QVERIFY(!QFileInfo::exists(item.destPath + QStringLiteral(".part.flac")));
+        QCOMPARE(readAll(src), before);
+    }
+
+    // Un MP3 corrupto como origen: FFmpeg falla y se informa del error.
+    {
+        const QString corrupt = dir.path() + "/corrupto.mp3";
+        {
+            QFile f(corrupt);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("esto no es audio");
+        }
+        ConvertItem item;
+        item.sourcePath = corrupt;
+        item.destPath = dir.path() + "/corrupto.flac";
+        const ConvertReport r = run(ffmpeg, { item });
+        QCOMPARE(r.outcomes.size(), 1);
+        QCOMPARE(r.outcomes.first().status, ConvertOutcome::Status::Failed);
+        QVERIFY(!r.outcomes.first().message.isEmpty());
+        QVERIFY(!QFileInfo::exists(item.destPath));
+        QVERIFY(!QFileInfo::exists(item.destPath + QStringLiteral(".part.flac")));
+        QCOMPARE(readAll(corrupt), QByteArray("esto no es audio"));
+    }
+
+    // Informe legible.
+    const QString text = Converter::reportText(ConvertReport{ { ConvertOutcome{ ConvertOutcome::Status::Ok, src, dir.path() + "/x.flac", QStringLiteral("Convertido.") } }, false, 0 });
+    QVERIFY(text.contains(QStringLiteral("convertidos: 1")));
+    QVERIFY(text.contains(QStringLiteral("[OK]")));
+    QVERIFY(text.contains(QStringLiteral("originales no se han modificado")));
+}
+
+void TestCore::lazyCoversAndCache()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString src = dir.path() + "/con_portada.flac";
+    QVERIFY(QFile::copy(QStringLiteral(MM_TEST_DATA_DIR "/audio/Lemon.flac"), src));
+
+    TrackFields full;
+    QString err;
+    QVERIFY2(TagIO::read(src, QStringLiteral("flac"), &full, &err), qPrintable(err));
+    full.cover = tinyPng();
+    full.coverMime = QStringLiteral("image/png");
+    QVERIFY2(TagIO::write(src, QStringLiteral("flac"), full, &err), qPrintable(err));
+
+    // Lectura sin portada: metadatos y duracion si, bytes de imagen no.
+    TrackFields meta;
+    int durationMs = 0;
+    QVERIFY2(TagIO::read(src, QStringLiteral("flac"), &meta, &err, &durationMs, false), qPrintable(err));
+    QCOMPARE(meta.title, full.title);
+    QCOMPARE(meta.artist, full.artist);
+    QVERIFY(meta.cover.isEmpty());
+    QVERIFY(meta.coverMime.isEmpty());
+    QVERIFY(durationMs > 0);
+
+    // Lectura bajo demanda de la portada.
+    QByteArray cover;
+    QString mime;
+    QVERIFY2(TagIO::readCover(src, QStringLiteral("flac"), &cover, &mime, &err), qPrintable(err));
+    QCOMPARE(cover, tinyPng());
+    QCOMPARE(mime, QStringLiteral("image/png"));
+    QByteArray noCover;
+    QString noMime;
+    QVERIFY(TagIO::readCover(QStringLiteral(MM_TEST_DATA_DIR "/audio/Lemon.flac"),
+                             QStringLiteral("flac"), &noCover, &noMime, &err));
+    QVERIFY(noCover.isEmpty());
+    QVERIFY(!TagIO::readCover(dir.path() + "/no existe.flac", QStringLiteral("flac"), &cover, &mime, &err));
+
+    // Cache derivado de Track: mascara de japonés y modificado con portada diferida.
+    TrackFields plain = meta;
+    plain.title = QStringLiteral("Lemon");
+    plain.artist = QStringLiteral("Kenshi Yonezu");
+    plain.album = QStringLiteral("STRAY SHEEP");
+    plain.albumArtist.clear();
+    plain.composer.clear();
+    plain.genre.clear();
+    plain.comment.clear();
+    plain.lyrics.clear();
+
+    Track t;
+    t.filePath = src;
+    t.suffix = QStringLiteral("flac");
+    t.original = plain;
+    t.current = plain;
+    t.current.title = QStringLiteral("夜に駆ける");
+    t.current.artist = QStringLiteral("米津玄師");
+    QVERIFY(t.isModified());
+    QVERIFY(t.hasJapaneseInConvertible());
+    QCOMPARE(t.jpMask(), quint8((1u << 0) | (1u << 1))); // Title + Artist
+    t.current = plain;
+    t.invalidateCache();
+    QVERIFY(!t.isModified());
+    QVERIFY(!t.hasJapaneseInConvertible());
+    QCOMPARE(t.jpMask(), quint8(0));
+
+    t.current.cover = tinyPng();
+    t.current.coverMime = QStringLiteral("image/png");
+    t.coverStored = true;
+    t.coverDirty = true;
+    t.invalidateCache();
+    QVERIFY(t.isModified());
+    t.coverDirty = false;
+    t.invalidateCache();
+    QVERIFY(!t.isModified());
+
+    // Etiquetas de cambios con portada diferida.
+    TrackFields a = meta;
+    TrackFields b = meta;
+    b.title = QStringLiteral("Nuevo");
+    b.cover = tinyPng();
+    b.coverMime = QStringLiteral("image/png");
+    QVERIFY(changedFieldLabels(a, b).contains(QStringLiteral("Portada")));
+    const QStringList lazyLabels = changedFieldLabels(a, b, true, false);
+    QVERIFY(lazyLabels.contains(QStringLiteral("Título")));
+    QVERIFY(!lazyLabels.contains(QStringLiteral("Portada")));
+    QVERIFY(changedFieldLabels(a, b, true, true).contains(QStringLiteral("Portada")));
+
+    // Exportacion con portada leida del origen (solo en el hilo de trabajo).
+    ExportItem item;
+    item.sourcePath = src;
+    item.suffix = QStringLiteral("flac");
+    item.destPath = dir.path() + "/exportada.flac";
+    item.original = meta;
+    item.fields = meta;
+    item.fields.title = QStringLiteral("Nuevo");
+    item.coverFromSource = true;
+    item.coverChanged = false;
+    ExportOutcome out;
+    QVERIFY2(Export::exportOne(item, &out), qPrintable(out.message));
+    TrackFields got;
+    QVERIFY(TagIO::read(item.destPath, QStringLiteral("flac"), &got, &err));
+    QCOMPARE(got.cover, tinyPng());
+    QCOMPARE(got.coverMime, QStringLiteral("image/png"));
+    QCOMPARE(got.title, QStringLiteral("Nuevo"));
+    QVERIFY(out.changedFields.contains(QStringLiteral("Título")));
+    QVERIFY(!out.changedFields.contains(QStringLiteral("Portada")));
+
+    // Exportacion con portada eliminada/modificada almacenada en la pista.
+    ExportItem removed = item;
+    removed.destPath = dir.path() + "/sin_portada.flac";
+    removed.fields.cover.clear();
+    removed.fields.coverMime.clear();
+    removed.coverFromSource = false;
+    removed.coverChanged = true;
+    ExportOutcome outRemoved;
+    QVERIFY2(Export::exportOne(removed, &outRemoved), qPrintable(outRemoved.message));
+    TrackFields gotRemoved;
+    QVERIFY(TagIO::read(removed.destPath, QStringLiteral("flac"), &gotRemoved, &err));
+    QVERIFY(gotRemoved.cover.isEmpty());
+    QVERIFY(outRemoved.changedFields.contains(QStringLiteral("Portada")));
+    Q_UNUSED(full);
+}
+
+namespace {
+
+TrackFields sampleFields(const QString &title, const QString &artist)
+{
+    TrackFields f;
+    f.title = title;
+    f.artist = artist;
+    f.album = QStringLiteral("Álbum ñ 漢字");
+    f.albumArtist = QStringLiteral("Artista del álbum");
+    f.composer = QStringLiteral("Compositor");
+    f.genre = QStringLiteral("J-Pop");
+    f.comment = QStringLiteral("Comentario con \"comillas\" y\nsalto de línea");
+    f.lyrics = QStringLiteral("La la la\nsegunda línea");
+    f.year = 2020;
+    f.track = 4;
+    f.trackTotal = 15;
+    f.disc = 1;
+    f.discTotal = 2;
+    f.mbRecordingId = QStringLiteral("8aa1b14d-3913-4e9c-a437-3038a3f76de2");
+    f.mbReleaseTrackId = QStringLiteral("7d562ac5-f241-41a5-a3df-b18b72782ff5");
+    f.mbReleaseId = QStringLiteral("df0ebd2a-e7c5-4899-bdd0-c3a7ac437ec0");
+    f.mbArtistId = QStringLiteral("09d4a85c-4916-4b4e-bc96-c4cfcf371046");
+    f.mbAlbumArtistId = QStringLiteral("09d4a85c-4916-4b4e-bc96-c4cfcf371046");
+    f.mbReleaseGroupId = QStringLiteral("7bf1777c-48b4-491d-aaea-1405c8dd8845");
+    return f;
+}
+
+} // namespace
+
+void TestCore::projectFileRoundTrip()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString p1 = dir.path() + "/uno.flac";
+    const QString p2 = dir.path() + "/dos.mp3";
+    const QString p3 = dir.path() + "/no_existe_tres.opus";
+    for (const QString &p : { p1, p2 }) {
+        QFile f(p);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("x");
+    }
+
+    QList<Track> tracks;
+
+    // 1) Portada diferida (sin bytes en el proyecto), conversion pendiente.
+    Track t1;
+    t1.filePath = p1;
+    t1.rootDir = dir.path();
+    t1.suffix = QStringLiteral("flac");
+    t1.durationMs = 123456;
+    t1.original = sampleFields(QStringLiteral("夜に駆ける"), QStringLiteral("米津玄師"));
+    t1.current = t1.original;
+    t1.current.title = QStringLiteral("Yoru ni Kakeru");
+    t1.current.comment = QStringLiteral("Comentario con \"comillas\" y\nsalto de línea");
+    t1.converted = true;
+    t1.savedOnce = true;
+    t1.warnings << QStringLiteral("Título: «龘»") << QStringLiteral("Aviso con, coma y \"comillas\"");
+    t1.preConvert.insert(static_cast<int>(Field::Title), QStringLiteral("夜に駆ける"));
+    t1.preConvert.insert(static_cast<int>(Field::Comment), QStringLiteral("Comentario con \"comillas\" y\nsalto de línea"));
+    tracks << t1;
+
+    // 2) Portada modificada almacenada + MusicBrainz con instantanea previa.
+    Track t2;
+    t2.filePath = p2;
+    t2.rootDir = dir.path();
+    t2.suffix = QStringLiteral("mp3");
+    t2.durationMs = 295000;
+    t2.original = sampleFields(QStringLiteral("Original"), QStringLiteral("Artista"));
+    t2.current = sampleFields(QStringLiteral("Título nuevo"), QStringLiteral("Artista nuevo"));
+    t2.current.cover = tinyPng();
+    t2.current.coverMime = QStringLiteral("image/png");
+    t2.coverStored = true;
+    t2.coverDirty = true;
+    t2.hasPreMb = true;
+    t2.preMbFields = t2.original;
+    t2.preMbCoverStored = false;
+    t2.preMbCoverDirty = false;
+    tracks << t2;
+
+    // 3) Portada eliminada (stored vacia) y pre-MB con portada almacenada.
+    Track t3;
+    t3.filePath = p3; // no existe: debe informarse en missingFiles
+    t3.rootDir = QString();
+    t3.suffix = QStringLiteral("opus");
+    t3.durationMs = 1000;
+    t3.original = sampleFields(QStringLiteral("Base"), QStringLiteral("Artista base"));
+    t3.current = t3.original;
+    t3.coverStored = true;
+    t3.coverDirty = true;
+    t3.hasPreMb = true;
+    t3.preMbFields = t3.original;
+    t3.preMbFields.cover = tinyPng();
+    t3.preMbFields.coverMime = QStringLiteral("image/png");
+    t3.preMbCoverStored = true;
+    t3.preMbCoverDirty = true;
+    tracks << t3;
+
+    const QString proj = dir.path() + "/sub/prueba.mmproj";
+    QString err;
+    QVERIFY2(ProjectFile::save(proj, tracks, 1, &err), qPrintable(err));
+    QVERIFY(QFileInfo::exists(proj));
+    QVERIFY(QFileInfo(proj).size() > 0);
+    // El proyecto no debe duplicar la portada diferida de t1 (solo guarda
+    // portadas almacenadas): su tamano es pequeno.
+    QVERIFY2(QFileInfo(proj).size() < 200 * 1024, qPrintable(QString::number(QFileInfo(proj).size())));
+
+    QList<Track> loaded;
+    int selectedRow = -99;
+    QStringList missing;
+    QVERIFY2(ProjectFile::load(proj, &loaded, &selectedRow, &missing, &err), qPrintable(err));
+    QCOMPARE(selectedRow, 1);
+    QCOMPARE(loaded.size(), 3);
+    QCOMPARE(missing, QStringList{ p3 });
+
+    for (int i = 0; i < tracks.size(); ++i) {
+        const Track &w = tracks.at(i);
+        const Track &g = loaded.at(i);
+        QCOMPARE(g.filePath, w.filePath);
+        QCOMPARE(g.rootDir, w.rootDir);
+        QCOMPARE(g.suffix, w.suffix);
+        QCOMPARE(g.durationMs, w.durationMs);
+        QVERIFY2(g.original == w.original, qPrintable(QStringLiteral("original pista %1").arg(i)));
+        QVERIFY2(g.current == w.current, qPrintable(QStringLiteral("current pista %1").arg(i)));
+        QCOMPARE(g.coverStored, w.coverStored);
+        QCOMPARE(g.coverDirty, w.coverDirty);
+        QCOMPARE(g.converted, w.converted);
+        QCOMPARE(g.savedOnce, w.savedOnce);
+        QCOMPARE(g.warnings, w.warnings);
+        QVERIFY(g.preConvert == w.preConvert);
+        QCOMPARE(g.hasPreMb, w.hasPreMb);
+        QVERIFY2(g.preMbFields == w.preMbFields, qPrintable(QStringLiteral("preMbFields pista %1").arg(i)));
+        QCOMPARE(g.preMbCoverStored, w.preMbCoverStored);
+        QCOMPARE(g.preMbCoverDirty, w.preMbCoverDirty);
+        g.invalidateCache();
+        QCOMPARE(g.isModified(), w.isModified());
+    }
+
+    // Proyecto vacio valido.
+    const QString emptyProj = dir.path() + "/vacio.mmproj";
+    QVERIFY2(ProjectFile::save(emptyProj, QList<Track>(), -1, &err), qPrintable(err));
+    QList<Track> emptyLoaded;
+    int emptyRow = 5;
+    QVERIFY2(ProjectFile::load(emptyProj, &emptyLoaded, &emptyRow, nullptr, &err), qPrintable(err));
+    QVERIFY(emptyLoaded.isEmpty());
+    QCOMPARE(emptyRow, -1);
+}
+
+void TestCore::projectFileErrors()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString proj = dir.path() + "/valido.mmproj";
+    Track t;
+    t.filePath = dir.path() + "/a.mp3";
+    t.suffix = QStringLiteral("mp3");
+    t.original = sampleFields(QStringLiteral("A"), QStringLiteral("B"));
+    t.current = t.original;
+    QString err;
+    QVERIFY2(ProjectFile::save(proj, { t }, 0, &err), qPrintable(err));
+    const QByteArray valid = readAll(proj);
+    QVERIFY(valid.size() > 16);
+
+    const QList<Track> protectedList = { t };
+    QList<Track> dest = protectedList;
+
+    // No existe.
+    QVERIFY(!ProjectFile::load(dir.path() + "/no existe.mmproj", &dest, nullptr, nullptr, &err));
+    QVERIFY(!err.isEmpty());
+    QCOMPARE(dest.size(), protectedList.size());
+
+    // Archivo que no es un proyecto (magia incorrecta).
+    const QString garbage = dir.path() + "/basura.mmproj";
+    {
+        QFile f(garbage);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("esto no es un proyecto");
+    }
+    dest = protectedList;
+    QVERIFY(!ProjectFile::load(garbage, &dest, nullptr, nullptr, &err));
+    QVERIFY(err.contains(QStringLiteral("proyecto")) || err.contains(QStringLiteral("dañado")));
+    QCOMPARE(dest.size(), protectedList.size());
+
+    // Version futura no soportada.
+    const QString future = dir.path() + "/futuro.mmproj";
+    {
+        QByteArray bytes = valid;
+        QVERIFY(bytes.size() > 8);
+        bytes[4] = 0; bytes[5] = 0; bytes[6] = 0; bytes[7] = 99; // version big-endian = 99
+        QFile f(future);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(bytes);
+    }
+    dest = protectedList;
+    QVERIFY(!ProjectFile::load(future, &dest, nullptr, nullptr, &err));
+    QVERIFY2(err.contains(QStringLiteral("Versión")), qPrintable(err));
+    QCOMPARE(dest.size(), protectedList.size());
+
+    // Truncado.
+    const QString truncated = dir.path() + "/truncado.mmproj";
+    {
+        QFile f(truncated);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(valid.left(valid.size() / 2));
+    }
+    dest = protectedList;
+    QVERIFY(!ProjectFile::load(truncated, &dest, nullptr, nullptr, &err));
+    QVERIFY(!err.isEmpty());
+    QCOMPARE(dest.size(), protectedList.size());
+
+    // Un byte cambiado en la magia.
+    const QString badMagic = dir.path() + "/mala_magia.mmproj";
+    {
+        QByteArray bytes = valid;
+        bytes[0] = 'X';
+        QFile f(badMagic);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(bytes);
+    }
+    dest = protectedList;
+    QVERIFY(!ProjectFile::load(badMagic, &dest, nullptr, nullptr, &err));
+    QVERIFY(!err.isEmpty());
+    QCOMPARE(dest.size(), protectedList.size());
 }
 
 QTEST_GUILESS_MAIN(TestCore)

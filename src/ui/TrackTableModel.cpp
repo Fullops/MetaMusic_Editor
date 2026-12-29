@@ -22,7 +22,7 @@ int TrackTableModel::columnCount(const QModelIndex &parent) const
 
 QString TrackTableModel::statusText(const Track &t)
 {
-    const bool jp = TrackUtil::hasJapaneseInConvertible(t.current);
+    const bool jp = t.hasJapaneseInConvertible();
     if (t.isModified()) {
         if (jp)
             return QStringLiteral("あ Japonés");
@@ -60,7 +60,7 @@ QVariant TrackTableModel::data(const QModelIndex &index, int role) const
         QString tip = t.filePath;
         tip += QStringLiteral("\nEstado: ") + statusText(t);
         if (!t.original.title.isEmpty() || !t.original.artist.isEmpty()) {
-            const QStringList changed = changedFieldLabels(t.original, t.current);
+            const QStringList changed = changedFieldLabels(t.original, t.current, true, t.coverDirty);
             if (!changed.isEmpty())
                 tip += QStringLiteral("\nCambios sin guardar: ") + changed.join(QStringLiteral(", "));
         }
@@ -71,7 +71,7 @@ QVariant TrackTableModel::data(const QModelIndex &index, int role) const
 
     case Qt::ForegroundRole:
         if (index.column() == ColState) {
-            if (TrackUtil::hasJapaneseInConvertible(t.current))
+            if (t.hasJapaneseInConvertible())
                 return QColor(0xB4, 0x53, 0x09); // ambar
             if (t.converted || t.savedOnce)
                 return QColor(0x15, 0x80, 0x3D); // verde

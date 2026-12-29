@@ -67,11 +67,40 @@ bool isJpTextChar(uint cp)
 
 } // namespace Jp
 
+namespace {
+
+template <typename Visitor>
+inline bool forEachCodePoint(const QString &text, Visitor &&visit)
+{
+    const QChar *data = text.constData();
+    const int n = text.size();
+    for (int i = 0; i < n; ++i) {
+        const ushort unit = data[i].unicode();
+        uint cp = unit;
+        if (unit >= 0xD800 && unit <= 0xDBFF && i + 1 < n) {
+            const ushort low = data[i + 1].unicode();
+            if (low >= 0xDC00 && low <= 0xDFFF) {
+                cp = QChar::surrogateToUcs4(data[i], data[i + 1]);
+                ++i;
+            }
+        }
+        if (visit(cp))
+            return true;
+    }
+    return false;
+}
+
+} // namespace
+
+bool hasJapanese(const QString &text)
+{
+    return forEachCodePoint(text, [](uint cp) { return Jp::isKanaOrKanji(cp); });
+}
+
 JapaneseInfo detectJapanese(const QString &text)
 {
     JapaneseInfo info;
-    const QList<uint> ucs4 = text.toUcs4();
-    for (uint cp : ucs4) {
+    forEachCodePoint(text, [&info](uint cp) {
         if (Jp::isKana(cp)) {
             info.hasKana = true;
             info.hasJapanese = true;
@@ -79,8 +108,7 @@ JapaneseInfo detectJapanese(const QString &text)
             info.hasKanji = true;
             info.hasJapanese = true;
         }
-        if (info.hasKana && info.hasKanji)
-            break;
-    }
+        return info.hasKana && info.hasKanji;
+    });
     return info;
 }

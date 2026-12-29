@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(MetaMusicEditor VERSION 1.3.0 LANGUAGES CXX)
+project(MetaMusicEditor VERSION 1.5.0 LANGUAGES CXX)
 
 if(WIN32)
     enable_language(RC)
@@ -54,21 +54,29 @@ set(MM_SOURCES
     src/core/TrackFields.cpp
     src/core/TagIO.cpp
     src/core/Exporter.cpp
+    src/core/Converter.cpp
+    src/core/ProjectFile.cpp
+    src/core/ImportWorker.cpp
     src/translit/JapaneseDetector.cpp
     src/translit/KanaToRomaji.cpp
     src/translit/Romanizer.cpp
     src/app/AppPaths.cpp
     src/app/Settings.cpp
+    src/app/ConfigTransfer.cpp
     src/musicbrainz/MusicBrainzTypes.cpp
     src/musicbrainz/MusicBrainzParser.cpp
     src/musicbrainz/MusicBrainzClient.cpp
     src/musicbrainz/MusicBrainzService.cpp
     src/ui/TrackTableModel.cpp
     src/ui/TrackEditorWidget.cpp
+    src/ui/UiTheme.cpp
+    src/ui/TaskProgressDialog.cpp
+    src/ui/RemoveConfirmDialog.cpp
     src/ui/SaveDialog.cpp
     src/ui/ReportDialog.cpp
     src/ui/SettingsDialog.cpp
     src/ui/MusicBrainzDialog.cpp
+    src/ui/ConverterDialog.cpp
     src/ui/MainWindow.cpp
 )
 
@@ -77,22 +85,30 @@ set(MM_HEADERS
     src/core/Track.h
     src/core/TagIO.h
     src/core/Exporter.h
+    src/core/Converter.h
+    src/core/ProjectFile.h
+    src/core/ImportWorker.h
     src/translit/JapaneseDetector.h
     src/translit/RomanizationTypes.h
     src/translit/KanaToRomaji.h
     src/translit/Romanizer.h
     src/app/AppPaths.h
     src/app/Settings.h
+    src/app/ConfigTransfer.h
     src/musicbrainz/MusicBrainzTypes.h
     src/musicbrainz/MusicBrainzParser.h
     src/musicbrainz/MusicBrainzClient.h
     src/musicbrainz/MusicBrainzService.h
     src/ui/TrackTableModel.h
     src/ui/TrackEditorWidget.h
+    src/ui/UiTheme.h
+    src/ui/TaskProgressDialog.h
+    src/ui/RemoveConfirmDialog.h
     src/ui/SaveDialog.h
     src/ui/ReportDialog.h
     src/ui/SettingsDialog.h
     src/ui/MusicBrainzDialog.h
+    src/ui/ConverterDialog.h
     src/ui/MainWindow.h
 )
 

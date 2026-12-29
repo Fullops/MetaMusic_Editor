@@ -22,6 +22,17 @@ Settings Settings::load()
     s.omitReview = in.value(QStringLiteral("omitReview"), false).toBool();
     s.dictDir = in.value(QStringLiteral("dictDir")).toString();
     s.lastOpenDir = in.value(QStringLiteral("lastOpenDir")).toString();
+    s.confirmRemoveFromList = in.value(QStringLiteral("confirmRemoveFromList"), true).toBool();
+    s.autoSaveRecovery = in.value(QStringLiteral("autoSaveRecovery"), true).toBool();
+    in.endGroup();
+
+    in.beginGroup(QStringLiteral("projects"));
+    s.recentProjects = in.value(QStringLiteral("recent")).toStringList();
+    in.endGroup();
+
+    in.beginGroup(QStringLiteral("appearance"));
+    s.fontScale = qBound(80, in.value(QStringLiteral("fontScale"), 100).toInt(), 180);
+    s.iconScale = qBound(80, in.value(QStringLiteral("iconScale"), 100).toInt(), 160);
     in.endGroup();
 
     in.beginGroup(QStringLiteral("convert"));
@@ -62,6 +73,13 @@ Settings Settings::load()
     s.mbDownloadCover = in.value(QStringLiteral("downloadCover"), true).toBool();
     s.mbWriteIds = in.value(QStringLiteral("writeIds"), true).toBool();
     in.endGroup();
+
+    in.beginGroup(QStringLiteral("conversion"));
+    s.ffmpegPath = in.value(QStringLiteral("ffmpegPath")).toString();
+    s.convTarget = in.value(QStringLiteral("target"), QStringLiteral("mp3")).toString().toLower();
+    s.convProfile = qBound(0, in.value(QStringLiteral("profile"), 0).toInt(), 2);
+    s.convAdvanced = in.value(QStringLiteral("advanced"), false).toBool();
+    in.endGroup();
     return s;
 }
 
@@ -74,6 +92,17 @@ void Settings::save() const
     out.setValue(QStringLiteral("omitReview"), omitReview);
     out.setValue(QStringLiteral("dictDir"), dictDir);
     out.setValue(QStringLiteral("lastOpenDir"), lastOpenDir);
+    out.setValue(QStringLiteral("confirmRemoveFromList"), confirmRemoveFromList);
+    out.setValue(QStringLiteral("autoSaveRecovery"), autoSaveRecovery);
+    out.endGroup();
+
+    out.beginGroup(QStringLiteral("projects"));
+    out.setValue(QStringLiteral("recent"), recentProjects);
+    out.endGroup();
+
+    out.beginGroup(QStringLiteral("appearance"));
+    out.setValue(QStringLiteral("fontScale"), qBound(80, fontScale, 180));
+    out.setValue(QStringLiteral("iconScale"), qBound(80, iconScale, 160));
     out.endGroup();
 
     out.beginGroup(QStringLiteral("convert"));
@@ -102,6 +131,13 @@ void Settings::save() const
     out.setValue(QStringLiteral("autoApply"), mbAutoApply);
     out.setValue(QStringLiteral("downloadCover"), mbDownloadCover);
     out.setValue(QStringLiteral("writeIds"), mbWriteIds);
+    out.endGroup();
+
+    out.beginGroup(QStringLiteral("conversion"));
+    out.setValue(QStringLiteral("ffmpegPath"), ffmpegPath);
+    out.setValue(QStringLiteral("target"), convTarget);
+    out.setValue(QStringLiteral("profile"), qBound(0, convProfile, 2));
+    out.setValue(QStringLiteral("advanced"), convAdvanced);
     out.endGroup();
 }
 

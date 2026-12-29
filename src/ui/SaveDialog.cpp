@@ -15,17 +15,26 @@
 #include <QRadioButton>
 #include <QVBoxLayout>
 
+#include "ui/UiTheme.h"
+
 SaveDialog::SaveDialog(const ExportNaming &initial, const QList<ExportPreviewEntry> &tracks,
                        const QString &lastFileDir, QWidget *parent)
     : QDialog(parent), m_tracks(tracks), m_result(initial)
 {
-    setWindowTitle(QStringLiteral("Guardar como nuevos archivos"));
+    const bool conversion = !initial.outputSuffix.trimmed().isEmpty();
+    if (conversion)
+        setWindowTitle(QStringLiteral("Destino de la conversión (%1)").arg(initial.outputSuffix.toUpper()));
+    else
+        setWindowTitle(QStringLiteral("Guardar como nuevos archivos"));
     setMinimumWidth(700);
 
     auto *layout = new QVBoxLayout(this);
 
-    auto *info = new QLabel(QStringLiteral("Se crearán %1 archivo(s) nuevo(s). Los originales no se modifican.")
-                                .arg(m_tracks.size()));
+    auto *info = new QLabel(conversion
+                                ? QStringLiteral("Se crearán %1 archivo(s) nuevo(s) en formato %2. Los originales no se modifican.")
+                                      .arg(m_tracks.size()).arg(initial.outputSuffix.toUpper())
+                                : QStringLiteral("Se crearán %1 archivo(s) nuevo(s). Los originales no se modifican.")
+                                      .arg(m_tracks.size()));
     info->setWordWrap(true);
     layout->addWidget(info);
 
@@ -156,6 +165,7 @@ SaveDialog::SaveDialog(const ExportNaming &initial, const QList<ExportPreviewEnt
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     buttons->button(QDialogButtonBox::Ok)->setText(QStringLiteral("Continuar"));
     buttons->button(QDialogButtonBox::Cancel)->setText(QStringLiteral("Cancelar"));
+    UiTheme::markPrimary(buttons->button(QDialogButtonBox::Ok));
     layout->addWidget(buttons);
 
     if (initial.mode == Export::OutputFolder)

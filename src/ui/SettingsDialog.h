@@ -1,6 +1,9 @@
 #pragma once
 
 #include <QDialog>
+#include <QList>
+#include <QPair>
+#include <QString>
 
 #include "app/Settings.h"
 
@@ -8,6 +11,7 @@ class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
+class QPushButton;
 class QTableWidget;
 
 class SettingsDialog : public QDialog {
@@ -15,8 +19,18 @@ class SettingsDialog : public QDialog {
 public:
     SettingsDialog(const Settings &current, QWidget *parent = nullptr);
 
-    // Ajustes resultantes (validos solo si exec() == QDialog::Accepted).
-    Settings settings() const { return m_settings; }
+    // Ajustes resultantes tal y como estan en el dialogo ahora mismo.
+    Settings settings() const;
+
+    // Utilidades usadas por los botones de la pestana Copias y por las pruebas.
+    // No muestran dialogos de archivo ni piden confirmacion.
+    bool exportSettingsFile(const QString &path, QString *error = nullptr) const;
+    bool importSettingsFile(const QString &path, QString *error = nullptr);
+    bool exportCorrectionsFile(const QString &path, QString *error = nullptr) const;
+    bool importCorrectionsFile(const QString &path, bool replace, QString *error = nullptr);
+
+    QList<QPair<QString, QString>> corrections() const;
+    void setCorrections(const QList<QPair<QString, QString>> &list);
 
 private slots:
     void browseDictionary();
@@ -25,11 +39,48 @@ private slots:
     void removeCorrections();
     void accept() override;
 
+    void adjustFontScale(int delta);
+    void adjustIconScale(int delta);
+    void updateAppearanceLabels();
+    void browseFfmpeg();
+    void resetFfmpeg();
+    void updateFfmpegStatus();
+
+    void onExportSettings();
+    void onImportSettings();
+    void onExportCorrections();
+    void onImportCorrections();
+
 private:
+    Settings collectSettings() const;
+    void applySettingsToUi(const Settings &s);
     void updateDictionaryStatus();
     QList<QPair<QString, QString>> correctionsFromTable() const;
+    QWidget *buildGeneralTab();
+    QWidget *buildAppearanceTab();
+    QWidget *buildConversionTab();
+    QWidget *buildBackupTab();
 
     Settings m_settings;
+    int m_fontScale = 100;
+    int m_iconScale = 100;
+
+    // General
+    QCheckBox *m_confirmRemove = nullptr;
+    QCheckBox *m_autoSave = nullptr;
+
+    // Apariencia
+    QLabel *m_fontValue = nullptr;
+    QLabel *m_iconValue = nullptr;
+
+    // Conversion
+    QLineEdit *m_ffmpegEdit = nullptr;
+    QLabel *m_ffmpegStatus = nullptr;
+
+    // Copias
+    QLabel *m_backupStatus = nullptr;
+
+    // Romanizacion / diccionario / correcciones
     QComboBox *m_style = nullptr;
     QComboBox *m_cap = nullptr;
     QCheckBox *m_fieldChecks[6] = {};
