@@ -61,7 +61,6 @@ using Export::pathKey;
 namespace {
 constexpr int kSyncImportThreshold = 20;  // mas archivos -> lectura en segundo plano
 constexpr int kCoverDelayMs = 120;        // retardo al leer portada al navegar
-constexpr int kAutoSaveIntervalMs = 30000; // copia de recuperacion periodica
 
 void setUniqueShortcuts(QAction *action, const QList<QKeySequence> &sequences)
 {
@@ -96,9 +95,8 @@ MainWindow::MainWindow(QWidget *parent)
     m_coverTimer->setSingleShot(true);
     connect(m_coverTimer, &QTimer::timeout, this, &MainWindow::onCoverTimerTimeout);
 
-    m_autoSaveTimer = new QTimer(this);
-    m_autoSaveTimer->setInterval(kAutoSaveIntervalMs);
-    connect(m_autoSaveTimer, &QTimer::timeout, this, [this]() { saveRecoveryNow(); });
+    m_project = new ProjectController(*this, this);
+    m_export = new ExportController(*this, this);
 
     QString dictError;
     initRomanizer(&dictError);
@@ -111,9 +109,9 @@ MainWindow::MainWindow(QWidget *parent)
     connect(UiTheme::notifier(), &UiTheme::Notifier::appearanceChanged,
             this, &MainWindow::onAppearanceChanged);
     onAppearanceChanged();
-    updateRecentMenu();
+    m_project->updateRecentMenu();
     updateWindowTitle();
-    updateAutoSaveTimer();
+    m_project->updateAutoSaveTimer();
     updateActions();
 
     if (!m_romanizerReady) {
@@ -216,27 +214,28 @@ void MainWindow::buildActions()
     m_actNewProject = new QAction(QStringLiteral("Nuevo proyecto"), this);
     m_actNewProject->setObjectName(QStringLiteral("actionNewProject"));
     m_actNewProject->setToolTip(QStringLiteral("Empezar una sesión nueva vacía"));
-    connect(m_actNewProject, &QAction::triggered, this, &MainWindow::onNewProject);
+    connect(m_actNewProject, &QAction::triggered, m_project, &ProjectController::newProject);
 
     m_actOpenProject = new QAction(QStringLiteral("Abrir proyecto…"), this);
     m_actOpenProject->setObjectName(QStringLiteral("actionOpenProject"));
     m_actOpenProject->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+O")));
     m_actOpenProject->setToolTip(QStringLiteral("Abrir un proyecto (.mmproj) para continuar donde lo dejaste — Ctrl+Alt+O"));
-    connect(m_actOpenProject, &QAction::triggered, this, &MainWindow::onOpenProject);
+    connect(m_actOpenProject, &QAction::triggered, m_project, &ProjectController::open);
 
     m_actSaveProject = new QAction(QStringLiteral("Guardar proyecto"), this);
     m_actSaveProject->setObjectName(QStringLiteral("actionSaveProject"));
     m_actSaveProject->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+S")));
     m_actSaveProject->setToolTip(QStringLiteral("Guardar las pistas, los cambios y el estado en un proyecto (.mmproj) — Ctrl+Shift+S"));
-    connect(m_actSaveProject, &QAction::triggered, this, &MainWindow::onSaveProject);
+    connect(m_actSaveProject, &QAction::triggered, m_project, &ProjectController::saveFromMenu);
 
     m_actSaveProjectAs = new QAction(QStringLiteral("Guardar proyecto como…"), this);
     m_actSaveProjectAs->setObjectName(QStringLiteral("actionSaveProjectAs"));
     m_actSaveProjectAs->setToolTip(QStringLiteral("Guardar el proyecto en otro archivo (.mmproj)"));
-    connect(m_actSaveProjectAs, &QAction::triggered, this, &MainWindow::onSaveProjectAs);
+    connect(m_actSaveProjectAs, &QAction::triggered, m_project, &ProjectController::saveAsFromMenu);
 
-    m_recentMenu = new QMenu(QStringLiteral("Abrir reciente"), this);
-    m_recentMenu->setObjectName(QStringLiteral("recentProjectsMenu"));
+    auto *recentMenu = new QMenu(QStringLiteral("Abrir reciente"), this);
+    recentMenu->setObjectName(QStringLiteral("recentProjectsMenu"));
+    m_project->setRecentMenu(recentMenu);
 
     m_actAddFiles = new QAction(QStringLiteral("Añadir archivos…"), this);
     m_actAddFiles->setShortcut(QKeySequence::Open);
@@ -288,7 +287,7 @@ void MainWindow::buildActions()
         "simplificados (máxima calidad / equilibrado / reducido) u opciones avanzadas.\n"
         "Actúa sobre las pistas seleccionadas si hay 2 o más; si no, sobre todas las cargadas.\n"
         "Las etiquetas y la portada se copian al archivo convertido; el original no se modifica."));
-    connect(m_actConvertFormat, &QAction::triggered, this, &MainWindow::onConvertFormat);
+    connect(m_actConvertFormat, &QAction::triggered, m_export, &ExportController::convertFormat);
 
     m_actUndo = new QAction(QStringLiteral("Deshacer conversión"), this);
     m_actUndo->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+Z")));
@@ -298,7 +297,7 @@ void MainWindow::buildActions()
     m_actSave = new QAction(QStringLiteral("Guardar como nuevos archivos…"), this);
     m_actSave->setShortcut(QKeySequence::Save);
     m_actSave->setToolTip(QStringLiteral("Crear archivos nuevos con los cambios. Los originales nunca se modifican — Ctrl+S"));
-    connect(m_actSave, &QAction::triggered, this, &MainWindow::onSaveAsNew);
+    connect(m_actSave, &QAction::triggered, m_export, &ExportController::saveAsNew);
 
     m_actSettings = new QAction(QStringLiteral("Ajustes…"), this);
     m_actSettings->setShortcut(QKeySequence(QStringLiteral("Ctrl+,")));
@@ -404,7 +403,7 @@ void MainWindow::buildActions()
     QMenu *fileMenu = menuBar()->addMenu(QStringLiteral("&Archivo"));
     fileMenu->addAction(m_actNewProject);
     fileMenu->addAction(m_actOpenProject);
-    fileMenu->addMenu(m_recentMenu);
+    fileMenu->addMenu(findChild<QMenu *>(QStringLiteral("recentProjectsMenu")));
     fileMenu->addAction(m_actSaveProject);
     fileMenu->addAction(m_actSaveProjectAs);
     fileMenu->addSeparator();
@@ -935,7 +934,7 @@ bool MainWindow::hasJapaneseInEnabled(const TrackFields &f) const
 
 bool MainWindow::isBusy() const
 {
-    return m_exportThread != nullptr || m_convThread != nullptr || m_importThread != nullptr;
+    return m_export->isRunning() || m_importThread != nullptr;
 }
 
 void MainWindow::onAppearanceChanged()
@@ -1024,7 +1023,7 @@ void MainWindow::updateActions()
         m_actConvert->setEnabled(eligibleAll > 0 && m_romanizerReady && !busy);
     }
 
-    const bool hasContent = !m_tracks.isEmpty() || !m_projectPath.isEmpty();
+    const bool hasContent = !m_tracks.isEmpty() || !m_project->path().isEmpty();
     if (m_actNewProject)
         m_actNewProject->setEnabled(!busy && hasContent);
     if (m_actOpenProject)
@@ -1309,7 +1308,7 @@ void MainWindow::onConvertClicked()
             return;
         }
 
-        ExportNaming init = namingFromSettings();
+        ExportNaming init = m_export->namingFromSettings();
         if (init.outputFolder.isEmpty())
             init.outputFolder = defaultOutputFolder();
         QList<ExportPreviewEntry> previews;
@@ -1322,12 +1321,12 @@ void MainWindow::onConvertClicked()
         if (dlg.exec() != QDialog::Accepted)
             return;
         const ExportNaming naming = dlg.naming();
-        rememberNaming(naming);
+        m_export->rememberNaming(naming);
         saveSettings();
 
         QList<ExportItem> items;
-        buildDestinationItems(pendingRows, pendingFields, pendingNotes, pendingWarnings, naming, &items);
-        startExport(items, true);
+        m_export->buildDestinationItems(pendingRows, pendingFields, pendingNotes, pendingWarnings, naming, &items);
+        m_export->startExport(items, true);
         return;
     }
 
@@ -1430,7 +1429,7 @@ void MainWindow::onSettings()
     m_settings.save();
     configureMusicBrainz();
     UiTheme::applyAppearance(m_settings.fontScale, m_settings.iconScale);
-    updateAutoSaveTimer();
+    m_project->updateAutoSaveTimer();
     rebuildCounts();
     m_romanOptions = m_settings.romanizerOptions();
     QString err;
@@ -1457,7 +1456,7 @@ void MainWindow::onClearList()
         return;
     const bool modified = std::any_of(m_tracks.cbegin(), m_tracks.cend(),
                                       [](const Track &t) { return t.isModified(); });
-    if (modified || m_projectDirty) {
+    if (modified || m_project->isDirty()) {
         QMessageBox box(QMessageBox::Question, QStringLiteral("Vaciar lista"),
                         QStringLiteral("Se quitarán todas las pistas de la lista (los archivos del disco no se modifican).\n"
                                        "Si hay cambios sin guardar en el proyecto, se perderán.\n¿Vaciar la lista de todos modos?"),
@@ -1474,7 +1473,7 @@ void MainWindow::onClearList()
     refreshEditor();
     markProjectDirty();
     if (m_tracks.isEmpty())
-        removeRecoveryFile();
+        m_project->removeRecoveryFile();
     updateActions();
     showStatus(QStringLiteral("Lista vaciada."));
 }
@@ -1571,7 +1570,7 @@ void MainWindow::removeSelectedFromList()
     rebuildCounts();
     markProjectDirty();
     if (m_tracks.isEmpty()) {
-        removeRecoveryFile();
+        m_project->removeRecoveryFile();
         refreshEditor();
     } else {
         const int next = qMin(firstRemoved, static_cast<int>(m_tracks.size()) - 1);
@@ -1643,8 +1642,8 @@ void MainWindow::closeEvent(QCloseEvent *event)
         event->ignore();
         return;
     }
-    if (m_projectDirty) {
-        const bool proceed = promptUnsavedChanges(
+    if (m_project->isDirty()) {
+        const bool proceed = m_project->promptUnsavedChanges(
             QStringLiteral("Salir"),
             QStringLiteral("Hay cambios sin guardar en el proyecto.\n"
                            "Los archivos originales de audio no se han modificado.\n"
@@ -1656,6 +1655,77 @@ void MainWindow::closeEvent(QCloseEvent *event)
     }
     saveUiState();
     saveSettings();
-    removeRecoveryFile();
+    m_project->removeRecoveryFile();
     event->accept();
+}
+
+// ---------------------------------------------------------------------------
+// Proyectos: la ventana aplica el estado y ProjectController lo gestiona
+// ---------------------------------------------------------------------------
+void MainWindow::updateWindowTitle()
+{
+    QString title = QStringLiteral("MetaMusic Editor");
+    if (!m_project->path().isEmpty())
+        title = QFileInfo(m_project->path()).fileName() + QStringLiteral(" — ") + title;
+    else if (m_project->isDirty())
+        title = QStringLiteral("Proyecto sin guardar — ") + title;
+    if (m_project->isDirty())
+        title += QStringLiteral(" *");
+    setWindowTitle(title);
+}
+
+void MainWindow::markProjectDirty()
+{
+    m_project->markDirty();
+}
+
+void MainWindow::replaceTracks(QList<Track> tracks, int selectedRow, const QString &projectPath, bool dirty)
+{
+    if (m_coverTimer)
+        m_coverTimer->stop();
+    m_pendingCoverRow = -1;
+    m_lastEditorRow = -2;
+    m_tracks = std::move(tracks);
+    m_project->setState(projectPath, dirty);
+    if (m_editor)
+        m_editor->clearCoverCache();
+    m_model->refreshAll();
+    rebuildCounts();
+    if (m_tracks.isEmpty()) {
+        refreshEditor();
+    } else {
+        selectRow(qBound(0, selectedRow, static_cast<int>(m_tracks.size()) - 1));
+    }
+    updateWindowTitle();
+    updateActions();
+}
+
+QString MainWindow::projectPath() const
+{
+    return m_project->path();
+}
+
+bool MainWindow::isProjectDirty() const
+{
+    return m_project->isDirty();
+}
+
+bool MainWindow::saveProjectFile(const QString &path, QString *error)
+{
+    return m_project->save(path, error);
+}
+
+bool MainWindow::loadProjectFile(const QString &path, QString *error)
+{
+    return m_project->load(path, error);
+}
+
+bool MainWindow::saveRecoveryNow()
+{
+    return m_project->saveRecoveryNow();
+}
+
+void MainWindow::checkRecovery()
+{
+    m_project->checkRecovery();
 }

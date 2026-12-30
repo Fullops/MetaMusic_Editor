@@ -7,7 +7,7 @@ Incluye o enlaza los siguientes componentes de terceros:
 |---|---|---|---|
 | Qt 6 (QtCore, QtGui, QtWidgets, plugins) | Interfaz gráfica | LGPL-3.0 (enlace dinámico) | https://www.qt.io/licensing/open-source-lgpl-obligations |
 | TagLib 2.x | Lectura/escritura de etiquetas | LGPL-2.1 o MPL-1.1 (a elección) | `TagLib-COPYING.LGPL.txt`, `TagLib-COPYING.MPL.txt` |
-| MeCab 0.996 | Análisis morfológico japonés | GPL / LGPL / BSD (triple; se usa BSD) | `MeCab-COPYING.txt`, `MeCab-BSD.txt`, `MeCab-LGPL.txt`, `MeCab-GPL.txt` |
+| MeCab 0.996.16 ([fork mantenido](https://github.com/shogo82148/mecab); en Flatpak, AppImage y Windows) | Análisis morfológico japonés | GPL / LGPL / BSD (triple; se usa BSD) | `MeCab-COPYING.txt`, `MeCab-BSD.txt`, `MeCab-LGPL.txt`, `MeCab-GPL.txt` |
 | ipadic 2.7.0 (compilado a UTF-8) | Diccionario de MeCab | Condiciones tipo ICOT (permisiva) | `ipadic-COPYING.txt`, `ipadic-AUTHORS.txt` |
 | zlib (`libz-1.dll`) | Dependencia de TagLib | zlib License | https://zlib.net/zlib_license.html |
 | libiconv (`libiconv-2.dll`) | Dependencia de MeCab | LGPL-2.1 | https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html |
@@ -37,7 +37,9 @@ direcciones indicadas. El código fuente de esta aplicación está disponible ba
 
 FFmpeg se ejecuta como proceso externo (no se enlaza con la aplicación) para el conversor de
 formato. En Windows se incluye sin modificar el binario `ffmpeg.exe` de la build «essentials»
-de Gyan, versión 9.1 (licencia GPL-3.0). Código fuente de esa versión:
-https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz; la build y sus bibliotecas se describen en
-https://github.com/GyanD/codexffmpeg/releases/tag/9.1. En Linux se usa el
+de Gyan, versión 9.1 (licencia GPL-3.0), compilada a partir de
+https://github.com/FFmpeg/FFmpeg/commit/74e4393595. Las bibliotecas que enlaza de forma
+estática (x264, x265 y otras) figuran en el README de la build,
+https://github.com/GyanD/codexffmpeg/releases/tag/9.1; su código fuente también forma parte del
+«código fuente correspondiente» que exige la GPL a quien redistribuye el binario. En Linux se usa el
 FFmpeg distribuido con el sistema, con el runtime de KDE (Flatpak) o empaquetado en el AppImage.

@@ -1,2 +1,7 @@
 # Los scripts de shell deben conservar finales LF tambien en Windows.
 *.sh text eol=lf
+
+# Escritorio, metainfo y manifiestos siempre con LF (linuxdeploy y Flatpak)
+*.desktop text eol=lf
+*.metainfo.xml text eol=lf
+*.yml text eol=lf

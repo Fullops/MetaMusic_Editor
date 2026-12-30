@@ -79,9 +79,9 @@ set(MM_SOURCES
     src/ui/MusicBrainzDialog.cpp
     src/ui/ConverterDialog.cpp
     src/ui/MainWindow.cpp
-    src/ui/MainWindowExport.cpp
+    src/ui/ProjectController.cpp
+    src/ui/ExportController.cpp
     src/ui/MainWindowMusicBrainz.cpp
-    src/ui/MainWindowProjects.cpp
 )
 
 set(MM_HEADERS
@@ -116,6 +116,9 @@ set(MM_HEADERS
     src/ui/MusicBrainzDialog.h
     src/ui/ConverterDialog.h
     src/ui/MainWindow.h
+    src/ui/ControllerHost.h
+    src/ui/ProjectController.h
+    src/ui/ExportController.h
 )
 
 add_library(mm STATIC ${MM_SOURCES} ${MM_HEADERS})

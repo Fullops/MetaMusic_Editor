@@ -515,6 +515,17 @@ int ConversionWorker::convertOne(const ConvertItem &item, ConvertOutcome *outcom
         res.message = QStringLiteral("La verificación falló en: %1").arg(bad.join(QStringLiteral(", ")));
         return 1;
     }
+    // Contraportada y valores multiples que el modelo no representa. Va despues
+    // de la verificacion, porque en ID3 los varios valores se leen unidos.
+    TrackFields after;
+    if (!TagIO::copyExtras(item.sourcePath, QFileInfo(item.sourcePath).suffix(), temp, ext,
+                           fieldsToWrite, &err)
+        || !TagIO::read(temp, ext, &after, &err) || after.cover != fieldsToWrite.cover) {
+        QFile::remove(temp);
+        res.status = ConvertOutcome::Status::Failed;
+        res.message = QStringLiteral("No se pudieron conservar todas las etiquetas: %1").arg(err);
+        return 1;
+    }
     if (!Export::replaceFileAtomically(temp, item.destPath)) {
         QFile::remove(temp);
         res.status = ConvertOutcome::Status::Failed;

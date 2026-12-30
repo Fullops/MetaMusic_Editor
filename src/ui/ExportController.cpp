@@ -1,104 +1,57 @@
-// Parte de MainWindow (ver MainWindow.cpp).
-#include "ui/MainWindow.h"
+#include "ui/ExportController.h"
 
-#include <QAction>
-#include <QApplication>
-#include <QCheckBox>
-#include <QCloseEvent>
-#include <QDir>
-#include <QDirIterator>
-#include <QDragEnterEvent>
-#include <QDropEvent>
-#include <QFile>
-#include <QFileDialog>
 #include <QFileInfo>
-#include <QHBoxLayout>
-#include <QHeaderView>
-#include <QIcon>
-#include <QItemSelectionModel>
-#include <QKeyEvent>
-#include <QLabel>
-#include <QMenu>
-#include <QMenuBar>
+#include <QHash>
 #include <QMessageBox>
-#include <QMimeData>
-#include <QProgressBar>
-#include <QProgressDialog>
-#include <QPushButton>
-#include <QScrollArea>
-#include <QSet>
-#include <QSettings>
-#include <QSignalBlocker>
-#include <QSplitter>
-#include <QStandardPaths>
-#include <QStatusBar>
-#include <QTableView>
 #include <QThread>
-#include <QTimer>
-#include <QToolBar>
-#include <QUrl>
-#include <QVBoxLayout>
 
-#include <algorithm>
-#include <functional>
-
-#include "app/AppPaths.h"
-#include "core/ImportWorker.h"
-#include "core/ProjectFile.h"
-#include "core/TagIO.h"
+#include "ui/ControllerHost.h"
 #include "ui/ConverterDialog.h"
-#include "ui/MusicBrainzDialog.h"
-#include "ui/RemoveConfirmDialog.h"
 #include "ui/ReportDialog.h"
 #include "ui/SaveDialog.h"
-#include "ui/SettingsDialog.h"
 #include "ui/TaskProgressDialog.h"
-#include "ui/TrackEditorWidget.h"
-#include "ui/TrackTableModel.h"
-#include "ui/UiTheme.h"
 
-using Export::pathKey;
+ExportController::ExportController(ControllerHost &host, QWidget *window)
+    : QObject(window), m_host(host), m_window(window)
+{
+}
 
-// ---------------------------------------------------------------------------
-// Guardar como nuevos archivos
-// ---------------------------------------------------------------------------
-
-ExportNaming MainWindow::namingFromSettings() const
+ExportNaming ExportController::namingFromSettings() const
 {
     ExportNaming n;
-    n.mode = m_settings.exportMode;
-    n.outputFolder = m_settings.exportFolder;
-    n.folderMode = m_settings.exportFolderMode;
-    n.folderTemplate = m_settings.exportFolderTemplate;
-    n.nameMode = m_settings.exportNameMode;
-    n.nameTemplate = m_settings.exportNameTemplate;
-    n.suffix = m_settings.exportSuffix;
-    n.collision = m_settings.collision;
+    n.mode = m_host.settings().exportMode;
+    n.outputFolder = m_host.settings().exportFolder;
+    n.folderMode = m_host.settings().exportFolderMode;
+    n.folderTemplate = m_host.settings().exportFolderTemplate;
+    n.nameMode = m_host.settings().exportNameMode;
+    n.nameTemplate = m_host.settings().exportNameTemplate;
+    n.suffix = m_host.settings().exportSuffix;
+    n.collision = m_host.settings().collision;
     return n;
 }
 
-void MainWindow::rememberNaming(const ExportNaming &naming)
+void ExportController::rememberNaming(const ExportNaming &naming)
 {
-    m_settings.exportMode = naming.mode;
-    m_settings.exportFolder = naming.outputFolder;
-    m_settings.exportFolderMode = naming.folderMode;
-    m_settings.exportFolderTemplate = naming.folderTemplate;
-    m_settings.exportNameMode = naming.nameMode;
-    m_settings.exportNameTemplate = naming.nameTemplate;
-    m_settings.exportSuffix = naming.suffix;
-    m_settings.collision = naming.collision;
+    m_host.settings().exportMode = naming.mode;
+    m_host.settings().exportFolder = naming.outputFolder;
+    m_host.settings().exportFolderMode = naming.folderMode;
+    m_host.settings().exportFolderTemplate = naming.folderTemplate;
+    m_host.settings().exportNameMode = naming.nameMode;
+    m_host.settings().exportNameTemplate = naming.nameTemplate;
+    m_host.settings().exportSuffix = naming.suffix;
+    m_host.settings().collision = naming.collision;
 }
 
-QSet<QString> MainWindow::loadedOriginals() const
+QSet<QString> ExportController::loadedOriginals() const
 {
     QSet<QString> keys;
-    keys.reserve(m_tracks.size());
-    for (const Track &t : m_tracks)
+    keys.reserve(m_host.hostTracks().size());
+    for (const Track &t : m_host.hostTracks())
         keys.insert(Export::pathKey(t.filePath));
     return keys;
 }
 
-bool MainWindow::buildDestinationItems(const QList<int> &rows, const QList<TrackFields> &fieldSets,
+bool ExportController::buildDestinationItems(const QList<int> &rows, const QList<TrackFields> &fieldSets,
                                        const QList<QStringList> &notesList,
                                        const QList<QStringList> &warningsList,
                                        const ExportNaming &naming, QList<ExportItem> *items) const
@@ -108,7 +61,7 @@ bool MainWindow::buildDestinationItems(const QList<int> &rows, const QList<Track
     QSet<QString> reserved;
     const QSet<QString> originals = loadedOriginals();
     for (int i = 0; i < rows.size(); ++i) {
-        const Track &t = m_tracks.at(rows.at(i));
+        const Track &t = m_host.hostTracks().at(rows.at(i));
         const QString candidate = Export::destinationFor(t.filePath, t.rootDir, fieldSets.at(i), naming);
         const QString dest = Export::resolveDestination(candidate, t.filePath, naming.collision, reserved, originals);
         ExportItem item;
@@ -126,34 +79,34 @@ bool MainWindow::buildDestinationItems(const QList<int> &rows, const QList<Track
     return !items->isEmpty();
 }
 
-void MainWindow::onSaveAsNew()
+void ExportController::saveAsNew()
 {
-    if (isBusy() || m_tracks.isEmpty())
+    if (m_host.isBusy() || m_host.hostTracks().isEmpty())
         return;
     QList<int> rows;
     QList<TrackFields> fieldSets;
-    for (int i = 0; i < m_tracks.size(); ++i) {
-        if (m_tracks.at(i).isModified()) {
+    for (int i = 0; i < m_host.hostTracks().size(); ++i) {
+        if (m_host.hostTracks().at(i).isModified()) {
             rows << i;
-            fieldSets << m_tracks.at(i).current;
+            fieldSets << m_host.hostTracks().at(i).current;
         }
     }
     // Sin cambios pendientes (p. ej. justo despues de guardar): se pueden
     // volver a guardar las pistas seleccionadas (si hay 2 o mas) o todas las
     // cargadas, con los valores actuales y el destino que se elija.
     if (rows.isEmpty()) {
-        const QList<int> sel = selectedRows();
+        const QList<int> sel = m_host.selectedRows();
         if (sel.size() >= 2) {
             for (int row : sel) {
-                if (row >= 0 && row < m_tracks.size()) {
+                if (row >= 0 && row < m_host.hostTracks().size()) {
                     rows << row;
-                    fieldSets << m_tracks.at(row).current;
+                    fieldSets << m_host.hostTracks().at(row).current;
                 }
             }
         } else {
-            for (int i = 0; i < m_tracks.size(); ++i) {
+            for (int i = 0; i < m_host.hostTracks().size(); ++i) {
                 rows << i;
-                fieldSets << m_tracks.at(i).current;
+                fieldSets << m_host.hostTracks().at(i).current;
             }
         }
     }
@@ -162,19 +115,19 @@ void MainWindow::onSaveAsNew()
 
     ExportNaming init = namingFromSettings();
     if (init.outputFolder.isEmpty())
-        init.outputFolder = defaultOutputFolder();
+        init.outputFolder = m_host.defaultOutputFolder();
     QList<ExportPreviewEntry> previews;
     previews.reserve(rows.size());
     for (int i = 0; i < rows.size(); ++i) {
-        const Track &t = m_tracks.at(rows.at(i));
+        const Track &t = m_host.hostTracks().at(rows.at(i));
         previews.append({ t.filePath, t.rootDir, fieldSets.at(i) });
     }
-    SaveDialog dlg(init, previews, m_settings.exportLastFileDir, this);
+    SaveDialog dlg(init, previews, m_host.settings().exportLastFileDir, m_window);
     if (dlg.exec() != QDialog::Accepted)
         return;
     const ExportNaming naming = dlg.naming();
     rememberNaming(naming);
-    saveSettings();
+    m_host.saveSettings();
 
     QList<ExportItem> items;
     const QList<QStringList> noNotes(rows.size());
@@ -182,53 +135,49 @@ void MainWindow::onSaveAsNew()
     startExport(items, false);
 }
 
-// ---------------------------------------------------------------------------
-// Conversor de formato (FFmpeg)
-// ---------------------------------------------------------------------------
-
-void MainWindow::onConvertFormat()
+void ExportController::convertFormat()
 {
-    if (m_tracks.isEmpty() || isBusy())
+    if (m_host.hostTracks().isEmpty() || m_host.isBusy())
         return;
 
-    const QList<int> sel = selectedRows();
+    const QList<int> sel = m_host.selectedRows();
     QList<int> scope;
     if (sel.size() >= 2) {
         scope = sel;
     } else {
-        for (int i = 0; i < m_tracks.size(); ++i)
+        for (int i = 0; i < m_host.hostTracks().size(); ++i)
             scope << i;
     }
     if (scope.isEmpty())
         return;
 
-    Settings working = m_settings;
-    ConverterDialog dlg(m_tracks, scope, &working, this);
+    Settings working = m_host.settings();
+    ConverterDialog dlg(m_host.hostTracks(), scope, &working, m_window);
     connect(&dlg, &ConverterDialog::ffmpegPathChanged, this, [this](const QString &path) {
-        m_settings.ffmpegPath = path;
-        m_settings.save();
+        m_host.settings().ffmpegPath = path;
+        m_host.settings().save();
     });
     if (dlg.exec() != QDialog::Accepted) {
         // La ruta de FFmpeg elegida con Examinar ya se guardo en el aviso anterior.
         return;
     }
-    m_settings.ffmpegPath = working.ffmpegPath;
-    m_settings.convTarget = working.convTarget;
-    m_settings.convProfile = working.convProfile;
-    m_settings.convAdvanced = working.convAdvanced;
-    saveSettings();
+    m_host.settings().ffmpegPath = working.ffmpegPath;
+    m_host.settings().convTarget = working.convTarget;
+    m_host.settings().convProfile = working.convProfile;
+    m_host.settings().convAdvanced = working.convAdvanced;
+    m_host.saveSettings();
 
     const QString target = dlg.targetFormat();
     const ConvertOptions options = dlg.options();
     const QList<int> rows = dlg.eligibleRows();
     if (rows.isEmpty()) {
-        QMessageBox::information(this, QStringLiteral("Convertir formato"),
+        QMessageBox::information(m_window, QStringLiteral("Convertir formato"),
                                  QStringLiteral("No hay pistas que convertir al formato elegido."));
         return;
     }
-    const QString ffmpeg = Converter::resolveFfmpeg(m_settings.ffmpegPath);
+    const QString ffmpeg = Converter::resolveFfmpeg(m_host.settings().ffmpegPath);
     if (ffmpeg.isEmpty()) {
-        QMessageBox::warning(this, QStringLiteral("Convertir formato"),
+        QMessageBox::warning(m_window, QStringLiteral("Convertir formato"),
                              QStringLiteral("No se encontró FFmpeg. Indica su ruta en Ajustes → Conversión."));
         return;
     }
@@ -236,31 +185,31 @@ void MainWindow::onConvertFormat()
     // Destino de los archivos convertidos: mismo dialogo, con la extension destino.
     ExportNaming init = namingFromSettings();
     if (init.outputFolder.isEmpty())
-        init.outputFolder = defaultOutputFolder();
+        init.outputFolder = m_host.defaultOutputFolder();
     init.outputSuffix = Converter::outputExtension(target);
     QList<ExportPreviewEntry> previews;
     previews.reserve(rows.size());
     for (int row : rows) {
-        if (row < 0 || row >= m_tracks.size())
+        if (row < 0 || row >= m_host.hostTracks().size())
             continue;
-        const Track &t = m_tracks.at(row);
+        const Track &t = m_host.hostTracks().at(row);
         previews.append({ t.filePath, t.rootDir, t.current });
     }
-    SaveDialog saveDlg(init, previews, m_settings.exportLastFileDir, this);
+    SaveDialog saveDlg(init, previews, m_host.settings().exportLastFileDir, m_window);
     if (saveDlg.exec() != QDialog::Accepted)
         return;
     ExportNaming naming = saveDlg.naming();
     rememberNaming(naming);
-    saveSettings();
+    m_host.saveSettings();
 
     naming.outputSuffix = Converter::outputExtension(target);
     QSet<QString> reserved;
     const QSet<QString> originals = loadedOriginals();
     QList<ConvertItem> items;
     for (int row : rows) {
-        if (row < 0 || row >= m_tracks.size())
+        if (row < 0 || row >= m_host.hostTracks().size())
             continue;
-        const Track &t = m_tracks.at(row);
+        const Track &t = m_host.hostTracks().at(row);
         const QString candidate = Export::destinationFor(t.filePath, t.rootDir, t.current, naming);
         const QString dest = Export::resolveDestination(candidate, t.filePath, naming.collision, reserved, originals);
         ConvertItem item;
@@ -275,10 +224,10 @@ void MainWindow::onConvertFormat()
     startConversion(ffmpeg, options, items);
 }
 
-void MainWindow::startConversion(const QString &ffmpeg, const ConvertOptions &options,
+void ExportController::startConversion(const QString &ffmpeg, const ConvertOptions &options,
                                  const QList<ConvertItem> &items)
 {
-    if (items.isEmpty() || isBusy())
+    if (items.isEmpty() || m_host.isBusy())
         return;
 
     auto *thread = new QThread(this);
@@ -289,7 +238,7 @@ void MainWindow::startConversion(const QString &ffmpeg, const ConvertOptions &op
 
     auto *progress = new TaskProgressDialog(
         QStringLiteral("Convirtiendo a %1").arg(Converter::displayName(options.target)),
-        static_cast<int>(items.size()), this);
+        static_cast<int>(items.size()), m_window);
     progress->onCancel = [worker]() { worker->requestCancel(); };
     progress->show();
 
@@ -309,10 +258,10 @@ void MainWindow::startConversion(const QString &ffmpeg, const ConvertOptions &op
     connect(thread, &QThread::finished, worker, &QObject::deleteLater);
     connect(thread, &QThread::started, worker, &ConversionWorker::run);
     thread->start();
-    updateActions();
+    m_host.updateActions();
 }
 
-void MainWindow::onConversionFinished(const ConvertReport &report)
+void ExportController::onConversionFinished(const ConvertReport &report)
 {
     int ok = 0, skipped = 0, failed = 0;
     QString lastOkDir;
@@ -327,23 +276,23 @@ void MainWindow::onConversionFinished(const ConvertReport &report)
         }
     }
     if (!lastOkDir.isEmpty()) {
-        m_settings.exportLastFileDir = lastOkDir;
-        saveSettings();
+        m_host.settings().exportLastFileDir = lastOkDir;
+        m_host.saveSettings();
     }
-    updateActions();
+    m_host.updateActions();
 
     QString summary = QStringLiteral("%1 archivo(s) convertido(s) · %2 omitido(s) · %3 con error")
                           .arg(ok).arg(skipped).arg(failed);
     if (report.cancelled)
         summary += QStringLiteral(" · cancelado (%1 sin procesar)").arg(report.pending);
-    ReportDialog dlg(QStringLiteral("Conversión de formato"), summary, Converter::reportText(report), this);
+    ReportDialog dlg(QStringLiteral("Conversión de formato"), summary, Converter::reportText(report), m_window);
     dlg.exec();
-    showStatus(summary, 12000);
+    m_host.showStatus(summary, 12000);
 }
 
-void MainWindow::startExport(const QList<ExportItem> &items, bool autoMode)
+void ExportController::startExport(const QList<ExportItem> &items, bool autoMode)
 {
-    if (items.isEmpty() || isBusy())
+    if (items.isEmpty() || m_host.isBusy())
         return;
 
     auto *thread = new QThread(this);
@@ -354,7 +303,7 @@ void MainWindow::startExport(const QList<ExportItem> &items, bool autoMode)
 
     auto *progress = new TaskProgressDialog(
         autoMode ? QStringLiteral("Convirtiendo y guardando") : QStringLiteral("Guardando archivos nuevos"),
-        static_cast<int>(items.size()), this);
+        static_cast<int>(items.size()), m_window);
     progress->onCancel = [worker]() { worker->requestCancel(); };
     progress->show();
 
@@ -377,14 +326,14 @@ void MainWindow::startExport(const QList<ExportItem> &items, bool autoMode)
     thread->start();
 }
 
-void MainWindow::onExportFinished(const ExportReport &report, bool autoMode)
+void ExportController::onExportFinished(const ExportReport &report, bool autoMode)
 {
     // Las pistas exportadas con exito quedan como "Guardado" y se pueden
     // volver a guardar cuando se quiera.
     QHash<QString, int> rowByPath;
-    rowByPath.reserve(m_tracks.size());
-    for (int i = 0; i < m_tracks.size(); ++i)
-        rowByPath.insert(pathKey(m_tracks.at(i).filePath), i);
+    rowByPath.reserve(m_host.hostTracks().size());
+    for (int i = 0; i < m_host.hostTracks().size(); ++i)
+        rowByPath.insert(Export::pathKey(m_host.hostTracks().at(i).filePath), i);
 
     QString lastOkDir;
     bool touched = false;
@@ -392,11 +341,11 @@ void MainWindow::onExportFinished(const ExportReport &report, bool autoMode)
         if (o.status != ExportOutcome::Status::Ok)
             continue;
         lastOkDir = QFileInfo(o.destPath).absolutePath();
-        const auto it = rowByPath.constFind(pathKey(o.sourcePath));
+        const auto it = rowByPath.constFind(Export::pathKey(o.sourcePath));
         if (it == rowByPath.constEnd())
             continue;
         const int row = it.value();
-        Track &t = m_tracks[row];
+        Track &t = m_host.hostTracks()[row];
         if (!autoMode) {
             // La linea base pasa a ser el estado actual; la portada original
             // sigue siendo diferida si no se modifico.
@@ -413,18 +362,18 @@ void MainWindow::onExportFinished(const ExportReport &report, bool autoMode)
             t.preMbCoverDirty = false;
         }
         t.savedOnce = true;
-        refreshRowState(row);
+        m_host.refreshRowState(row);
         touched = true;
     }
     if (!lastOkDir.isEmpty()) {
         // Recordar la ruta donde se guardo el ultimo archivo generado.
-        m_settings.exportLastFileDir = lastOkDir;
-        saveSettings();
+        m_host.settings().exportLastFileDir = lastOkDir;
+        m_host.saveSettings();
     }
     if (touched)
-        markProjectDirty();
-    refreshEditor();
-    updateActions();
+        m_host.markProjectDirty();
+    m_host.refreshEditor();
+    m_host.updateActions();
 
     int ok = 0, skipped = 0, failed = 0;
     for (const ExportOutcome &o : report.outcomes) {
@@ -438,7 +387,7 @@ void MainWindow::onExportFinished(const ExportReport &report, bool autoMode)
 
     const QString details = ReportDialog::buildReport(report, autoMode, static_cast<int>(report.outcomes.size()));
     ReportDialog dlg(autoMode ? QStringLiteral("Conversión y guardado") : QStringLiteral("Archivos nuevos"),
-                     summary, details, this);
+                     summary, details, m_window);
     dlg.exec();
-    showStatus(summary, 12000);
+    m_host.showStatus(summary, 12000);
 }

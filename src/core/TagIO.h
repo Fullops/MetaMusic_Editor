@@ -29,4 +29,13 @@ bool readCover(const QString &path, const QString &suffix, QByteArray *outData,
 bool write(const QString &path, const QString &suffix, const TrackFields &fields,
            QString *error = nullptr);
 
+// Al convertir de formato: pasa a `destPath` lo que no forma parte del modelo,
+// es decir, las imagenes que no son la portada principal y los valores
+// multiples de artista, artista del album, compositor y genero. Solo actua en
+// lo que `fields` no haya cambiado respecto al origen. Se llama despues de
+// write() y de verificar el destino. En ID3v2.3 los valores multiples quedan
+// unidos con "/".
+bool copyExtras(const QString &sourcePath, const QString &sourceSuffix, const QString &destPath,
+                const QString &destSuffix, const TrackFields &fields, QString *error = nullptr);
+
 } // namespace TagIO
