@@ -13,16 +13,20 @@ WORK="${TMPDIR:-/tmp}/mm-ipadic-build"
 MECAB_CONFIG="${MECAB_CONFIG:-$(command -v mecab-config)}"
 DICT_INDEX_DIR="$(dirname "$(command -v mecab-dict-index)")"
 
+# Commit y suma fijados (los mismos que usa el manifiesto Flatpak).
+MECAB_COMMIT="61b90ba6e669dc2d7d533d4a80d206f3b31d52b1"
+MECAB_SHA256="7ad44f987ae0b7fd345c72a4b67e14dbe0f4bd1669d247a8aaeb0f15218a3fd1"
+
 mkdir -p "$WORK" "$OUT"
 cd "$WORK"
 
-if [ ! -d mecab-master/mecab-ipadic ]; then
-    echo "Descargando fuentes de MeCab/ipadic..."
-    curl -sL -o mecab.tar.gz https://github.com/taku910/mecab/archive/refs/heads/master.tar.gz
-    tar xzf mecab.tar.gz
-fi
+SRC="mecab-$MECAB_COMMIT"
+curl -sL --fail -o mecab.tar.gz "https://github.com/taku910/mecab/archive/$MECAB_COMMIT.tar.gz"
+echo "$MECAB_SHA256  mecab.tar.gz" | sha256sum -c -
+rm -rf "$SRC"
+tar xzf mecab.tar.gz
 
-cd mecab-master/mecab-ipadic
+cd "$SRC/mecab-ipadic"
 export PATH="$(dirname "$MECAB_CONFIG"):$DICT_INDEX_DIR:$PATH"
 ./configure --with-charset=utf-8 --with-mecab-config="$MECAB_CONFIG" > configure.log 2>&1
 make > make.log 2>&1

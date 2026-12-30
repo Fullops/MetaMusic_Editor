@@ -1,9 +1,7 @@
 #pragma once
 
-#include <QHash>
 #include <QList>
 #include <QMainWindow>
-#include <QPair>
 #include <QPoint>
 #include <QSet>
 #include <QVector>
@@ -12,9 +10,8 @@
 #include "core/Converter.h"
 #include "core/Exporter.h"
 #include "core/Track.h"
-#include "musicbrainz/MusicBrainzClient.h"
-#include "musicbrainz/MusicBrainzService.h"
 #include "translit/Romanizer.h"
+#include "ui/MusicBrainzController.h"
 
 class QAction;
 class QCheckBox;
@@ -218,11 +215,8 @@ private:
     Romanizer m_romanizer;
     bool m_romanizerReady = false;
 
-    MusicBrainzClient *m_mbClient = nullptr;
-    MusicBrainzService *m_mbService = nullptr;
+    MusicBrainzController m_musicBrainz;
     MbOptions m_mbOptions;
-    QHash<QString, QPair<QByteArray, QString>> m_coverCache; // releaseId -> (datos, mime)
-    QSet<QString> m_coverFailed;
 
     QThread *m_exportThread = nullptr;
     ExportWorker *m_worker = nullptr;

@@ -277,9 +277,12 @@ QString resolveFfmpeg(const QString &configured)
     candidates << QDir(base).filePath(QStringLiteral("tools/") + exeName);
     candidates << QDir(base).filePath(exeName);
     candidates << QDir(base).filePath(QStringLiteral("bin/") + exeName);
+#ifndef Q_OS_WIN
+    // En Windows estas rutas se resolverian en la raiz del disco actual.
     candidates << QStringLiteral("/usr/bin/ffmpeg");
     candidates << QStringLiteral("/app/bin/ffmpeg");
     candidates << QStringLiteral("/usr/local/bin/ffmpeg");
+#endif
     for (const QString &c : candidates) {
         const QFileInfo fi(c);
         if (!fi.isFile())
@@ -433,6 +436,9 @@ int ConversionWorker::convertOne(const ConvertItem &item, ConvertOutcome *outcom
     QStringList args;
     args << QStringLiteral("-hide_banner") << QStringLiteral("-nostdin") << QStringLiteral("-y")
          << QStringLiteral("-loglevel") << QStringLiteral("error")
+         // El audio es de terceros: un archivo que en realidad sea una lista de
+         // reproduccion no debe poder hacer que FFmpeg acceda a la red.
+         << QStringLiteral("-protocol_whitelist") << QStringLiteral("file,pipe")
          << QStringLiteral("-i") << item.sourcePath;
     args += Converter::ffmpegArguments(m_options);
     args << QStringLiteral("-f") << Converter::muxerForTarget(m_options.target)

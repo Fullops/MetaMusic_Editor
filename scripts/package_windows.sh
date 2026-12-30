@@ -39,7 +39,8 @@ cp "$ROOT/LICENSE" "$STAGE/licenses/LICENSE.txt"
 
 # 3. Qt (DLL, plugins, runtime del compilador)
 "$QT_BIN/windeployqt.exe" --release --no-translations --no-system-d3d-compiler \
-    --no-opengl-sw --compiler-runtime --dir "$STAGE" "$STAGE/MetaMusicEditor.exe" > "$DIST/windeployqt.log" 2>&1 || {
+    --no-opengl-sw --compiler-runtime \
+    --exclude-plugins qgif,qicns,qico,qtga,qtiff,qwbmp,qwebp,qsvg,qsvgicon --dir "$STAGE" "$STAGE/MetaMusicEditor.exe" > "$DIST/windeployqt.log" 2>&1 || {
         echo "windeployqt falló; ver dist/windeployqt.log"; tail -20 "$DIST/windeployqt.log"; exit 1; }
 
 # 4. Resto de DLL necesarias (TagLib, MeCab y sus dependencias)
@@ -48,10 +49,32 @@ for dll in libtag-2.dll libmecab-2.dll libz-1.dll libiconv-2.dll \
     cp "$QT_BIN/$dll" "$STAGE/"
 done
 
+# 4a. Textos de licencia de los paquetes MSYS2 cuyas DLL se distribuyen.
+PACMAN="$MINGW_PREFIX/../usr/bin/pacman"
+if [ -x "$PACMAN" ] || [ -x "$PACMAN.exe" ]; then
+    for dll in "$STAGE"/*.dll; do
+        src="$QT_BIN/$(basename "$dll")"
+        [ -f "$src" ] || continue
+        pkg="$("$PACMAN" -Qqo "$src" 2>/dev/null)" || continue
+        short="${pkg#mingw-w64-ucrt-x86_64-}"
+        if [ -d "$MINGW_PREFIX/share/licenses/$short" ]; then
+            mkdir -p "$STAGE/licenses/third-party"
+            cp -r "$MINGW_PREFIX/share/licenses/$short" "$STAGE/licenses/third-party/"
+        else
+            echo "Aviso: $short no trae texto de licencia; revisa licenses/NOTICE.md."
+        fi
+    done
+else
+    echo "Aviso: no se encontró pacman; no se copian las licencias de las dependencias."
+fi
+
 # 4b. FFmpeg incluido en tools/ffmpeg.exe (conversor de formato).
 #   - Si se define FFMPEG_EXE=/ruta/ffmpeg.exe se usa ese ejecutable.
 #   - Si existe tools/ffmpeg.exe en el repositorio se usa ese.
 #   - Si no, se descarga la build "essentials" de Gyan (~110 MB) en dist/cache.
+#     Version y suma fijadas; al actualizarlas, cambia ambas.
+FFMPEG_VERSION="9.1"
+FFMPEG_ZIP_SHA256="b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd"
 FFMPEG_EXE="${FFMPEG_EXE:-}"
 FFMPEG_LICENSE=""
 if [ -z "$FFMPEG_EXE" ] && [ -f "$ROOT/tools/ffmpeg.exe" ]; then
@@ -60,17 +83,20 @@ if [ -z "$FFMPEG_EXE" ] && [ -f "$ROOT/tools/ffmpeg.exe" ]; then
 fi
 if [ -z "$FFMPEG_EXE" ]; then
     CACHE="$DIST/cache"
-    ZIP="$CACHE/ffmpeg-release-essentials.zip"
+    ZIP="$CACHE/ffmpeg-${FFMPEG_VERSION}-essentials_build.zip"
     EXTRACT="$CACHE/ffmpeg-extract"
     mkdir -p "$CACHE"
     if [ ! -f "$ZIP" ]; then
         echo "== Descargando FFmpeg essentials (~110 MB)…"
         curl -L --fail --retry 2 -o "$ZIP" \
-            "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" || {
+            "https://github.com/GyanD/codexffmpeg/releases/download/${FFMPEG_VERSION}/ffmpeg-${FFMPEG_VERSION}-essentials_build.zip" || {
             echo "No se pudo descargar FFmpeg. Descárgalo a mano y ejecuta: FFMPEG_EXE=/ruta/ffmpeg.exe bash scripts/package_windows.sh"
             exit 1
         }
     fi
+    # Se comprueba tambien la copia en cache.
+    echo "$FFMPEG_ZIP_SHA256  $ZIP" | sha256sum -c - || {
+        echo "La suma de $ZIP no coincide. Bórralo y vuelve a ejecutar."; exit 1; }
     rm -rf "$EXTRACT"
     mkdir -p "$EXTRACT"
     if command -v unzip >/dev/null 2>&1; then

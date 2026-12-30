@@ -1,5 +1,7 @@
 #include "ui/MusicBrainzDialog.h"
 
+#include "ui/BackgroundCall.h"
+
 #include <QApplication>
 #include <QComboBox>
 #include <QFormLayout>
@@ -15,6 +17,8 @@
 #include <QTableWidget>
 #include <QTabWidget>
 #include <QVBoxLayout>
+
+#include <atomic>
 
 namespace {
 
@@ -407,19 +411,20 @@ void MusicBrainzDialog::onManualSearch()
     progress.setMinimumDuration(0);
     progress.setAutoClose(false);
     progress.setAutoReset(false);
-    bool cancelled = false;
+    std::atomic_bool cancelled = false;
     connect(&progress, &QProgressDialog::canceled, &progress, [&cancelled]() { cancelled = true; });
     progress.show();
-    QApplication::processEvents();
 
     QString err;
     QList<MbCandidate> res;
     bool ok = false;
-    const auto isCancelled = [&cancelled]() { return cancelled; };
-    if (byAlbum)
-        ok = m_service->manualSearchReleases(artist, album, barcode, 10, &res, &err, isCancelled);
-    else
-        ok = m_service->manualSearchRecordings(group, artist, title, album, 10, &res, &err, isCancelled);
+    const auto isCancelled = [&cancelled]() { return cancelled.load(); };
+    runInBackground([&]() {
+        if (byAlbum)
+            ok = m_service->manualSearchReleases(artist, album, barcode, 10, &res, &err, isCancelled);
+        else
+            ok = m_service->manualSearchRecordings(group, artist, title, album, 10, &res, &err, isCancelled);
+    });
 
     progress.close();
     m_busy = false;
@@ -465,14 +470,18 @@ void MusicBrainzDialog::onManualSelectionChanged()
         progress.setMinimumDuration(0);
         progress.setAutoClose(false);
         progress.setAutoReset(false);
-        bool cancelled = false;
+        std::atomic_bool cancelled = false;
         connect(&progress, &QProgressDialog::canceled, &progress, [&cancelled]() { cancelled = true; });
         progress.show();
         QApplication::processEvents();
 
         QString err;
-        const bool ok = m_service->loadCandidateDetails(&cand, currentGroup().group, &err,
-                                                       [&cancelled]() { return cancelled; });
+        const MbGroup group = currentGroup().group;
+        bool ok = false;
+        runInBackground([&]() {
+            ok = m_service->loadCandidateDetails(&cand, group, &err,
+                                                 [&cancelled]() { return cancelled.load(); });
+        });
         progress.close();
         m_busy = false;
 

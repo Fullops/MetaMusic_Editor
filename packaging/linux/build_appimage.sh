@@ -20,6 +20,13 @@ APPDIR="$BUILD/AppDir"
 PREFIX="$BUILD/taglib-prefix"
 TOOLS="$BUILD/tools"
 TAGLIB_VERSION="2.3.2"
+TAGLIB_SHA256="cda2d6dac7f12a84e46fbb0907bb1a1ec0679e4722b5237576be5563e295244e"
+LINUXDEPLOY_TAG="1-alpha-20251107-1"
+LINUXDEPLOY_SHA256="c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d"
+# El plugin no publica sumas en sus versiones etiquetadas: se usa "continuous"
+# con la suma fijada. Si publican una nueva, la comprobacion fallara; revisala
+# y actualiza la suma.
+PLUGIN_QT_SHA256="cfc1055b2b9dbc08412b579f20990b7b41a17b61beaa5847dc9477c96c9e9617"
 mkdir -p "$BUILD" "$TOOLS" "$ROOT/dist"
 
 if [ ! -f data/ipadic/sys.dic ]; then
@@ -36,8 +43,10 @@ if [ ! -f "$PREFIX/lib/libtag.so.2" ]; then
     echo "== Compilando TagLib $TAGLIB_VERSION en $PREFIX"
     rm -rf "$BUILD/taglib-src" "$BUILD/taglib-build"
     mkdir -p "$BUILD/taglib-src"
-    curl -sL "https://github.com/taglib/taglib/archive/refs/tags/v${TAGLIB_VERSION}.tar.gz" \
-        | tar xz -C "$BUILD/taglib-src" --strip-components=1
+    curl -sL --fail -o "$BUILD/taglib.tar.gz" \
+        "https://github.com/taglib/taglib/archive/refs/tags/v${TAGLIB_VERSION}.tar.gz"
+    echo "$TAGLIB_SHA256  $BUILD/taglib.tar.gz" | sha256sum -c -
+    tar xzf "$BUILD/taglib.tar.gz" -C "$BUILD/taglib-src" --strip-components=1
     cmake -S "$BUILD/taglib-src" -B "$BUILD/taglib-build" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" \
         -DCMAKE_INSTALL_LIBDIR=lib \
@@ -65,10 +74,17 @@ fi
 install -D -m 755 "$FFMPEG_BIN" "$APPDIR/usr/bin/ffmpeg"
 
 # 3. linuxdeploy + plugin de Qt
-[ -f "$TOOLS/linuxdeploy-x86_64.AppImage" ] || curl -sL -o "$TOOLS/linuxdeploy-x86_64.AppImage" \
-    https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
-[ -f "$TOOLS/linuxdeploy-plugin-qt-x86_64.AppImage" ] || curl -sL -o "$TOOLS/linuxdeploy-plugin-qt-x86_64.AppImage" \
-    https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+# fetch <archivo> <url> <sha256>: descarga si falta y comprueba siempre la suma.
+fetch() {
+    [ -f "$1" ] || curl -sL --fail -o "$1" "$2"
+    echo "$3  $1" | sha256sum -c - || { echo "La suma de $1 no coincide."; rm -f "$1"; exit 1; }
+}
+fetch "$TOOLS/linuxdeploy-x86_64.AppImage" \
+    "https://github.com/linuxdeploy/linuxdeploy/releases/download/$LINUXDEPLOY_TAG/linuxdeploy-x86_64.AppImage" \
+    "$LINUXDEPLOY_SHA256"
+fetch "$TOOLS/linuxdeploy-plugin-qt-x86_64.AppImage" \
+    "https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage" \
+    "$PLUGIN_QT_SHA256"
 chmod +x "$TOOLS/linuxdeploy-x86_64.AppImage" "$TOOLS/linuxdeploy-plugin-qt-x86_64.AppImage"
 
 export APPIMAGE_EXTRACT_AND_RUN=1   # construir sin FUSE

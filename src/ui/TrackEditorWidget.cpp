@@ -585,8 +585,12 @@ void TrackEditorWidget::setCover(const QByteArray &data, const QString &mime, co
     if (!fromCache) {
         if (!data.isEmpty()) {
             entry.hasCover = true;
+            // Las portadas vienen de archivos de terceros: solo se decodifican
+            // JPEG y PNG, reconocidos por su firma.
+            const char *format = data.startsWith("\xFF\xD8\xFF") ? "JPG"
+                                 : data.startsWith("\x89PNG") ? "PNG" : nullptr;
             QImage img;
-            if (img.loadFromData(data)) {
+            if (format && img.loadFromData(data, format)) {
                 constexpr int kMaxThumb = 320;
                 if (img.width() > kMaxThumb || img.height() > kMaxThumb)
                     img = img.scaled(kMaxThumb, kMaxThumb, Qt::KeepAspectRatio, Qt::SmoothTransformation);

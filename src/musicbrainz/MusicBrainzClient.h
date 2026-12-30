@@ -2,8 +2,6 @@
 
 #include <QByteArray>
 #include <QElapsedTimer>
-#include <QNetworkAccessManager>
-#include <QObject>
 #include <QString>
 #include <QUrl>
 
@@ -15,11 +13,11 @@
 // - Envia un User-Agent descriptivo.
 // - Respeta el limite de 1 peticion/segundo.
 // - Reintenta ante 503/429 respetando Retry-After.
-// Las funciones son bloqueantes: usan un bucle de eventos local, por lo que
-// deben llamarse desde el hilo de la interfaz (donde vive el QNetworkAccessManager).
+// Las funciones son bloqueantes (usan un bucle de eventos local). Pueden
+// llamarse desde cualquier hilo, pero no desde dos a la vez.
 class MusicBrainzClient {
 public:
-    explicit MusicBrainzClient(QObject *parent = nullptr);
+    MusicBrainzClient();
 
     void setUserAgent(const QString &contact);
     QString userAgent() const { return m_userAgent; }
@@ -45,7 +43,6 @@ private:
     bool sleepInterruptible(int ms, const std::function<bool()> &cancelled) const;
     bool waitForSlot(const std::function<bool()> &cancelled);
 
-    QNetworkAccessManager m_nam;
     QString m_userAgent;
     QElapsedTimer m_clock;
     int m_minIntervalMs = 1000;

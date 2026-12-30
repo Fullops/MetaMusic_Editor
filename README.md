@@ -138,14 +138,14 @@ Los paquetes ya construidos están en `dist/`:
 |---|---|---|
 | Windows (portable) | `MetaMusicEditor-1.5.0-windows-x64-portable.zip` | Descomprimir y ejecutar `MetaMusicEditor.exe`. Ajustes en `settings.ini` junto al `.exe`. Incluye `tools/ffmpeg.exe` para el conversor. |
 | Windows (instalador) | `MetaMusicEditor-1.5.0-windows-x64-setup.exe` | Instalación por usuario (sin administrador) o para todos. Accesos directos y desinstalador. |
-| Linux (Flatpak) | `MetaMusicEditor-1.5.0-x86_64.flatpak` | `flatpak install ./MetaMusicEditor-1.5.0-x86_64.flatpak` y luego `flatpak run io.github.tuusuario.MetaMusicEditor`. Usa el FFmpeg del runtime de KDE. |
+| Linux (Flatpak) | `MetaMusicEditor-1.5.0-x86_64.flatpak` | `flatpak install ./MetaMusicEditor-1.5.0-x86_64.flatpak` y luego `flatpak run io.github.fullops.MetaMusicEditor`. Usa el FFmpeg del runtime de KDE. |
 | Linux (AppImage) | `MetaMusicEditor-1.5.0-x86_64.AppImage` | `chmod +x` y ejecutar. Si falta FUSE: `./MetaMusicEditor-1.5.0-x86_64.AppImage --appimage-extract-and-run`. Incluye FFmpeg. |
 
 Notas:
 
-- El **ID de la app** (`io.github.tuusuario.MetaMusicEditor`) es un marcador de posición;
-  cámbialo por tu usuario real en `packaging/flatpak/*.yml`, `packaging/linux/*.desktop`,
-  `packaging/linux/*.metainfo.xml` y `CMakeLists.txt` si lo publicas.
+- El **ID de la app** es `io.github.fullops.MetaMusicEditor`. Si publicas un fork, cámbialo
+  en `packaging/flatpak/*.yml`, `packaging/linux/*.desktop`, `packaging/linux/*.metainfo.xml`
+  y `CMakeLists.txt`.
 - El Flatpak pide `--filesystem=home` para poder leer los originales y crear las copias a su
   lado y `--share=network` para consultar MusicBrainz (solo lectura). El resto de funciones
   (edición, romaji, guardado) funcionan sin conexión.
@@ -291,7 +291,7 @@ texto original.
 | Windows portable (existe `portable.flag`) | Junto a `MetaMusicEditor.exe` |
 | Windows instalado | `%LOCALAPPDATA%\MetaMusicEditor\MetaMusicEditor\` |
 | Linux (AppImage / manual) | `~/.config/MetaMusicEditor/MetaMusicEditor/` |
-| Linux Flatpak | `~/.var/app/io.github.tuusuario.MetaMusicEditor/config/MetaMusicEditor/MetaMusicEditor/` |
+| Linux Flatpak | `~/.var/app/io.github.fullops.MetaMusicEditor/config/MetaMusicEditor/MetaMusicEditor/` |
 
 **Cambio de nombre (1.3.0)**: la app se llamaba antes «Modificador de Metadatos». En la versión
 instalada (Windows/Linux, no Flatpak), si al arrancar no existen ajustes con el nombre nuevo y sí
@@ -299,8 +299,8 @@ los antiguos (`%LOCALAPPDATA%\ModificadorDeMetadatos\ModificadorDeMetadatos\` o
 `~/.config/ModificadorDeMetadatos/ModificadorDeMetadatos/`), se copian una sola vez
 `settings.ini` y `corrections.json` a la carpeta nueva. En el **portable** basta copiar esos dos
 archivos a la carpeta de la nueva versión (o actualizar en sitio); en **Flatpak** el ID cambió a
-`io.github.tuusuario.MetaMusicEditor`, así que es una app nueva y sus datos quedan en
-`~/.var/app/io.github.tuusuario.MetaMusicEditor/`.
+`io.github.fullops.MetaMusicEditor`, así que es una app nueva y sus datos quedan en
+`~/.var/app/io.github.fullops.MetaMusicEditor/`.
 
 El diccionario se busca en `data/ipadic` junto al ejecutable, en
 `../share/MetaMusicEditor/ipadic`, en `/app/share/MetaMusicEditor/...` y `/usr/share/MetaMusicEditor/...`
@@ -448,12 +448,12 @@ bash scripts/package_windows.sh
 
 ```bash
 flatpak-builder --user --install --force-clean build-flatpak \
-    packaging/flatpak/io.github.tuusuario.MetaMusicEditor.yml
-flatpak run io.github.tuusuario.MetaMusicEditor
+    packaging/flatpak/io.github.fullops.MetaMusicEditor.yml
+flatpak run io.github.fullops.MetaMusicEditor
 
 # Bundle instalable sin publicar en Flathub:
-flatpak-builder --force-clean --repo=repo build-flatpak packaging/flatpak/io.github.tuusuario.MetaMusicEditor.yml
-flatpak build-bundle repo dist/MetaMusicEditor-1.5.0-x86_64.flatpak io.github.tuusuario.MetaMusicEditor
+flatpak-builder --force-clean --repo=repo build-flatpak packaging/flatpak/io.github.fullops.MetaMusicEditor.yml
+flatpak build-bundle repo dist/MetaMusicEditor-1.5.0-x86_64.flatpak io.github.fullops.MetaMusicEditor
 ```
 
 El manifiesto usa `org.kde.Platform`/`org.kde.Sdk` 6.12 y compila utfcpp, TagLib 2.3.2, MeCab,

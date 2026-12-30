@@ -75,9 +75,13 @@ set(MM_SOURCES
     src/ui/SaveDialog.cpp
     src/ui/ReportDialog.cpp
     src/ui/SettingsDialog.cpp
+    src/ui/MusicBrainzController.cpp
     src/ui/MusicBrainzDialog.cpp
     src/ui/ConverterDialog.cpp
     src/ui/MainWindow.cpp
+    src/ui/MainWindowExport.cpp
+    src/ui/MainWindowMusicBrainz.cpp
+    src/ui/MainWindowProjects.cpp
 )
 
 set(MM_HEADERS
@@ -107,6 +111,8 @@ set(MM_HEADERS
     src/ui/SaveDialog.h
     src/ui/ReportDialog.h
     src/ui/SettingsDialog.h
+    src/ui/BackgroundCall.h
+    src/ui/MusicBrainzController.h
     src/ui/MusicBrainzDialog.h
     src/ui/ConverterDialog.h
     src/ui/MainWindow.h
@@ -159,13 +165,13 @@ else()
     # Diccionario ipadic (si existe en data/ipadic; en Flatpak lo instala el
     # modulo ipadic del manifiesto y aqui solo se copian README/mecabrc).
     install(DIRECTORY data/ipadic DESTINATION ${CMAKE_INSTALL_DATADIR}/MetaMusicEditor)
-    install(FILES packaging/linux/io.github.tuusuario.MetaMusicEditor.desktop
+    install(FILES packaging/linux/io.github.fullops.MetaMusicEditor.desktop
             DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-    install(FILES packaging/linux/io.github.tuusuario.MetaMusicEditor.metainfo.xml
+    install(FILES packaging/linux/io.github.fullops.MetaMusicEditor.metainfo.xml
             DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
     install(FILES resources/icons/app.png
             DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps
-            RENAME io.github.tuusuario.MetaMusicEditor.png)
+            RENAME io.github.fullops.MetaMusicEditor.png)
 endif()
 
 # ---------------------------------------------------------------------------

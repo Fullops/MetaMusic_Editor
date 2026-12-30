@@ -12,7 +12,24 @@ Incluye o enlaza los siguientes componentes de terceros:
 | zlib (`libz-1.dll`) | Dependencia de TagLib | zlib License | https://zlib.net/zlib_license.html |
 | libiconv (`libiconv-2.dll`) | Dependencia de MeCab | LGPL-2.1 | https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html |
 | GNU libstdc++ / libgcc / libwinpthread | Runtime del compilador (Windows) | GPL con excepción de enlazado GCC | https://gcc.gnu.org/onlinedocs/libstdc++/manual/license.html |
+| ICU | Unicode, usado por Qt | Unicode/ICU License | https://github.com/unicode-org/icu/blob/main/LICENSE |
+| FreeType | Fuentes (Qt) | FTL o GPL-2.0+ (se usa FTL) | https://freetype.org/license.html |
+| HarfBuzz | Composición de texto (Qt) | MIT | https://github.com/harfbuzz/harfbuzz |
+| Graphite2 | Composición de texto (HarfBuzz) | LGPL-2.1+ | https://github.com/silnrsi/graphite |
+| GLib y gettext (libintl) | Dependencias de Qt/HarfBuzz | LGPL-2.1+ | https://gitlab.gnome.org/GNOME/glib |
+| PCRE2 | Expresiones regulares (Qt) | BSD-3-Clause | https://pcre.org/ |
+| double-conversion | Números (Qt) | BSD-3-Clause | https://github.com/google/double-conversion |
+| libb2 | BLAKE2 (Qt) | CC0-1.0 | https://blake2.net/ |
+| md4c | Markdown (Qt) | MIT | https://github.com/mity/md4c |
+| libffi | Dependencia de GLib | MIT | https://sourceware.org/libffi |
+| libpng | Imágenes PNG | libpng License | http://www.libpng.org/pub/png/libpng.html |
+| libjpeg-turbo | Imágenes JPEG | IJG / BSD-3-Clause / zlib. «This software is based in part on the work of the Independent JPEG Group.» | https://libjpeg-turbo.org/ |
+| bzip2, Brotli, Zstandard, XZ (liblzma), libdeflate | Compresión | bzip2 (tipo BSD), MIT, BSD-3-Clause, 0BSD, MIT | — |
+| libtiff, libwebp, Lerc, JBIG-KIT | Formatos de imagen (solo si el paquete los incluye) | libtiff (tipo BSD), BSD-3-Clause, Apache-2.0, GPL-2.0 | — |
 | FFmpeg (`tools/ffmpeg.exe` en Windows; `ffmpeg` en AppImage/Flatpak) | Conversor de formato de audio | GPL-3.0 (build «essentials» de Gyan en Windows); en Linux, según la build del sistema (LGPL-2.1+/GPL) | `FFmpeg-LICENSE.txt` (Windows), https://ffmpeg.org/legal.html, https://www.gyan.dev/ffmpeg/builds/ |
+
+En el paquete de Windows, `licenses/third-party/` contiene los textos de licencia que
+acompañan a cada biblioteca de MSYS2 incluida.
 
 Las DLL de Qt se distribuyen sin modificar y enlazadas dinámicamente; los textos de las
 licencias aplicables están disponibles en la carpeta `licenses/` de cada paquete y en las
@@ -20,6 +37,7 @@ direcciones indicadas. El código fuente de esta aplicación está disponible ba
 
 FFmpeg se ejecuta como proceso externo (no se enlaza con la aplicación) para el conversor de
 formato. En Windows se incluye sin modificar el binario `ffmpeg.exe` de la build «essentials»
-de Gyan (licencia GPL-3.0; su código fuente y cómo obtenerlo se explican en
-https://ffmpeg.org/download.html y https://www.gyan.dev/ffmpeg/builds/). En Linux se usa el
+de Gyan, versión 9.1 (licencia GPL-3.0). Código fuente de esa versión:
+https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz; la build y sus bibliotecas se describen en
+https://github.com/GyanD/codexffmpeg/releases/tag/9.1. En Linux se usa el
 FFmpeg distribuido con el sistema, con el runtime de KDE (Flatpak) o empaquetado en el AppImage.

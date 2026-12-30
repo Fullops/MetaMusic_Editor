@@ -708,7 +708,7 @@ void TestCore::mbLive()
     if (qEnvironmentVariable("MM_LIVE_MB") != QLatin1String("1"))
         QSKIP("Prueba en vivo desactivada (define MM_LIVE_MB=1)");
     MusicBrainzClient client;
-    client.setUserAgent(QStringLiteral("https://github.com/tuusuario/MetaMusicEditor"));
+    client.setUserAgent(QStringLiteral("https://github.com/Fullops/MetaMusic_Editor"));
     client.setMinIntervalMs(1100);
     client.setMaxRetries(8);
     QList<MbRelease> found;

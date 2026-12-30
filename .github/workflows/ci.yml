@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        with:
+          msystem: UCRT64
+          update: true
+          install: make tar
+          pacboy: >-
+            gcc:p cmake:p ninja:p qt6-base:p taglib:p mecab:p ffmpeg:p
+      - name: Diccionario ipadic
+        run: |
+          export PATH=/ucrt64/libexec/mecab:$PATH
+          bash scripts/build_ipadic.sh
+      - name: Compilar
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=/ucrt64
+          cmake --build build
+      - name: Pruebas
+        run: ctest --test-dir build --output-on-failure
+
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build qt6-base-dev qt6-base-dev-tools \
+            libmecab-dev mecab mecab-utils libutfcpp-dev zlib1g-dev ffmpeg curl
+      # Ubuntu 24.04 solo empaqueta TagLib 1.x.
+      - name: TagLib 2
+        env:
+          TAGLIB_VERSION: "2.3.2"
+          TAGLIB_SHA256: cda2d6dac7f12a84e46fbb0907bb1a1ec0679e4722b5237576be5563e295244e
+        run: |
+          curl -sL --fail -o taglib.tar.gz "https://github.com/taglib/taglib/archive/refs/tags/v$TAGLIB_VERSION.tar.gz"
+          echo "$TAGLIB_SHA256  taglib.tar.gz" | sha256sum -c -
+          mkdir taglib-src && tar xzf taglib.tar.gz -C taglib-src --strip-components=1
+          cmake -S taglib-src -B taglib-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=ON -DBUILD_TESTING=OFF -DBUILD_BINDINGS=OFF -DBUILD_EXAMPLES=OFF
+          cmake --build taglib-build
+          sudo cmake --install taglib-build
+          sudo ldconfig
+      - name: Diccionario ipadic
+        run: |
+          export PATH=/usr/lib/mecab:$PATH
+          bash scripts/build_ipadic.sh
+      - name: Compilar
+        run: |
+          cmake -S . -B build -G Ninja
+          cmake --build build
+      - name: Pruebas
+        run: ctest --test-dir build --output-on-failure

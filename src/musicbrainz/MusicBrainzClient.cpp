@@ -3,6 +3,7 @@
 #include <QEventLoop>
 #include <QJsonDocument>
 #include <QJsonParseError>
+#include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QTimer>
@@ -15,8 +16,7 @@ constexpr int kCoverLimitBytes = 15 * 1024 * 1024;
 const QString kBaseUrl = QStringLiteral("https://musicbrainz.org/ws/2/");
 }
 
-MusicBrainzClient::MusicBrainzClient(QObject *parent)
-    : m_nam(parent)
+MusicBrainzClient::MusicBrainzClient()
 {
     setUserAgent(QString());
 }
@@ -82,6 +82,8 @@ bool MusicBrainzClient::get(const QUrl &url, const QByteArray &accept, QByteArra
 {
     if (error)
         error->clear();
+    // Se crea aqui para que pertenezca al hilo que hace la llamada.
+    QNetworkAccessManager nam;
     int attempts = 0;
     for (;;) {
         if (!waitForSlot(cancelled)) {
@@ -97,7 +99,7 @@ bool MusicBrainzClient::get(const QUrl &url, const QByteArray &accept, QByteArra
                          QNetworkRequest::NoLessSafeRedirectPolicy);
         req.setTransferTimeout(25000);
 
-        QNetworkReply *reply = m_nam.get(req);
+        QNetworkReply *reply = nam.get(req);
         QEventLoop loop;
         bool userCancelled = false;
         QTimer cancelTimer;

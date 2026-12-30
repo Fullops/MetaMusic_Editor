@@ -144,7 +144,7 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
 
     m_mbContact = new QLineEdit(current.mbContact);
     m_mbContact->setObjectName(QStringLiteral("mbContactEdit"));
-    m_mbContact->setPlaceholderText(QStringLiteral("https://github.com/tuusuario/MetaMusicEditor"));
+    m_mbContact->setPlaceholderText(QStringLiteral("https://github.com/Fullops/MetaMusic_Editor"));
     m_mbContact->setToolTip(QStringLiteral("Dato de contacto que MusicBrainz pide incluir en el User-Agent (una URL o un correo). No es un usuario ni una contraseña."));
     mbForm->addRow(QStringLiteral("Contacto (User-Agent):"), m_mbContact);
 

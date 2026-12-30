@@ -1,18 +1,18 @@
 # Manifiesto Flatpak de MetaMusic Editor.
 # Construir desde la raíz del repositorio:
 #   flatpak-builder --user --install --force-clean build-flatpak \
-#       packaging/flatpak/io.github.tuusuario.MetaMusicEditor.yml
-#   flatpak run io.github.tuusuario.MetaMusicEditor
+#       packaging/flatpak/io.github.fullops.MetaMusicEditor.yml
+#   flatpak run io.github.fullops.MetaMusicEditor
 # Exportar un bundle instalable:
 #   flatpak-builder --force-clean --repo=repo build-flatpak \
-#       packaging/flatpak/io.github.tuusuario.MetaMusicEditor.yml
+#       packaging/flatpak/io.github.fullops.MetaMusicEditor.yml
 #   flatpak build-bundle repo MetaMusicEditor-1.0.0-x86_64.flatpak \
-#       io.github.tuusuario.MetaMusicEditor
+#       io.github.fullops.MetaMusicEditor
 #
 # Cambia el app-id (y el nombre del .desktop / metainfo / icono) si publicas
 # con tu propio usuario de GitHub.
 
-app-id: io.github.tuusuario.MetaMusicEditor
+app-id: io.github.fullops.MetaMusicEditor
 runtime: org.kde.Platform
 runtime-version: '6.12'
 sdk: org.kde.Sdk
