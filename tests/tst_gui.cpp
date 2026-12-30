@@ -145,6 +145,7 @@ private slots:
     void converterValidation();
     void convertFlow();
     void saveTwice();
+    void compactEditorPanel();
     void sortColumnsAndClickCover();
     void restoreFieldsAndAbout();
     void projectSaveLoadAndRecovery();
@@ -1723,6 +1724,52 @@ void TestGui::sortColumnsAndClickCover()
     });
     QTest::mouseClick(cover, Qt::LeftButton);
     QTRY_VERIFY(opened);
+}
+
+void TestGui::compactEditorPanel()
+{
+    QTemporaryDir dir;
+    const QString a = copyFixture(QStringLiteral("Lemon.flac"), dir.path());
+    const QString b = copyFixture(QStringLiteral("hanani.mp3"), dir.path());
+    QVERIFY(!a.isEmpty() && !b.isEmpty());
+
+    MainWindow w;
+    w.resize(1340, 820);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    w.appendPaths({ a, b });
+
+    auto *table = w.findChild<QTableView *>();
+    auto *panel = w.findChild<QWidget *>(QStringLiteral("editorPanel"));
+    auto *close = w.findChild<QToolButton *>(QStringLiteral("closeEditorPanel"));
+    auto *title = w.findChild<QLineEdit *>(QStringLiteral("edit_title"));
+    QVERIFY(table && panel && close && title);
+    // Ancho suficiente: editor al lado de la lista, sin boton de cerrar.
+    QTRY_VERIFY(panel->isVisible());
+    QVERIFY(!close->isVisible());
+
+    w.resize(900, 700);
+    QTRY_VERIFY(!panel->isVisible()); // toda la ventana para la lista
+
+    const auto clickRow = [table](int row) {
+        const QModelIndex index = table->model()->index(row, 1);
+        QTest::mouseClick(table->viewport(), Qt::LeftButton, Qt::NoModifier,
+                          table->visualRect(index).center());
+    };
+    clickRow(1);
+    QTRY_VERIFY(panel->isVisible());
+    QVERIFY(close->isVisible());
+    QCOMPARE(title->text(), table->model()->index(1, 2).data().toString());
+
+    close->click();
+    QVERIFY(!panel->isVisible());
+    clickRow(0);
+    QVERIFY(panel->isVisible());
+    QCOMPARE(title->text(), table->model()->index(0, 2).data().toString());
+
+    w.resize(1340, 820);
+    QTRY_VERIFY(!close->isVisible());
+    QVERIFY(panel->isVisible());
 }
 
 QTEST_MAIN(TestGui)

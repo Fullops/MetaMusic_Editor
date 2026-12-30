@@ -21,10 +21,12 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QPainter>
+#include <QPixmap>
+#include <QToolButton>
 #include <QProgressBar>
 #include <QProgressDialog>
 #include <QPushButton>
-#include <QScrollArea>
 #include <QSet>
 #include <QSettings>
 #include <QSignalBlocker>
@@ -45,6 +47,7 @@
 #include "core/ImportWorker.h"
 #include "core/ProjectFile.h"
 #include "core/TagIO.h"
+#include "ui/AdaptiveLayout.h"
 #include "ui/ConverterDialog.h"
 #include "ui/MusicBrainzDialog.h"
 #include "ui/RemoveConfirmDialog.h"
@@ -133,10 +136,6 @@ MainWindow::~MainWindow() = default;
 
 void MainWindow::buildUi()
 {
-    auto *splitter = new QSplitter(this);
-    splitter->setObjectName(QStringLiteral("mainSplitter"));
-    splitter->setChildrenCollapsible(false);
-
     m_model = new TrackTableModel(&m_tracks, this);
     m_table = new QTableView;
     m_table->setModel(m_model);
@@ -181,18 +180,18 @@ void MainWindow::buildUi()
     m_table->viewport()->installEventFilter(this);
 
     m_editor = new TrackEditorWidget;
-    auto *scroll = new QScrollArea;
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setWidget(m_editor);
-    scroll->setMinimumWidth(560); // caben comentario y letra junto a la portada
+    m_layout = new AdaptiveLayout(m_table, m_editor, this);
+    setCentralWidget(m_layout);
 
-    splitter->addWidget(m_table);
-    splitter->addWidget(scroll);
-    splitter->setStretchFactor(0, 3);
-    splitter->setStretchFactor(1, 2);
-    splitter->setSizes({ 740, 600 });
-    setCentralWidget(splitter);
+    // En ventanas estrechas el editor se abre al pulsar (o Intro en) una pista;
+    // con Ctrl o Mayus se esta seleccionando varias y no se abre.
+    const auto openEditor = [this]() {
+        if (!(QApplication::keyboardModifiers() & (Qt::ControlModifier | Qt::ShiftModifier))
+            && currentRow() >= 0)
+            m_layout->openPanel();
+    };
+    connect(m_table, &QAbstractItemView::clicked, this, openEditor);
+    connect(m_table, &QAbstractItemView::activated, this, openEditor);
 
     connect(m_table->selectionModel(), &QItemSelectionModel::selectionChanged,
             this, &MainWindow::onSelectionChanged);
@@ -410,6 +409,22 @@ void MainWindow::buildActions()
     toolbar->addWidget(spacer);
     toolbar->addAction(m_actSettings);
 
+    // En ventanas estrechas los botones que no caben pasan a un desplegable. Su
+    // flecha estandar es oscura y no se ve con tema oscuro: se dibuja otra.
+    if (auto *more = toolbar->findChild<QToolButton *>(QStringLiteral("qt_toolbar_ext_button"))) {
+        QPixmap arrow(32, 32);
+        arrow.fill(Qt::transparent);
+        QPainter painter(&arrow);
+        QFont font = painter.font();
+        font.setPixelSize(30);
+        painter.setFont(font);
+        painter.setPen(palette().color(QPalette::ButtonText));
+        painter.drawText(arrow.rect(), Qt::AlignCenter, QStringLiteral("»"));
+        painter.end();
+        more->setIcon(QIcon(arrow));
+        more->setToolTip(QStringLiteral("Más acciones"));
+    }
+
     // Menu Archivo (descubribilidad y accesibilidad).
     QMenu *fileMenu = menuBar()->addMenu(QStringLiteral("&Archivo"));
     fileMenu->addAction(m_actNewProject);
@@ -486,8 +501,7 @@ void MainWindow::saveUiState()
     out.beginGroup(QStringLiteral("ui"));
     out.setValue(QStringLiteral("geometry"), saveGeometry());
     out.setValue(QStringLiteral("windowState"), saveState());
-    if (auto *splitter = findChild<QSplitter *>(QStringLiteral("mainSplitter")))
-        out.setValue(QStringLiteral("splitter"), splitter->saveState());
+    out.setValue(QStringLiteral("splitter"), m_layout->splitterState());
     out.endGroup();
 }
 
@@ -1107,6 +1121,8 @@ void MainWindow::onSelectionChanged()
     // recargamos el editor (y su portada) si de verdad cambio la pista actual.
     if (row != m_lastEditorRow)
         refreshEditor();
+    if (row < 0)
+        m_layout->closePanel(); // no queda ninguna pista que editar
     updateActions();
 }
 

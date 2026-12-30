@@ -31,7 +31,7 @@
   <releases>
     <release version="1.6.0" date="2026-12-30">
       <description>
-        <p>La lista de pistas se ordena al pulsar el nombre de una columna. Pulsar sobre la portada permite cambiarla. La portada se muestra junto al comentario y la letra, sin tener que desplazar el panel.</p>
+        <p>La lista de pistas se ordena al pulsar el nombre de una columna. Pulsar sobre la portada permite cambiarla. La portada se muestra junto al comentario y la letra, sin tener que desplazar el panel. En ventanas estrechas el editor pasa a ser un panel lateral que se puede cerrar.</p>
       </description>
     </release>
     <release version="1.5.1" date="2026-12-29">

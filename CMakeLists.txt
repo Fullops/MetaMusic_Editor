@@ -68,6 +68,7 @@ set(MM_SOURCES
     src/musicbrainz/MusicBrainzClient.cpp
     src/musicbrainz/MusicBrainzService.cpp
     src/ui/TrackTableModel.cpp
+    src/ui/AdaptiveLayout.cpp
     src/ui/TrackEditorWidget.cpp
     src/ui/UiTheme.cpp
     src/ui/TaskProgressDialog.cpp
@@ -104,6 +105,7 @@ set(MM_HEADERS
     src/musicbrainz/MusicBrainzClient.h
     src/musicbrainz/MusicBrainzService.h
     src/ui/TrackTableModel.h
+    src/ui/AdaptiveLayout.h
     src/ui/TrackEditorWidget.h
     src/ui/UiTheme.h
     src/ui/TaskProgressDialog.h

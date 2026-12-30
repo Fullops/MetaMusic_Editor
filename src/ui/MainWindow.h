@@ -26,6 +26,7 @@ class QMenu;
 class QTableView;
 class QThread;
 class QTimer;
+class AdaptiveLayout;
 class TrackEditorWidget;
 class TrackTableModel;
 class ExportWorker;
@@ -170,6 +171,7 @@ private:
     TrackTableModel *m_model = nullptr;
     QTableView *m_table = nullptr;
     TrackEditorWidget *m_editor = nullptr;
+    AdaptiveLayout *m_layout = nullptr;
     QLabel *m_summaryLabel = nullptr;
     QCheckBox *m_omitReview = nullptr;
     QAction *m_actNewProject = nullptr;
