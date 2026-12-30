@@ -19,7 +19,11 @@
 #include <taglib/flacpicture.h>
 #include <taglib/id3v1tag.h>
 #include <taglib/id3v2tag.h>
+#include <taglib/mp4file.h>
 #include <taglib/mpegfile.h>
+#include <taglib/opusfile.h>
+#include <taglib/vorbisfile.h>
+#include <taglib/wavfile.h>
 #include <taglib/textidentificationframe.h>
 #include <taglib/xiphcomment.h>
 
@@ -142,7 +146,10 @@ private slots:
     void exportAllFormats();
     void exportPreservesOriginalOnError();
     void writePreservesUntouchedTags();
+    void writePreservesOtherFormats_data();
+    void writePreservesOtherFormats();
     void destinationsNeverClobber();
+    void conversionKeepsExtras();
     void configTransfer();
     void correctionsTransfer();
     void converterOptions();
@@ -2237,6 +2244,125 @@ void TestCore::writePreservesUntouchedTags()
     }
 }
 
+// Lo mismo en M4A, WAV, Ogg y Opus: varios artistas, un campo ajeno y una
+// segunda imagen sobreviven a cambiar el titulo y la portada.
+void TestCore::writePreservesOtherFormats_data()
+{
+    QTest::addColumn<QString>("ext");
+    for (const char *ext : { "m4a", "wav", "ogg", "opus" })
+        QTest::newRow(ext) << QString::fromLatin1(ext);
+}
+
+void TestCore::writePreservesOtherFormats()
+{
+    QFETCH(QString, ext);
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.path() + "/a." + ext;
+    if (ext == "ogg") { // no hay muestra Ogg en el repositorio
+        const QString ffmpeg = Converter::resolveFfmpeg();
+        if (ffmpeg.isEmpty())
+            QSKIP("ffmpeg no está disponible");
+        QCOMPARE(QProcess::execute(ffmpeg, { "-v", "error", "-f", "lavfi", "-i", "sine=duration=1",
+                                             "-c:a", "libvorbis", path }), 0);
+    } else {
+        const QString sample = ext == "m4a" ? "hakujitsu.m4a" : ext == "wav" ? "test.wav" : "hanani.opus";
+        QVERIFY(QFile::copy(QStringLiteral(MM_TEST_DATA_DIR "/audio/") + sample, path));
+        QVERIFY(QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner));
+    }
+    const QByteArray encoded = QFile::encodeName(path);
+    const TagLib::ByteVector front("\xFF\xD8\xFF\xE0", 4), back("\xFF\xD8\xFF\xE2", 4);
+    const auto picture = [](TagLib::FLAC::Picture::Type type, const TagLib::ByteVector &data) {
+        auto *p = new TagLib::FLAC::Picture;
+        p->setType(type);
+        p->setMimeType("image/jpeg");
+        p->setData(data);
+        return p;
+    };
+    const auto addXiph = [&](TagLib::Ogg::XiphComment *x) {
+        x->addField("ARTIST", "Uno", true);
+        x->addField("ARTIST", "Dos", false);
+        x->addField("CUSTOM", "ajeno", true);
+        x->removeAllPictures();
+        x->addPicture(picture(TagLib::FLAC::Picture::FrontCover, front));
+        x->addPicture(picture(TagLib::FLAC::Picture::BackCover, back));
+    };
+
+    if (ext == "m4a") {
+        TagLib::MP4::File file(encoded.constData());
+        auto *t = file.tag();
+        t->setItem("\251ART", TagLib::MP4::Item(TagLib::StringList({ "Uno", "Dos" })));
+        t->setItem("----:com.apple.iTunes:CUSTOM", TagLib::MP4::Item(TagLib::StringList("ajeno")));
+        TagLib::MP4::CoverArtList covers;
+        covers.append(TagLib::MP4::CoverArt(TagLib::MP4::CoverArt::JPEG, front));
+        covers.append(TagLib::MP4::CoverArt(TagLib::MP4::CoverArt::JPEG, back));
+        t->setItem("covr", TagLib::MP4::Item(covers));
+        QVERIFY(file.save());
+    } else if (ext == "wav") {
+        TagLib::RIFF::WAV::File file(encoded.constData());
+        auto *t = file.ID3v2Tag();
+        t->removeFrames("APIC");
+        for (auto type : { TagLib::ID3v2::AttachedPictureFrame::FrontCover,
+                           TagLib::ID3v2::AttachedPictureFrame::BackCover }) {
+            auto *p = new TagLib::ID3v2::AttachedPictureFrame;
+            p->setType(type);
+            p->setMimeType("image/jpeg");
+            p->setPicture(type == TagLib::ID3v2::AttachedPictureFrame::FrontCover ? front : back);
+            t->addFrame(p);
+        }
+        auto *custom = new TagLib::ID3v2::CommentsFrame(TagLib::String::UTF8);
+        custom->setDescription("iTunNORM");
+        custom->setText("ajeno");
+        t->addFrame(custom);
+        file.InfoTag()->setTitle("viejo");
+        QVERIFY(file.save());
+    } else if (ext == "ogg") {
+        TagLib::Ogg::Vorbis::File file(encoded.constData());
+        addXiph(file.tag());
+        QVERIFY(file.save());
+    } else {
+        TagLib::Ogg::Opus::File file(encoded.constData());
+        addXiph(file.tag());
+        QVERIFY(file.save());
+    }
+
+    QString err;
+    TrackFields f;
+    QVERIFY2(TagIO::read(path, ext, &f, &err), qPrintable(err));
+    f.title = QStringLiteral("nuevo");
+    f.cover = QByteArray("\xFF\xD8\xFF\xE1", 4);
+    f.coverMime = QStringLiteral("image/jpeg");
+    QVERIFY2(TagIO::write(path, ext, f, &err), qPrintable(err));
+    TrackFields now;
+    QVERIFY2(TagIO::read(path, ext, &now, &err), qPrintable(err));
+    QCOMPARE(now.title, f.title);
+    QCOMPARE(now.cover, f.cover);
+
+    const auto checkXiph = [](TagLib::Ogg::XiphComment *x) {
+        QCOMPARE(int(x->fieldListMap()["ARTIST"].size()), 2);
+        QCOMPARE(int(x->fieldListMap()["CUSTOM"].size()), 1);
+        QCOMPARE(int(x->pictureList().size()), 2);
+    };
+    if (ext == "m4a") {
+        TagLib::MP4::File file(encoded.constData());
+        QCOMPARE(int(file.tag()->item("\251ART").toStringList().size()), 2);
+        QVERIFY(file.tag()->contains("----:com.apple.iTunes:CUSTOM"));
+        QCOMPARE(int(file.tag()->item("covr").toCoverArtList().size()), 2);
+    } else if (ext == "wav") {
+        TagLib::RIFF::WAV::File file(encoded.constData());
+        QCOMPARE(int(file.ID3v2Tag()->frameList("APIC").size()), 2);
+        QCOMPARE(int(file.ID3v2Tag()->frameList("COMM").size()), 1);
+        QVERIFY(file.hasInfoTag());
+        QCOMPARE(QString::fromUtf8(file.InfoTag()->title().toCString(true)), f.title);
+    } else if (ext == "ogg") {
+        TagLib::Ogg::Vorbis::File file(encoded.constData());
+        checkXiph(file.tag());
+    } else {
+        TagLib::Ogg::Opus::File file(encoded.constData());
+        checkXiph(file.tag());
+    }
+}
+
 void TestCore::destinationsNeverClobber()
 {
     QTemporaryDir dir;
@@ -2259,6 +2385,88 @@ void TestCore::destinationsNeverClobber()
     QCOMPARE(Export::resolveDestination(root + "/out/song.mp3", b, 0, reserved, originals),
              root + "/out/song (2).mp3");
 #endif
+}
+
+// Convertir conserva la contraportada y los artistas multiples.
+void TestCore::conversionKeepsExtras()
+{
+    const QString ffmpeg = Converter::resolveFfmpeg();
+    if (ffmpeg.isEmpty())
+        QSKIP("ffmpeg no está disponible");
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString src = dir.path() + "/src.flac";
+    QVERIFY(QFile::copy(QStringLiteral(MM_TEST_DATA_DIR "/audio/Lemon.flac"), src));
+    QVERIFY(QFile::setPermissions(src, QFile::ReadOwner | QFile::WriteOwner));
+    {
+        TagLib::FLAC::File file(QFile::encodeName(src).constData());
+        auto *x = file.xiphComment(true);
+        x->addField("ARTIST", "Uno", true);
+        x->addField("ARTIST", "Dos", false);
+        file.removePictures();
+        for (auto type : { TagLib::FLAC::Picture::BackCover, TagLib::FLAC::Picture::FrontCover }) {
+            auto *p = new TagLib::FLAC::Picture;
+            p->setType(type);
+            p->setMimeType("image/jpeg");
+            p->setData(TagLib::ByteVector(type == TagLib::FLAC::Picture::FrontCover
+                                              ? "\xFF\xD8\xFF\xE0" : "\xFF\xD8\xFF\xE2", 4));
+            file.addPicture(p);
+        }
+        QVERIFY(file.save());
+    }
+    QString err;
+    TrackFields fields;
+    QVERIFY2(TagIO::read(src, "flac", &fields, &err), qPrintable(err));
+
+    for (const QString &fmt : Converter::targetFormats()) {
+        if (fmt == QLatin1String("flac"))
+            continue;
+        const QString ext = Converter::outputExtension(fmt);
+        const QString dest = dir.path() + "/out." + ext;
+        ConvertItem item;
+        item.sourcePath = src;
+        item.destPath = dest;
+        item.fields = fields;
+        ConvertReport report;
+        ConversionWorker worker(ffmpeg, Converter::profileOptions(fmt, 1), { item });
+        QObject::connect(&worker, &ConversionWorker::finished, &worker,
+                         [&](const ConvertReport &r) { report = r; });
+        worker.run();
+        QCOMPARE(report.outcomes.size(), 1);
+        QVERIFY2(report.outcomes.first().status == ConvertOutcome::Status::Ok,
+                 qPrintable(fmt + ": " + report.outcomes.first().message));
+
+        TrackFields got;
+        QVERIFY2(TagIO::read(dest, ext, &got, &err), qPrintable(fmt + ": " + err));
+        QCOMPARE(got.cover, fields.cover);
+        QVERIFY2((got.artist.contains("Uno") && got.artist.contains("Dos"))
+                     || got.artist == QStringLiteral("Uno"),
+                 qPrintable(fmt + ": " + got.artist));
+        const QByteArray encoded = QFile::encodeName(dest);
+        int pictures = 0;
+        if (ext == "mp3") {
+            TagLib::MPEG::File file(encoded.constData());
+            pictures = int(file.ID3v2Tag()->frameList("APIC").size());
+            QVERIFY(got.artist.contains("Dos"));
+        } else if (ext == "wav") {
+            TagLib::RIFF::WAV::File file(encoded.constData());
+            pictures = int(file.ID3v2Tag()->frameList("APIC").size());
+            QVERIFY(got.artist.contains("Dos"));
+        } else if (ext == "m4a") {
+            TagLib::MP4::File file(encoded.constData());
+            pictures = int(file.tag()->item("covr").toCoverArtList().size());
+            QCOMPARE(int(file.tag()->item("\251ART").toStringList().size()), 2);
+        } else if (ext == "ogg") {
+            TagLib::Ogg::Vorbis::File file(encoded.constData());
+            pictures = int(file.tag()->pictureList().size());
+            QCOMPARE(int(file.tag()->fieldListMap()["ARTIST"].size()), 2);
+        } else {
+            TagLib::Ogg::Opus::File file(encoded.constData());
+            pictures = int(file.tag()->pictureList().size());
+            QCOMPARE(int(file.tag()->fieldListMap()["ARTIST"].size()), 2);
+        }
+        QCOMPARE(pictures, 2);
+    }
 }
 
 QTEST_GUILESS_MAIN(TestCore)
