@@ -5,7 +5,7 @@
 #define MyAppName "MetaMusic Editor"
 ; La version se puede pasar con:  ISCC.exe /DMyAppVersion=1.2.3 script.iss
 #ifndef MyAppVersion
-  #define MyAppVersion "1.5.1"
+  #define MyAppVersion "1.6.0"
 #endif
 #define MyAppPublisher "MetaMusic Editor"
 #define MyAppExeName "MetaMusicEditor.exe"

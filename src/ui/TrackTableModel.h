@@ -25,6 +25,10 @@ public:
     QVariant headerData(int section, Qt::Orientation orientation,
                         int role = Qt::DisplayRole) const override;
 
+    // Reordena la lista por la columna indicada; la seleccion sigue a sus
+    // pistas. column < 0 deja el orden como esta.
+    void sort(int column, Qt::SortOrder order = Qt::AscendingOrder) override;
+
     void refreshRow(int row);
     void refreshAll();
 

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(MetaMusicEditor VERSION 1.5.1 LANGUAGES CXX)
+project(MetaMusicEditor VERSION 1.6.0 LANGUAGES CXX)
 
 if(WIN32)
     enable_language(RC)
@@ -68,6 +68,7 @@ set(MM_SOURCES
     src/musicbrainz/MusicBrainzClient.cpp
     src/musicbrainz/MusicBrainzService.cpp
     src/ui/TrackTableModel.cpp
+    src/ui/AdaptiveLayout.cpp
     src/ui/TrackEditorWidget.cpp
     src/ui/UiTheme.cpp
     src/ui/TaskProgressDialog.cpp
@@ -104,6 +105,7 @@ set(MM_HEADERS
     src/musicbrainz/MusicBrainzClient.h
     src/musicbrainz/MusicBrainzService.h
     src/ui/TrackTableModel.h
+    src/ui/AdaptiveLayout.h
     src/ui/TrackEditorWidget.h
     src/ui/UiTheme.h
     src/ui/TaskProgressDialog.h
