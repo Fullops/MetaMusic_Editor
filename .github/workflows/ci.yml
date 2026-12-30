@@ -32,7 +32,17 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=/ucrt64
           cmake --build build
       - name: Pruebas
-        run: ctest --test-dir build --output-on-failure
+        # En Windows el informe de Qt Test no llega a la salida de ctest: si algo
+        # falla, se repite escribiendolo en un archivo y se muestra.
+        run: |
+          if ! ctest --test-dir build --output-on-failure; then
+            export QT_QPA_PLATFORM=offscreen
+            for t in mm_tests mm_gui_tests; do
+              ./build/$t.exe -o $t.txt,txt || true
+              grep -E -A6 "^(FAIL|QFATAL|QWARN)|^Totals" $t.txt || cat $t.txt
+            done
+            exit 1
+          fi
 
   linux:
     runs-on: ubuntu-24.04
