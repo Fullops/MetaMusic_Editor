@@ -1,7 +1,11 @@
 #include "ui/TrackTableModel.h"
 
+#include <QCollator>
 #include <QColor>
 #include <QFont>
+
+#include <algorithm>
+#include <numeric>
 
 TrackTableModel::TrackTableModel(QList<Track> *tracks, QObject *parent)
     : QAbstractTableModel(parent), m_tracks(tracks)
@@ -106,6 +110,44 @@ QVariant TrackTableModel::headerData(int section, Qt::Orientation orientation, i
     case ColAlbum:  return QStringLiteral("Álbum");
     default:        return {};
     }
+}
+
+void TrackTableModel::sort(int column, Qt::SortOrder order)
+{
+    if (!m_tracks || column < 0 || column >= ColCount || m_tracks->size() < 2)
+        return;
+
+    QStringList keys;
+    keys.reserve(m_tracks->size());
+    for (int row = 0; row < m_tracks->size(); ++row)
+        keys << data(index(row, column), Qt::DisplayRole).toString();
+
+    QCollator collator;
+    collator.setCaseSensitivity(Qt::CaseInsensitive);
+    collator.setNumericMode(true); // «2» antes que «10»
+    QList<int> source(m_tracks->size()); // source[fila nueva] = fila anterior
+    std::iota(source.begin(), source.end(), 0);
+    std::stable_sort(source.begin(), source.end(), [&](int a, int b) {
+        const int cmp = collator.compare(keys.at(a), keys.at(b));
+        return order == Qt::AscendingOrder ? cmp < 0 : cmp > 0;
+    });
+
+    emit layoutAboutToBeChanged({}, QAbstractItemModel::VerticalSortHint);
+    QList<Track> sorted;
+    sorted.reserve(m_tracks->size());
+    QList<int> target(source.size()); // target[fila anterior] = fila nueva
+    for (int row = 0; row < source.size(); ++row) {
+        sorted << m_tracks->at(source.at(row));
+        target[source.at(row)] = row;
+    }
+    const QModelIndexList before = persistentIndexList();
+    QModelIndexList after;
+    after.reserve(before.size());
+    for (const QModelIndex &i : before)
+        after << index(target.at(i.row()), i.column());
+    *m_tracks = std::move(sorted);
+    changePersistentIndexList(before, after);
+    emit layoutChanged({}, QAbstractItemModel::VerticalSortHint);
 }
 
 void TrackTableModel::refreshRow(int row)

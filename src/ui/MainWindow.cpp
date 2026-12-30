@@ -159,6 +159,16 @@ void MainWindow::buildUi()
     m_table->setColumnWidth(TrackTableModel::ColFile, 190);
     m_table->setColumnWidth(TrackTableModel::ColArtist, 150);
     m_table->setColumnWidth(TrackTableModel::ColAlbum, 150);
+    // Pulsar el nombre de una columna ordena; al pulsar otra vez se invierte.
+    // Sin indicador inicial para respetar el orden en que se cargan las pistas.
+    m_table->horizontalHeader()->setSortIndicator(-1, Qt::AscendingOrder);
+    m_table->setSortingEnabled(true);
+    connect(m_model, &QAbstractItemModel::layoutChanged, this, [this]() {
+        rebuildCounts(); // los indicadores por fila cambian de posicion
+        refreshEditor();
+        if (currentRow() >= 0)
+            m_table->scrollTo(m_model->index(currentRow(), TrackTableModel::ColFile));
+    });
     m_table->setToolTip(QStringLiteral("Arrastra archivos o carpetas de audio aquí, o usa «Añadir archivos…».\n"
                                        "Selecciona una pista para editarla; selecciona varias (Ctrl/Mayús) para convertir solo la selección.\n"
                                        "Suprimir: quita las pistas seleccionadas de la lista (no borra archivos).\n"
@@ -175,13 +185,13 @@ void MainWindow::buildUi()
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setWidget(m_editor);
-    scroll->setMinimumWidth(440);
+    scroll->setMinimumWidth(560); // caben comentario y letra junto a la portada
 
     splitter->addWidget(m_table);
     splitter->addWidget(scroll);
     splitter->setStretchFactor(0, 3);
     splitter->setStretchFactor(1, 2);
-    splitter->setSizes({ 800, 520 });
+    splitter->setSizes({ 740, 600 });
     setCentralWidget(splitter);
 
     connect(m_table->selectionModel(), &QItemSelectionModel::selectionChanged,
@@ -640,6 +650,7 @@ void MainWindow::appendPaths(const QStringList &paths)
             m_tracks.append(t);
         m_model->endAppendRows();
         rebuildCounts();
+        applySortOrder();
         markProjectDirty();
         m_table->resizeColumnToContents(TrackTableModel::ColState);
 
@@ -702,6 +713,7 @@ void MainWindow::finishImport(const ImportResult &result)
             m_tracks.append(t);
         m_model->endAppendRows();
         rebuildCounts();
+        applySortOrder();
         markProjectDirty();
         m_table->resizeColumnToContents(TrackTableModel::ColState);
         showStatus(result.cancelled
@@ -880,6 +892,17 @@ void MainWindow::applyFlagDelta(quint8 flags, int delta)
     if (flags & FlagModified) m_counts.modified += delta;
     if (flags & FlagConverted) m_counts.converted += delta;
     if (flags & FlagMbUndo) m_counts.mbUndo += delta;
+}
+
+void MainWindow::applySortOrder()
+{
+    const QHeaderView *header = m_table->horizontalHeader();
+    m_model->sort(header->sortIndicatorSection(), header->sortIndicatorOrder());
+}
+
+void MainWindow::resetSortIndicator()
+{
+    m_table->horizontalHeader()->setSortIndicator(-1, Qt::AscendingOrder);
 }
 
 void MainWindow::rebuildCounts()
@@ -1503,6 +1526,7 @@ void MainWindow::onClearList()
     m_lastEditorRow = -2;
     m_tracks.clear();
     m_rowFlags.clear();
+    resetSortIndicator();
     m_counts = Counts();
     m_model->refreshAll();
     refreshEditor();
@@ -1721,6 +1745,7 @@ void MainWindow::replaceTracks(QList<Track> tracks, int selectedRow, const QStri
     m_pendingCoverRow = -1;
     m_lastEditorRow = -2;
     m_tracks = std::move(tracks);
+    resetSortIndicator(); // un proyecto conserva su propio orden
     m_project->setState(projectPath, dirty);
     if (m_editor)
         m_editor->clearCoverCache();

@@ -29,6 +29,11 @@
     <binary>MetaMusicEditor</binary>
   </provides>
   <releases>
+    <release version="1.6.0" date="2026-12-30">
+      <description>
+        <p>La lista de pistas se ordena al pulsar el nombre de una columna. Pulsar sobre la portada permite cambiarla. La portada se muestra junto al comentario y la letra, sin tener que desplazar el panel.</p>
+      </description>
+    </release>
     <release version="1.5.1" date="2026-12-29">
       <description>
         <p>Botones para restaurar el valor original en todos los campos, incluidos comentario, letra y portada, también tras editar a mano una conversión. Menú Ayuda con «Acerca de» y la versión. Texto de la barra de estado legible con tema oscuro. Al convertir de formato se conservan la contraportada y los valores múltiples.</p>

@@ -129,6 +129,8 @@ private:
     quint8 trackFlags(const Track &t) const;
     void applyFlagDelta(quint8 flags, int delta);
     void rebuildCounts();
+    void applySortOrder();   // reaplica la columna elegida
+    void resetSortIndicator();
 
     // Proyecto / recuperacion / importacion.
     void startImport(const QList<ImportCandidate> &candidates);

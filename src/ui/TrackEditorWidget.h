@@ -41,6 +41,10 @@ public:
     // botones de icono y las alturas de los campos de texto.
     void applyAppearance();
 
+protected:
+    // Un clic sobre la portada abre el selector de imagen.
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 signals:
     void fieldEdited(Field field, const QString &value);
     void numberEdited(Field field, int value);
