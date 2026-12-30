@@ -149,6 +149,7 @@ private slots:
     void writePreservesOtherFormats_data();
     void writePreservesOtherFormats();
     void destinationsNeverClobber();
+    void revertRestoresOriginal();
     void conversionKeepsExtras();
     void configTransfer();
     void correctionsTransfer();
@@ -2467,6 +2468,41 @@ void TestCore::conversionKeepsExtras()
         }
         QCOMPARE(pictures, 2);
     }
+}
+
+void TestCore::revertRestoresOriginal()
+{
+    Track t;
+    t.original.title = QStringLiteral("夜");
+    t.original.lyrics = QStringLiteral("letra");
+    t.original.year = 2020;
+    t.current = t.original;
+
+    // Conversion y despues edicion manual: se vuelve al valor original.
+    t.current.title = QStringLiteral("yoru (mix)");
+    t.converted = true;
+    t.current.lyrics.clear();
+    t.current.year = 1999;
+    QVERIFY(TrackUtil::fieldChanged(t, Field::Title));
+    QVERIFY(TrackUtil::fieldChanged(t, Field::Year));
+    QVERIFY(!TrackUtil::fieldChanged(t, Field::Artist));
+
+    TrackUtil::revertField(t, Field::Title);
+    TrackUtil::revertField(t, Field::Lyrics);
+    TrackUtil::revertField(t, Field::Year);
+    QCOMPARE(t.current.title, t.original.title);
+    QCOMPARE(t.current.lyrics, t.original.lyrics);
+    QCOMPARE(t.current.year, 2020);
+    QVERIFY(!t.converted);
+    QVERIFY(!t.isModified());
+
+    t.current.cover = QByteArray("x");
+    t.coverStored = t.coverDirty = true;
+    t.invalidateCache();
+    QVERIFY(t.isModified());
+    TrackUtil::revertCover(t);
+    QVERIFY(!t.coverStored && t.current.cover.isEmpty());
+    QVERIFY(!t.isModified());
 }
 
 QTEST_GUILESS_MAIN(TestCore)

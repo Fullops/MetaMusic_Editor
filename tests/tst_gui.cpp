@@ -143,6 +143,7 @@ private slots:
     void converterValidation();
     void convertFlow();
     void saveTwice();
+    void restoreFieldsAndAbout();
     void projectSaveLoadAndRecovery();
     void lazyCoverInEditor();
     void largeListPerformance();
@@ -1597,6 +1598,59 @@ void TestGui::backgroundImport()
     QVERIFY(w.isProjectDirty());
     QVERIFY(w.windowTitle().contains(QLatin1Char('*')));
     QCoreApplication::processEvents();
+}
+
+void TestGui::restoreFieldsAndAbout()
+{
+    QTemporaryDir dir;
+    const QString src = copyFixture(QStringLiteral("Lemon.flac"), dir.path());
+    QVERIFY(!src.isEmpty());
+
+    MainWindow w;
+    w.resize(1280, 900);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    w.appendPaths({ src });
+
+    auto *title = w.findChild<QLineEdit *>(QStringLiteral("edit_title"));
+    auto *lyrics = w.findChild<QPlainTextEdit *>(QStringLiteral("lyricsEdit"));
+    QVERIFY(title && lyrics);
+    const auto revertFor = [&w](const QString &tip) -> QToolButton * {
+        for (QToolButton *b : w.findChildren<QToolButton *>(QStringLiteral("revertButton"))) {
+            if (b->toolTip().contains(tip))
+                return b;
+        }
+        return nullptr;
+    };
+    QToolButton *revertTitle = revertFor(QStringLiteral("«Título»"));
+    QToolButton *revertLyrics = revertFor(QStringLiteral("«Letra»"));
+    QVERIFY(revertTitle && revertLyrics);
+    QVERIFY(!revertTitle->isVisible());
+
+    const QString before = title->text();
+    title->setFocus();
+    QTest::keyClick(title, Qt::Key_End);
+    QTest::keyClicks(title, QStringLiteral(" x"));
+    lyrics->setPlainText(QStringLiteral("otra letra"));
+    QVERIFY(revertTitle->isVisible());
+    QVERIFY(revertLyrics->isVisible());
+    revertTitle->click();
+    revertLyrics->click();
+    QCOMPARE(title->text(), before);
+    QVERIFY(!revertTitle->isVisible());
+    QVERIFY(!revertLyrics->isVisible());
+
+    QAction *about = findActionByName(&w, QStringLiteral("actionAbout"));
+    QVERIFY(about);
+    QString shown;
+    QTimer::singleShot(100, &w, [&shown]() {
+        if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+            shown = box->text();
+            box->accept();
+        }
+    });
+    about->trigger();
+    QTRY_VERIFY(shown.contains(QApplication::applicationVersion()));
 }
 
 QTEST_MAIN(TestGui)

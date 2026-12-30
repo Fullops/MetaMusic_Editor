@@ -139,6 +139,8 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
         lbl->setBuddy(m_year);
         grid->addWidget(lbl, row, 0);
         grid->addWidget(m_year, row, 1);
+        m_yearRevert = makeRevertButton(Field::Year);
+        grid->addWidget(m_yearRevert, row, 2, Qt::AlignRight);
         connect(m_year, &QSpinBox::valueChanged, this, [this](int v) {
             if (!m_loading && m_hasTrack)
                 emit numberEdited(Field::Year, v);
@@ -170,7 +172,9 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
         h->addStretch(1);
         lbl->setBuddy(m_track);
         grid->addWidget(lbl, row, 0);
-        grid->addWidget(box, row, 1, 1, 2);
+        grid->addWidget(box, row, 1);
+        m_trackRevert = makeRevertButton(Field::Track);
+        grid->addWidget(m_trackRevert, row, 2, Qt::AlignRight);
         connect(m_track, &QSpinBox::valueChanged, this, [this](int v) {
             if (!m_loading && m_hasTrack)
                 emit numberEdited(Field::Track, v);
@@ -206,7 +210,9 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
         h->addStretch(1);
         lbl->setBuddy(m_disc);
         grid->addWidget(lbl, row, 0);
-        grid->addWidget(box, row, 1, 1, 2);
+        grid->addWidget(box, row, 1);
+        m_discRevert = makeRevertButton(Field::Disc);
+        grid->addWidget(m_discRevert, row, 2, Qt::AlignRight);
         connect(m_disc, &QSpinBox::valueChanged, this, [this](int v) {
             if (!m_loading && m_hasTrack)
                 emit numberEdited(Field::Disc, v);
@@ -246,8 +252,7 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
             "Comentario en texto libre Unicode. Se guarda como COMM (MP3/WAV), COMMENT (FLAC/OGG/Opus) o ©cmt (M4A/MP4)."));
         m_commentConvert = makeSmallButton(QStringLiteral("あ→A"), QStringLiteral("convertButton"),
                                            QStringLiteral("Convertir este campo a romaji"));
-        m_commentRevert = makeSmallButton(QString(), QStringLiteral("revertButton"),
-                                          QStringLiteral("Restaurar el valor anterior a la conversión"));
+        m_commentRevert = makeRevertButton(Field::Comment);
         auto *btns = makeButtonBox(m_commentConvert, m_commentRevert);
         lbl->setBuddy(m_commentEdit);
         textLayout->addWidget(lbl);
@@ -266,9 +271,6 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
         connect(m_commentConvert, &QToolButton::clicked, this, [this]() {
             emit convertFieldRequested(Field::Comment);
         });
-        connect(m_commentRevert, &QToolButton::clicked, this, [this]() {
-            emit revertFieldRequested(Field::Comment);
-        });
     }
     textLayout->addSpacing(4);
     {
@@ -285,6 +287,8 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
         lbl->setBuddy(m_lyricsEdit);
         textLayout->addWidget(lbl);
         textLayout->addWidget(m_lyricsEdit);
+        m_lyricsRevert = makeRevertButton(Field::Lyrics);
+        textLayout->addWidget(m_lyricsRevert, 0, Qt::AlignRight);
         auto *lyricsHint = new QLabel(QStringLiteral(
             "Letra: texto plano UTF-8, una línea por verso (sin etiquetas LRC). Compatible con todos los formatos: "
             "USLT en MP3/WAV, LYRICS en FLAC/OGG/Opus y ©lyr en M4A/MP4."), textGroup);
@@ -311,6 +315,9 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
     m_coverPreview->setText(QStringLiteral("Sin portada"));
     m_coverLoad = new QPushButton(QStringLiteral("Cargar portada…"));
     m_coverClear = new QPushButton(QStringLiteral("Quitar portada"));
+    m_coverRevert = new QPushButton(QStringLiteral("Restaurar portada original"));
+    m_coverRevert->setObjectName(QStringLiteral("coverRevert"));
+    m_coverRevert->setToolTip(QStringLiteral("Recuperar la portada del archivo original"));
     m_coverHint = new QLabel(QStringLiteral("Formatos de imagen: JPG o PNG, hasta 20 MB."), coverGroup);
     m_coverHint->setObjectName(QStringLiteral("coverHint"));
     m_coverHint->setWordWrap(true);
@@ -318,6 +325,7 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
     auto *coverButtons = new QVBoxLayout;
     coverButtons->addWidget(m_coverLoad);
     coverButtons->addWidget(m_coverClear);
+    coverButtons->addWidget(m_coverRevert);
     coverButtons->addWidget(m_coverHint);
     coverButtons->addStretch(1);
     coverLayout->addWidget(m_coverPreview);
@@ -327,6 +335,10 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
     contentLayout->addStretch(1);
 
     connect(m_coverLoad, &QPushButton::clicked, this, &TrackEditorWidget::chooseCover);
+    connect(m_coverRevert, &QPushButton::clicked, this, [this]() {
+        if (m_hasTrack)
+            emit revertCoverRequested();
+    });
     connect(m_coverClear, &QPushButton::clicked, this, [this]() {
         if (m_hasTrack)
             emit coverCleared();
@@ -359,6 +371,24 @@ QToolButton *TrackEditorWidget::makeSmallButton(const QString &text, const QStri
     return b;
 }
 
+QToolButton *TrackEditorWidget::makeRevertButton(Field field)
+{
+    QString tip;
+    QString name = Fields::label(field);
+    if (field == Field::Track) {
+        tip = QStringLiteral("Restaurar el número de pista y el total originales");
+    } else if (field == Field::Disc) {
+        tip = QStringLiteral("Restaurar el número de disco y el total originales");
+    } else {
+        tip = QStringLiteral("Restaurar el valor original de «%1»").arg(name);
+    }
+    QToolButton *button = makeSmallButton(QString(), QStringLiteral("revertButton"), tip);
+    connect(button, &QToolButton::clicked, this, [this, field]() {
+        emit revertFieldRequested(field);
+    });
+    return button;
+}
+
 QWidget *TrackEditorWidget::makeButtonBox(QToolButton *convert, QToolButton *revert)
 {
     auto *box = new QWidget;
@@ -381,8 +411,7 @@ QLineEdit *TrackEditorWidget::addLineRow(QGridLayout *grid, int row, Field field
                          .arg(Fields::label(field)));
     auto *convert = makeSmallButton(QStringLiteral("あ→A"), QStringLiteral("convertButton"),
                                     QStringLiteral("Convertir este campo a romaji"));
-    auto *revert = makeSmallButton(QString(), QStringLiteral("revertButton"),
-                                   QStringLiteral("Restaurar el valor anterior a la conversión"));
+    auto *revert = makeRevertButton(field);
     auto *btns = makeButtonBox(convert, revert);
     lbl->setBuddy(edit);
     grid->addWidget(lbl, row, 0);
@@ -400,9 +429,6 @@ QLineEdit *TrackEditorWidget::addLineRow(QGridLayout *grid, int row, Field field
     });
     connect(convert, &QToolButton::clicked, this, [this, field]() {
         emit convertFieldRequested(field);
-    });
-    connect(revert, &QToolButton::clicked, this, [this, field]() {
-        emit revertFieldRequested(field);
     });
     return edit;
 }
@@ -454,6 +480,10 @@ void TrackEditorWidget::applyAppearance()
     };
     styleIconButton(m_commentConvert);
     styleIconButton(m_commentRevert);
+    styleIconButton(m_lyricsRevert);
+    styleIconButton(m_yearRevert);
+    styleIconButton(m_trackRevert);
+    styleIconButton(m_discRevert);
     for (auto it = m_lines.constBegin(); it != m_lines.constEnd(); ++it) {
         styleIconButton(it.value().convert);
         styleIconButton(it.value().revert);
@@ -472,26 +502,22 @@ void TrackEditorWidget::applyAppearance()
 void TrackEditorWidget::updateButtons(const Track &track)
 {
     m_trackCopy = track;
+    const auto changed = [this, &track](Field field) {
+        return m_hasTrack && TrackUtil::fieldChanged(track, field);
+    };
 
     for (auto it = m_lines.constBegin(); it != m_lines.constEnd(); ++it) {
-        const Field field = static_cast<Field>(it.key());
-        if (!m_hasTrack) {
-            it.value().convert->setVisible(false);
-            it.value().revert->setVisible(false);
-            continue;
-        }
-        const bool jp = hasJapanese(it.value().edit->text());
-        it.value().convert->setVisible(jp);
-        it.value().revert->setVisible(track.preConvert.contains(it.key()));
-        Q_UNUSED(field);
+        it.value().convert->setVisible(m_hasTrack && hasJapanese(it.value().edit->text()));
+        it.value().revert->setVisible(changed(static_cast<Field>(it.key())));
     }
-    if (m_hasTrack) {
-        m_commentConvert->setVisible(hasJapanese(m_commentEdit->toPlainText()));
-        m_commentRevert->setVisible(track.preConvert.contains(static_cast<int>(Field::Comment)));
-    } else {
-        m_commentConvert->setVisible(false);
-        m_commentRevert->setVisible(false);
-    }
+    m_commentConvert->setVisible(m_hasTrack && hasJapanese(m_commentEdit->toPlainText()));
+    m_commentRevert->setVisible(changed(Field::Comment));
+    m_lyricsRevert->setVisible(changed(Field::Lyrics));
+    m_yearRevert->setVisible(changed(Field::Year));
+    m_trackRevert->setVisible(changed(Field::Track) || changed(Field::TrackTotal));
+    m_discRevert->setVisible(changed(Field::Disc) || changed(Field::DiscTotal));
+    // Portada guardada en memoria: distinta de la del archivo original.
+    m_coverRevert->setVisible(m_hasTrack && track.coverStored);
 }
 
 void TrackEditorWidget::setTrack(const Track *track, int index, int total)
