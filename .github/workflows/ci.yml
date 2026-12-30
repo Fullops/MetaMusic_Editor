@@ -23,11 +23,30 @@ jobs:
           install: make tar
           pacboy: >-
             gcc:p cmake:p ninja:p qt6-base:p taglib:p mecab:p ffmpeg:p
+      # Lo que se compila desde el codigo fuente se guarda en cache y solo se
+      # rehace si cambia su script. Los paquetes de MSYS2 ya los guarda
+      # setup-msys2.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: ipadic
+        with:
+          path: |
+            data/ipadic/sys.dic
+            data/ipadic/unk.dic
+            data/ipadic/char.bin
+            data/ipadic/matrix.bin
+          key: windows-ipadic-${{ hashFiles('scripts/build_ipadic.sh') }}
       - name: Diccionario ipadic
+        if: steps.ipadic.outputs.cache-hit != 'true'
         run: |
           export PATH=/ucrt64/libexec/mecab:$PATH
           bash scripts/build_ipadic.sh
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: mecab
+        with:
+          path: build-mecab
+          key: windows-mecab-${{ hashFiles('scripts/build_mecab.sh') }}
       - name: MeCab mantenido
+        if: steps.mecab.outputs.cache-hit != 'true'
         run: bash scripts/build_mecab.sh
       - name: Compilar
         run: |
@@ -51,6 +70,9 @@ jobs:
 
   linux:
     runs-on: ubuntu-24.04
+    env:
+      TAGLIB_VERSION: "2.3.2"
+      TAGLIB_SHA256: cda2d6dac7f12a84e46fbb0907bb1a1ec0679e4722b5237576be5563e295244e
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Dependencias
@@ -59,10 +81,13 @@ jobs:
           sudo apt-get install -y build-essential cmake ninja-build qt6-base-dev qt6-base-dev-tools \
             libmecab-dev mecab mecab-utils libutfcpp-dev zlib1g-dev ffmpeg curl
       # Ubuntu 24.04 solo empaqueta TagLib 1.x.
-      - name: TagLib 2
-        env:
-          TAGLIB_VERSION: "2.3.2"
-          TAGLIB_SHA256: cda2d6dac7f12a84e46fbb0907bb1a1ec0679e4722b5237576be5563e295244e
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: taglib
+        with:
+          path: taglib-dest
+          key: ubuntu-24.04-taglib-${{ env.TAGLIB_SHA256 }}
+      - name: Compilar TagLib 2
+        if: steps.taglib.outputs.cache-hit != 'true'
         run: |
           curl -sL --fail -o taglib.tar.gz "https://github.com/taglib/taglib/archive/refs/tags/v$TAGLIB_VERSION.tar.gz"
           echo "$TAGLIB_SHA256  taglib.tar.gz" | sha256sum -c -
@@ -70,13 +95,32 @@ jobs:
           cmake -S taglib-src -B taglib-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DBUILD_SHARED_LIBS=ON -DBUILD_TESTING=OFF -DBUILD_BINDINGS=OFF -DBUILD_EXAMPLES=OFF
           cmake --build taglib-build
-          sudo cmake --install taglib-build
+          DESTDIR="$PWD/taglib-dest" cmake --install taglib-build
+      - name: Instalar TagLib 2
+        run: |
+          sudo cp -r taglib-dest/. /
           sudo ldconfig
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: ipadic
+        with:
+          path: |
+            data/ipadic/sys.dic
+            data/ipadic/unk.dic
+            data/ipadic/char.bin
+            data/ipadic/matrix.bin
+          key: ubuntu-24.04-ipadic-${{ hashFiles('scripts/build_ipadic.sh') }}
       - name: Diccionario ipadic
+        if: steps.ipadic.outputs.cache-hit != 'true'
         run: |
           export PATH=/usr/lib/mecab:$PATH
           bash scripts/build_ipadic.sh
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: mecab
+        with:
+          path: build-mecab
+          key: ubuntu-24.04-mecab-${{ hashFiles('scripts/build_mecab.sh') }}
       - name: MeCab mantenido
+        if: steps.mecab.outputs.cache-hit != 'true'
         run: bash scripts/build_mecab.sh
       - name: Compilar
         run: |
