@@ -685,13 +685,6 @@ void SettingsDialog::applySettingsToUi(const Settings &imported)
     // importada no existe aqui, se conserva la configurada en este equipo.
     if (!s.dictDir.trimmed().isEmpty() && !AppPaths::isValidDictionary(s.dictDir))
         s.dictDir = m_settings.dictDir;
-    // Lo mismo con la ruta de FFmpeg: una ruta de otro equipo que no exista
-    // aqui no debe impedir guardar; se conserva la de este equipo (o automático).
-    if (!s.ffmpegPath.trimmed().isEmpty()) {
-        QString ffErr;
-        if (!Converter::checkFfmpeg(s.ffmpegPath.trimmed(), nullptr, &ffErr))
-            s.ffmpegPath = m_settings.ffmpegPath;
-    }
     m_settings = s;
     if (m_style)
         m_style->setCurrentIndex(qBound(0, static_cast<int>(s.style), 2));

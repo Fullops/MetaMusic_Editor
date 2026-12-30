@@ -217,7 +217,8 @@ QStringList ffmpegArguments(const ConvertOptions &opt)
          << QStringLiteral("-map_chapters") << QStringLiteral("-1");
     const QString t = opt.target.toLower();
     if (t == QLatin1String("mp3")) {
-        args << QStringLiteral("-c:a") << QStringLiteral("libmp3lame");
+        args << QStringLiteral("-c:a") << QStringLiteral("libmp3lame")
+             << QStringLiteral("-id3v2_version") << QStringLiteral("3");
         if (opt.vbr)
             args << QStringLiteral("-q:a") << QString::number(qBound(0, opt.vbrQuality, 9));
         else

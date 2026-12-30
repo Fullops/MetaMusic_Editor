@@ -643,7 +643,7 @@ void TrackEditorWidget::showHelp()
         this, QStringLiteral("Formatos y ayuda de campos"),
         QStringLiteral(
             "Formatos de audio compatibles:\n"
-            "• MP3 (.mp3): etiquetas ID3v2.3 (UTF-16)\n"
+            "• MP3 (.mp3): etiquetas ID3v2.3 (UTF-16; se respeta 2.4 si el archivo ya lo usa)\n"
             "• FLAC (.flac): Vorbis comments\n"
             "• WAV (.wav): chunk ID3v2\n"
             "• OGG Vorbis (.ogg) y Opus (.opus): Vorbis comments\n"

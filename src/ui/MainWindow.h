@@ -172,6 +172,8 @@ private:
 
     ExportNaming namingFromSettings() const;
     void rememberNaming(const ExportNaming &naming);
+    // Rutas de los archivos cargados: nunca pueden usarse como destino.
+    QSet<QString> loadedOriginals() const;
     bool buildDestinationItems(const QList<int> &rows, const QList<TrackFields> &fieldSets,
                                const QList<QStringList> &notes, const QList<QStringList> &warnings,
                                const ExportNaming &naming, QList<ExportItem> *items) const;

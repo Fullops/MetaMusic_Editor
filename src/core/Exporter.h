@@ -100,10 +100,16 @@ QString relativeFolderFor(const TrackFields &fields, const QString &sourcePath,
 QString destinationFor(const QString &sourcePath, const QString &rootDir,
                        const TrackFields &fields, const ExportNaming &naming);
 
+// Clave para comparar rutas (en Windows no distingue mayusculas).
+QString pathKey(const QString &path);
+
 // Aplica la politica de colisiones. Devuelve la ruta final o cadena vacia si
-// la pista debe omitirse. Nunca devuelve la misma ruta que el original.
+// la pista debe omitirse. Nunca devuelve la misma ruta que el original, ni una
+// de 'originals' (claves pathKey de las pistas cargadas), ni repite un destino
+// ya entregado en el lote ('reserved' guarda claves pathKey).
 QString resolveDestination(const QString &candidate, const QString &sourcePath,
-                           int collision, QSet<QString> &reserved);
+                           int collision, QSet<QString> &reserved,
+                           const QSet<QString> &originals = {});
 
 // Compara los campos deseados con los releidos del archivo escrito.
 QStringList verifyFields(const TrackFields &want, const TrackFields &got);

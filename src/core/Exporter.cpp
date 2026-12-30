@@ -343,34 +343,49 @@ QString destinationFor(const QString &sourcePath, const QString &rootDir,
     return QDir::cleanPath(QDir(dir).filePath(fileNameFor(fields, sourcePath, naming)));
 }
 
-QString resolveDestination(const QString &candidate, const QString &sourcePath,
-                           int collision, QSet<QString> &reserved)
+QString pathKey(const QString &path)
 {
+    const QString clean = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+#ifdef Q_OS_WIN
+    return clean.toCaseFolded();
+#else
+    return clean;
+#endif
+}
+
+QString resolveDestination(const QString &candidate, const QString &sourcePath,
+                           int collision, QSet<QString> &reserved,
+                           const QSet<QString> &originals)
+{
+    if (candidate.isEmpty())
+        return {};
+    const bool overwrite = collision == 2;
+    // Destinos prohibidos con cualquier politica.
+    const auto blocked = [&](const QString &p) {
+        const QString key = pathKey(p);
+        return reserved.contains(key) || originals.contains(key) || samePath(p, sourcePath);
+    };
     const auto available = [&](const QString &p) {
-        return !p.isEmpty() && !QFileInfo::exists(p) && !reserved.contains(p) && !samePath(p, sourcePath);
+        return !blocked(p) && (overwrite || !QFileInfo::exists(p));
+    };
+    const auto take = [&](const QString &p) {
+        const QString clean = QDir::cleanPath(QFileInfo(p).absoluteFilePath());
+        reserved.insert(pathKey(clean));
+        return clean;
     };
 
-    if (collision == 2) { // sobrescribir (nunca el original)
-        if (samePath(candidate, sourcePath))
-            return {}; // no se puede: se trata como omitido
-        const QString p = QDir::cleanPath(QFileInfo(candidate).absoluteFilePath());
-        reserved.insert(p);
-        return p;
-    }
-    if (available(candidate)) {
-        const QString p = QDir::cleanPath(QFileInfo(candidate).absoluteFilePath());
-        reserved.insert(p);
-        return p;
-    }
+    if (overwrite && samePath(candidate, sourcePath))
+        return {}; // no se puede sobrescribir el original: se omite
+    if (available(candidate))
+        return take(candidate);
     if (collision == 1) // omitir
         return {};
-    // renombrar con (2), (3)...
+    // renombrar con (2), (3)... Tambien al sobrescribir cuando el destino es
+    // el original de otra pista o ya lo usa otra pista del mismo lote.
     for (int n = 2; n < 100000; ++n) {
         const QString p = numberedPath(candidate, n);
-        if (available(p)) {
-            reserved.insert(p);
-            return p;
-        }
+        if (available(p))
+            return take(p);
     }
     return {};
 }

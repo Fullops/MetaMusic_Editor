@@ -2028,6 +2028,15 @@ void MainWindow::rememberNaming(const ExportNaming &naming)
     m_settings.collision = naming.collision;
 }
 
+QSet<QString> MainWindow::loadedOriginals() const
+{
+    QSet<QString> keys;
+    keys.reserve(m_tracks.size());
+    for (const Track &t : m_tracks)
+        keys.insert(Export::pathKey(t.filePath));
+    return keys;
+}
+
 bool MainWindow::buildDestinationItems(const QList<int> &rows, const QList<TrackFields> &fieldSets,
                                        const QList<QStringList> &notesList,
                                        const QList<QStringList> &warningsList,
@@ -2036,10 +2045,11 @@ bool MainWindow::buildDestinationItems(const QList<int> &rows, const QList<Track
     if (!items || rows.size() != fieldSets.size())
         return false;
     QSet<QString> reserved;
+    const QSet<QString> originals = loadedOriginals();
     for (int i = 0; i < rows.size(); ++i) {
         const Track &t = m_tracks.at(rows.at(i));
         const QString candidate = Export::destinationFor(t.filePath, t.rootDir, fieldSets.at(i), naming);
-        const QString dest = Export::resolveDestination(candidate, t.filePath, naming.collision, reserved);
+        const QString dest = Export::resolveDestination(candidate, t.filePath, naming.collision, reserved, originals);
         ExportItem item;
         item.sourcePath = t.filePath;
         item.suffix = t.suffix;
@@ -2184,13 +2194,14 @@ void MainWindow::onConvertFormat()
 
     naming.outputSuffix = Converter::outputExtension(target);
     QSet<QString> reserved;
+    const QSet<QString> originals = loadedOriginals();
     QList<ConvertItem> items;
     for (int row : rows) {
         if (row < 0 || row >= m_tracks.size())
             continue;
         const Track &t = m_tracks.at(row);
         const QString candidate = Export::destinationFor(t.filePath, t.rootDir, t.current, naming);
-        const QString dest = Export::resolveDestination(candidate, t.filePath, naming.collision, reserved);
+        const QString dest = Export::resolveDestination(candidate, t.filePath, naming.collision, reserved, originals);
         ConvertItem item;
         item.sourcePath = t.filePath;
         item.destPath = dest;

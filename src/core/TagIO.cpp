@@ -10,6 +10,8 @@
 #include <taglib/tbytevector.h>
 #include <taglib/tiostream.h>
 #include <taglib/mpegfile.h>
+#include <taglib/apetag.h>
+#include <taglib/id3v1tag.h>
 #include <taglib/id3v2tag.h>
 #include <taglib/id3v2header.h>
 #include <taglib/id3v2frame.h>
@@ -254,6 +256,60 @@ void writeId3v2MbIds(TagLib::ID3v2::Tag *tag, const TrackFields &f)
     addTxxx(kMbIdTxxxReleaseGroup, f.mbReleaseGroupId);
 }
 
+// Comentarios/letras que otros programas usan para datos internos.
+bool isTechnicalDescription(const QString &d)
+{
+    return d.startsWith(QLatin1String("iTun"), Qt::CaseInsensitive)
+        || d.startsWith(QLatin1String("MusicMatch_"), Qt::CaseInsensitive);
+}
+
+// El frame COMM/USLT que la aplicacion muestra: el de descripcion vacia y, si
+// no hay, el primero que no sea tecnico.
+template <class FrameT>
+FrameT *mainTextFrame(TagLib::ID3v2::Tag *tag, const char *id)
+{
+    FrameT *fallback = nullptr;
+    for (TagLib::ID3v2::Frame *frame : tag->frameList(id)) {
+        auto *f = dynamic_cast<FrameT *>(frame);
+        if (!f)
+            continue;
+        const QString d = fromTag(f->description());
+        if (d.isEmpty())
+            return f;
+        if (!fallback && !isTechnicalDescription(d))
+            fallback = f;
+    }
+    return fallback;
+}
+
+// La imagen que la aplicacion muestra: la portada frontal o, si no hay, la primera.
+TagLib::ID3v2::AttachedPictureFrame *mainPictureFrame(TagLib::ID3v2::Tag *tag)
+{
+    TagLib::ID3v2::AttachedPictureFrame *fallback = nullptr;
+    for (TagLib::ID3v2::Frame *frame : tag->frameList("APIC")) {
+        auto *pic = dynamic_cast<TagLib::ID3v2::AttachedPictureFrame *>(frame);
+        if (!pic || pic->picture().isEmpty())
+            continue;
+        if (pic->type() == TagLib::ID3v2::AttachedPictureFrame::FrontCover)
+            return pic;
+        if (!fallback)
+            fallback = pic;
+    }
+    return fallback;
+}
+
+bool coverDiffers(const TrackFields &old, const TrackFields &f)
+{
+    return old.cover != f.cover || (!f.cover.isEmpty() && cleanCoverMime(f.coverMime) != old.coverMime);
+}
+
+bool mbIdsDiffer(const TrackFields &a, const TrackFields &b)
+{
+    return a.mbRecordingId != b.mbRecordingId || a.mbReleaseTrackId != b.mbReleaseTrackId
+        || a.mbReleaseId != b.mbReleaseId || a.mbArtistId != b.mbArtistId
+        || a.mbAlbumArtistId != b.mbAlbumArtistId || a.mbReleaseGroupId != b.mbReleaseGroupId;
+}
+
 void readId3v2(TagLib::ID3v2::Tag *tag, TrackFields &f, bool includeCover)
 {
     if (!tag)
@@ -273,8 +329,10 @@ void readId3v2(TagLib::ID3v2::Tag *tag, TrackFields &f, bool includeCover)
     f.albumArtist = frameText("TPE2");
     f.composer = frameText("TCOM");
     f.genre = frameText("TCON").trimmed();
-    f.comment = frameText("COMM");
-    f.lyrics = frameText("USLT");
+    if (auto *c = mainTextFrame<TagLib::ID3v2::CommentsFrame>(tag, "COMM"))
+        f.comment = fromTag(c->text());
+    if (auto *l = mainTextFrame<TagLib::ID3v2::UnsynchronizedLyricsFrame>(tag, "USLT"))
+        f.lyrics = fromTag(l->text());
     QString date = frameText("TDRC");
     if (date.isEmpty())
         date = frameText("TYER");
@@ -283,30 +341,45 @@ void readId3v2(TagLib::ID3v2::Tag *tag, TrackFields &f, bool includeCover)
     parseNumberPair(frameText("TPOS"), f.disc, f.discTotal);
 
     if (includeCover) {
-        const auto apicIt = tag->frameListMap().find(TagLib::ByteVector("APIC", 4));
-        if (apicIt != tag->frameListMap().end()) {
-            for (TagLib::ID3v2::Frame *frame : apicIt->second) {
-                auto *pic = dynamic_cast<TagLib::ID3v2::AttachedPictureFrame *>(frame);
-                if (!pic || pic->picture().isEmpty())
-                    continue;
-                const bool front = (pic->type() == TagLib::ID3v2::AttachedPictureFrame::FrontCover);
-                if (front || f.cover.isEmpty()) {
-                    f.cover = fromBV(pic->picture());
-                    f.coverMime = cleanCoverMime(fromTag(pic->mimeType()));
-                }
-                if (front)
-                    break;
-            }
+        if (auto *pic = mainPictureFrame(tag)) {
+            f.cover = fromBV(pic->picture());
+            f.coverMime = cleanCoverMime(fromTag(pic->mimeType()));
         }
     }
 
     readId3v2MbIds(tag, f);
 }
 
-void writeId3v2(TagLib::ID3v2::Tag *tag, const TrackFields &f)
+// Sustituye el texto del comentario/letra que se muestra; al borrarlo se quitan
+// todos salvo los tecnicos.
+template <class FrameT>
+void writeMainText(TagLib::ID3v2::Tag *tag, const char *id, const QString &value)
+{
+    if (value.isEmpty()) {
+        const TagLib::ID3v2::FrameList frames = tag->frameList(id); // copia: se borra al recorrer
+        for (TagLib::ID3v2::Frame *frame : frames) {
+            auto *f = dynamic_cast<FrameT *>(frame);
+            if (f && !isTechnicalDescription(fromTag(f->description())))
+                tag->removeFrame(f, true);
+        }
+        return;
+    }
+    FrameT *frame = mainTextFrame<FrameT>(tag, id);
+    if (!frame) {
+        frame = new FrameT(TagLib::String::UTF16);
+        frame->setLanguage("eng");
+        tag->addFrame(frame);
+    }
+    frame->setTextEncoding(TagLib::String::UTF16);
+    frame->setText(toTag(value));
+}
+
+// Escribe unicamente los campos que difieren de 'old' (lo que hay en el
+// archivo), para no perder nada de lo que la aplicacion no edita.
+void writeId3v2(TagLib::ID3v2::Tag *tag, const TrackFields &old, const TrackFields &f)
 {
     using namespace TagLib;
-    const String::Type enc = String::UTF16; // ID3v2.3: UTF-16 con BOM
+    const String::Type enc = String::UTF16; // UTF-16 con BOM (valido en 2.3 y 2.4)
 
     const auto setText = [tag, enc](const char *id, const QString &value) {
         tag->removeFrames(id);
@@ -317,45 +390,75 @@ void writeId3v2(TagLib::ID3v2::Tag *tag, const TrackFields &f)
         tag->addFrame(frame);
     };
 
-    setText("TIT2", f.title);
-    setText("TPE1", f.artist);
-    setText("TALB", f.album);
-    setText("TPE2", f.albumArtist);
-    setText("TCOM", f.composer);
-    setText("TCON", f.genre);
-    setText("TYER", f.year > 0 ? QString::number(f.year) : QString());
-    setText("TRCK", numberPairText(f.track, f.trackTotal));
-    setText("TPOS", numberPairText(f.disc, f.discTotal));
+    if (f.title != old.title) setText("TIT2", f.title);
+    if (f.artist != old.artist) setText("TPE1", f.artist);
+    if (f.album != old.album) setText("TALB", f.album);
+    if (f.albumArtist != old.albumArtist) setText("TPE2", f.albumArtist);
+    if (f.composer != old.composer) setText("TCOM", f.composer);
+    if (f.genre != old.genre) setText("TCON", f.genre);
+    if (f.year != old.year) {
+        tag->removeFrames("TYER");
+        tag->removeFrames("TDAT");
+        // Al guardar como 2.3, TagLib convierte TDRC en TYER.
+        setText("TDRC", f.year > 0 ? QString::number(f.year) : QString());
+    }
+    if (f.track != old.track || f.trackTotal != old.trackTotal)
+        setText("TRCK", numberPairText(f.track, f.trackTotal));
+    if (f.disc != old.disc || f.discTotal != old.discTotal)
+        setText("TPOS", numberPairText(f.disc, f.discTotal));
 
-    tag->removeFrames("COMM");
-    if (!f.comment.isEmpty()) {
-        auto *frame = new ID3v2::CommentsFrame(enc);
-        frame->setLanguage("eng");
-        frame->setDescription({});
-        frame->setText(toTag(f.comment));
-        tag->addFrame(frame);
+    if (f.comment != old.comment)
+        writeMainText<ID3v2::CommentsFrame>(tag, "COMM", f.comment);
+    if (f.lyrics != old.lyrics)
+        writeMainText<ID3v2::UnsynchronizedLyricsFrame>(tag, "USLT", f.lyrics);
+
+    if (coverDiffers(old, f)) {
+        if (f.cover.isEmpty()) {
+            tag->removeFrames("APIC"); // "Quitar portada": sin imagenes
+        } else {
+            ID3v2::AttachedPictureFrame *frame = mainPictureFrame(tag);
+            if (!frame) {
+                frame = new ID3v2::AttachedPictureFrame();
+                frame->setType(ID3v2::AttachedPictureFrame::FrontCover);
+                tag->addFrame(frame);
+            }
+            frame->setMimeType(toTag(cleanCoverMime(f.coverMime)));
+            frame->setPicture(toBV(f.cover));
+        }
     }
 
-    tag->removeFrames("USLT");
-    if (!f.lyrics.isEmpty()) {
-        auto *frame = new ID3v2::UnsynchronizedLyricsFrame(enc);
-        frame->setLanguage("eng");
-        frame->setDescription({});
-        frame->setText(toTag(f.lyrics));
-        tag->addFrame(frame);
-    }
+    if (mbIdsDiffer(old, f))
+        writeId3v2MbIds(tag, f);
+}
 
-    tag->removeFrames("APIC");
-    if (!f.cover.isEmpty()) {
-        auto *frame = new ID3v2::AttachedPictureFrame();
-        frame->setMimeType(toTag(cleanCoverMime(f.coverMime)));
-        frame->setType(ID3v2::AttachedPictureFrame::FrontCover);
-        frame->setDescription({});
-        frame->setPicture(toBV(f.cover));
-        tag->addFrame(frame);
-    }
+// Mantiene al dia una etiqueta secundaria ya existente (ID3v1, APE, RIFF INFO)
+// para que no contradiga a la principal.
+void syncBasicTag(TagLib::Tag *tag, const TrackFields &old, const TrackFields &f, bool latin1Only)
+{
+    if (!tag)
+        return;
+    const auto text = [latin1Only](const QString &v) {
+        if (latin1Only) {
+            for (const QChar ch : v) {
+                if (ch.unicode() > 0xFF)
+                    return TagLib::String(); // no representable: mejor vacio que basura
+            }
+        }
+        return toTag(v);
+    };
+    if (f.title != old.title) tag->setTitle(text(f.title));
+    if (f.artist != old.artist) tag->setArtist(text(f.artist));
+    if (f.album != old.album) tag->setAlbum(text(f.album));
+    if (f.genre != old.genre) tag->setGenre(text(f.genre));
+    if (f.comment != old.comment) tag->setComment(text(f.comment));
+    if (f.year != old.year) tag->setYear(static_cast<unsigned int>(qMax(0, f.year)));
+    if (f.track != old.track) tag->setTrack(static_cast<unsigned int>(qMax(0, f.track)));
+}
 
-    writeId3v2MbIds(tag, f);
+// Se respeta ID3v2.4 si el archivo ya lo usaba; en otro caso se escribe 2.3.
+TagLib::ID3v2::Version saveVersion(bool hadTag, const TagLib::ID3v2::Tag *tag)
+{
+    return hadTag && tag->header()->majorVersion() == 4 ? TagLib::ID3v2::v4 : TagLib::ID3v2::v3;
 }
 
 // ----------------------------------------------------------------------------
@@ -446,35 +549,54 @@ void readXiph(TagLib::Ogg::XiphComment *tag, const TagLib::List<TagLib::FLAC::Pi
     f.mbReleaseGroupId = xiphGet(tag, kMbIdXiphReleaseGroup);
 }
 
-void writeXiph(TagLib::Ogg::XiphComment *tag, const TrackFields &f)
+void writeXiph(TagLib::Ogg::XiphComment *tag, const TrackFields &old, const TrackFields &f)
 {
-    xiphSet(tag, "TITLE", f.title);
-    xiphSet(tag, "ARTIST", f.artist);
-    xiphSet(tag, "ALBUM", f.album);
-    xiphSet(tag, "ALBUMARTIST", f.albumArtist);
-    xiphSet(tag, "COMPOSER", f.composer);
-    xiphSet(tag, "GENRE", f.genre);
-    xiphSet(tag, "DATE", f.year > 0 ? QString::number(f.year) : QString());
-    xiphSet(tag, "TRACKNUMBER", f.track > 0 ? QString::number(f.track) : QString());
-    xiphSet(tag, "TRACKTOTAL", f.trackTotal > 0 ? QString::number(f.trackTotal) : QString());
-    xiphSet(tag, "DISCNUMBER", f.disc > 0 ? QString::number(f.disc) : QString());
-    xiphSet(tag, "DISCTOTAL", f.discTotal > 0 ? QString::number(f.discTotal) : QString());
-    xiphSet(tag, "COMMENT", f.comment);
-    xiphSet(tag, "LYRICS", f.lyrics);
-    // Las claves alternativas que se leen en lectura se limpian para no dejar
-    // valores contradictorios.
-    xiphSet(tag, "TOTALTRACKS", QString());
-    xiphSet(tag, "TOTALDISCS", QString());
-    xiphSet(tag, "DESCRIPTION", QString());
-    xiphSet(tag, "UNSYNCEDLYRICS", QString());
-    xiphSet(tag, "YEAR", QString());
-
-    xiphSet(tag, kMbIdXiphRecording, f.mbRecordingId);
-    xiphSet(tag, kMbIdXiphReleaseTrack, f.mbReleaseTrackId);
-    xiphSet(tag, kMbIdXiphRelease, f.mbReleaseId);
-    xiphSet(tag, kMbIdXiphArtist, f.mbArtistId);
-    xiphSet(tag, kMbIdXiphAlbumArtist, f.mbAlbumArtistId);
-    xiphSet(tag, kMbIdXiphReleaseGroup, f.mbReleaseGroupId);
+    const auto number = [](int v) { return v > 0 ? QString::number(v) : QString(); };
+    // Solo se tocan los campos que cambian: asi se conservan, por ejemplo, los
+    // varios valores de ARTIST. Al cambiar uno se limpian sus claves
+    // alternativas para no dejar valores contradictorios.
+    if (f.title != old.title) xiphSet(tag, "TITLE", f.title);
+    if (f.artist != old.artist) xiphSet(tag, "ARTIST", f.artist);
+    if (f.album != old.album) xiphSet(tag, "ALBUM", f.album);
+    if (f.albumArtist != old.albumArtist) {
+        xiphSet(tag, "ALBUMARTIST", f.albumArtist);
+        xiphSet(tag, "ALBUM ARTIST", QString());
+    }
+    if (f.composer != old.composer) xiphSet(tag, "COMPOSER", f.composer);
+    if (f.genre != old.genre) xiphSet(tag, "GENRE", f.genre);
+    if (f.year != old.year) {
+        xiphSet(tag, "DATE", number(f.year));
+        xiphSet(tag, "YEAR", QString());
+    }
+    if (f.track != old.track || f.trackTotal != old.trackTotal) {
+        xiphSet(tag, "TRACKNUMBER", number(f.track));
+        xiphSet(tag, "TRACKTOTAL", number(f.trackTotal));
+        xiphSet(tag, "TOTALTRACKS", QString());
+    }
+    if (f.disc != old.disc || f.discTotal != old.discTotal) {
+        xiphSet(tag, "DISCNUMBER", number(f.disc));
+        xiphSet(tag, "DISCTOTAL", number(f.discTotal));
+        xiphSet(tag, "TOTALDISCS", QString());
+    }
+    if (f.comment != old.comment) {
+        // DESCRIPTION solo es el comentario cuando no hay COMMENT.
+        const bool hadComment = !xiphGet(tag, "COMMENT").isEmpty();
+        xiphSet(tag, "COMMENT", f.comment);
+        if (!hadComment || f.comment.isEmpty())
+            xiphSet(tag, "DESCRIPTION", QString());
+    }
+    if (f.lyrics != old.lyrics) {
+        xiphSet(tag, "LYRICS", f.lyrics);
+        xiphSet(tag, "UNSYNCEDLYRICS", QString());
+    }
+    if (mbIdsDiffer(old, f)) {
+        xiphSet(tag, kMbIdXiphRecording, f.mbRecordingId);
+        xiphSet(tag, kMbIdXiphReleaseTrack, f.mbReleaseTrackId);
+        xiphSet(tag, kMbIdXiphRelease, f.mbReleaseId);
+        xiphSet(tag, kMbIdXiphArtist, f.mbArtistId);
+        xiphSet(tag, kMbIdXiphAlbumArtist, f.mbAlbumArtistId);
+        xiphSet(tag, kMbIdXiphReleaseGroup, f.mbReleaseGroupId);
+    }
 }
 
 TagLib::FLAC::Picture *makePicture(const TrackFields &f)
@@ -485,6 +607,43 @@ TagLib::FLAC::Picture *makePicture(const TrackFields &f)
     pic->setDescription({});
     pic->setData(toBV(f.cover));
     return pic;
+}
+
+// Sustituye los datos de la imagen que se muestra, conservando las demas.
+// Devuelve false si no habia ninguna.
+bool replaceMainPicture(const TagLib::List<TagLib::FLAC::Picture *> &pictures, const TrackFields &f)
+{
+    TagLib::FLAC::Picture *target = nullptr;
+    for (TagLib::FLAC::Picture *pic : pictures) {
+        if (!pic || pic->data().isEmpty())
+            continue;
+        if (pic->type() == TagLib::FLAC::Picture::FrontCover) {
+            target = pic;
+            break;
+        }
+        if (!target)
+            target = pic;
+    }
+    if (!target)
+        return false;
+    target->setMimeType(toTag(cleanCoverMime(f.coverMime)));
+    target->setData(toBV(f.cover));
+    target->setWidth(0);
+    target->setHeight(0);
+    target->setColorDepth(0);
+    target->setNumColors(0);
+    return true;
+}
+
+// Portada de Ogg Vorbis y Opus (va dentro del bloque de comentarios).
+void writeOggCover(TagLib::Ogg::XiphComment *tag, const TrackFields &old, const TrackFields &f)
+{
+    if (!coverDiffers(old, f))
+        return;
+    if (f.cover.isEmpty())
+        tag->removeAllPictures();
+    else if (!replaceMainPicture(tag->pictureList(), f))
+        tag->addPicture(makePicture(f));
 }
 
 // ----------------------------------------------------------------------------
@@ -575,7 +734,7 @@ bool isPng(const QByteArray &data)
         && data[1] == 'P' && data[2] == 'N' && data[3] == 'G';
 }
 
-void writeMp4(TagLib::MP4::Tag *tag, const TrackFields &f)
+void writeMp4(TagLib::MP4::Tag *tag, const TrackFields &old, const TrackFields &f)
 {
     using namespace TagLib;
 
@@ -587,42 +746,59 @@ void writeMp4(TagLib::MP4::Tag *tag, const TrackFields &f)
             tag->setItem(k, MP4::Item(StringList(toTag(value))));
     };
 
-    setStr(kMp4Title, f.title);
-    setStr(kMp4Artist, f.artist);
-    setStr(kMp4Album, f.album);
-    setStr("aART", f.albumArtist);
-    setStr(kMp4Composer, f.composer);
-    setStr(kMp4Genre, f.genre);
-    setStr(kMp4Comment, f.comment);
-    setStr(kMp4Lyrics, f.lyrics);
-    setStr(kMp4Day, f.year > 0 ? QString::number(f.year) : QString());
+    // Solo se tocan los atomos cuyo campo cambia.
+    if (f.title != old.title) setStr(kMp4Title, f.title);
+    if (f.artist != old.artist) setStr(kMp4Artist, f.artist);
+    if (f.album != old.album) setStr(kMp4Album, f.album);
+    if (f.albumArtist != old.albumArtist) setStr("aART", f.albumArtist);
+    if (f.composer != old.composer) setStr(kMp4Composer, f.composer);
+    if (f.genre != old.genre) setStr(kMp4Genre, f.genre);
+    if (f.comment != old.comment) setStr(kMp4Comment, f.comment);
+    if (f.lyrics != old.lyrics) setStr(kMp4Lyrics, f.lyrics);
+    if (f.year != old.year) setStr(kMp4Day, f.year > 0 ? QString::number(f.year) : QString());
 
-    if (f.track > 0 || f.trackTotal > 0)
-        tag->setItem("trkn", MP4::Item(f.track, f.trackTotal));
-    else
-        tag->removeItem("trkn");
+    if (f.track != old.track || f.trackTotal != old.trackTotal) {
+        if (f.track > 0 || f.trackTotal > 0)
+            tag->setItem("trkn", MP4::Item(f.track, f.trackTotal));
+        else
+            tag->removeItem("trkn");
+    }
 
-    if (f.disc > 0 || f.discTotal > 0)
-        tag->setItem("disk", MP4::Item(f.disc, f.discTotal));
-    else
-        tag->removeItem("disk");
+    if (f.disc != old.disc || f.discTotal != old.discTotal) {
+        if (f.disc > 0 || f.discTotal > 0)
+            tag->setItem("disk", MP4::Item(f.disc, f.discTotal));
+        else
+            tag->removeItem("disk");
+    }
 
-    if (f.cover.isEmpty()) {
-        tag->removeItem("covr");
-    } else {
-        MP4::CoverArtList list;
-        const MP4::CoverArt::Format format = isPng(f.cover) ? MP4::CoverArt::PNG : MP4::CoverArt::JPEG;
-        list.append(MP4::CoverArt(format, toBV(f.cover)));
-        tag->setItem("covr", MP4::Item(list));
+    if (coverDiffers(old, f)) {
+        if (f.cover.isEmpty()) {
+            tag->removeItem("covr");
+        } else {
+            MP4::CoverArtList list;
+            const MP4::CoverArt::Format format = isPng(f.cover) ? MP4::CoverArt::PNG : MP4::CoverArt::JPEG;
+            list.append(MP4::CoverArt(format, toBV(f.cover)));
+            // Se sustituye la primera imagen; las demas se conservan.
+            const MP4::CoverArtList previous = tag->item("covr").toCoverArtList();
+            bool first = true;
+            for (const MP4::CoverArt &art : previous) {
+                if (!first)
+                    list.append(art);
+                first = false;
+            }
+            tag->setItem("covr", MP4::Item(list));
+        }
     }
 
     // Identificadores de MusicBrainz como atomos libres (compatibles con Picard).
-    setStr(kMbIdMp4Recording, f.mbRecordingId);
-    setStr(kMbIdMp4ReleaseTrack, f.mbReleaseTrackId);
-    setStr(kMbIdMp4Release, f.mbReleaseId);
-    setStr(kMbIdMp4Artist, f.mbArtistId);
-    setStr(kMbIdMp4AlbumArtist, f.mbAlbumArtistId);
-    setStr(kMbIdMp4ReleaseGroup, f.mbReleaseGroupId);
+    if (mbIdsDiffer(old, f)) {
+        setStr(kMbIdMp4Recording, f.mbRecordingId);
+        setStr(kMbIdMp4ReleaseTrack, f.mbReleaseTrackId);
+        setStr(kMbIdMp4Release, f.mbReleaseId);
+        setStr(kMbIdMp4Artist, f.mbArtistId);
+        setStr(kMbIdMp4AlbumArtist, f.mbAlbumArtistId);
+        setStr(kMbIdMp4ReleaseGroup, f.mbReleaseGroupId);
+    }
 }
 
 // ----------------------------------------------------------------------------
@@ -747,17 +923,32 @@ bool write(const QString &path, const QString &suffix, const TrackFields &fields
     if (!QFileInfo::exists(path))
         return fail(error, QStringLiteral("El archivo no existe."));
 
+    // Lo que hay ahora en el archivo: solo se escribira lo que difiera.
+    TrackFields old;
+    if (!read(path, suffix, &old, error, nullptr, true))
+        return false;
+
     try {
         if (ext == QLatin1String("mp3")) {
             TagLib::MPEG::File file(MM_FILE_ARG(path));
             if (!file.isValid())
                 return fail(error, QStringLiteral("No es un MP3 válido."));
+            const bool hadId3v2 = file.hasID3v2Tag();
             TagLib::ID3v2::Tag *tag = file.ID3v2Tag(true);
             if (!tag)
                 return fail(error, QStringLiteral("No se pudo crear la etiqueta ID3v2."));
-            writeId3v2(tag, fields);
-            if (!file.save(TagLib::MPEG::File::ID3v2, TagLib::File::StripOthers,
-                           TagLib::ID3v2::v3, TagLib::File::DoNotDuplicate))
+            const TagLib::ID3v2::Version version = saveVersion(hadId3v2, tag);
+            writeId3v2(tag, old, fields);
+            int tags = TagLib::MPEG::File::ID3v2;
+            if (file.hasID3v1Tag()) {
+                syncBasicTag(file.ID3v1Tag(), old, fields, true);
+                tags |= TagLib::MPEG::File::ID3v1;
+            }
+            if (file.hasAPETag()) {
+                syncBasicTag(file.APETag(), old, fields, false);
+                tags |= TagLib::MPEG::File::APE;
+            }
+            if (!file.save(tags, TagLib::File::StripNone, version, TagLib::File::DoNotDuplicate))
                 return fail(error, QStringLiteral("TagLib no pudo guardar el MP3."));
         } else if (ext == QLatin1String("flac")) {
             TagLib::FLAC::File file(MM_FILE_ARG(path));
@@ -766,10 +957,13 @@ bool write(const QString &path, const QString &suffix, const TrackFields &fields
             TagLib::Ogg::XiphComment *tag = file.xiphComment(true);
             if (!tag)
                 return fail(error, QStringLiteral("No se pudo crear el bloque de comentarios."));
-            writeXiph(tag, fields);
-            file.removePictures();
-            if (!fields.cover.isEmpty())
-                file.addPicture(makePicture(fields));
+            writeXiph(tag, old, fields);
+            if (coverDiffers(old, fields)) {
+                if (fields.cover.isEmpty())
+                    file.removePictures();
+                else if (!replaceMainPicture(file.pictureList(), fields))
+                    file.addPicture(makePicture(fields));
+            }
             if (!file.save())
                 return fail(error, QStringLiteral("TagLib no pudo guardar el FLAC."));
         } else if (ext == QLatin1String("ogg")) {
@@ -779,10 +973,8 @@ bool write(const QString &path, const QString &suffix, const TrackFields &fields
             TagLib::Ogg::XiphComment *tag = file.tag();
             if (!tag)
                 return fail(error, QStringLiteral("El Ogg no tiene bloque de comentarios."));
-            writeXiph(tag, fields);
-            tag->removeAllPictures();
-            if (!fields.cover.isEmpty())
-                tag->addPicture(makePicture(fields));
+            writeXiph(tag, old, fields);
+            writeOggCover(tag, old, fields);
             if (!file.save())
                 return fail(error, QStringLiteral("TagLib no pudo guardar el Ogg."));
         } else if (ext == QLatin1String("opus")) {
@@ -792,10 +984,8 @@ bool write(const QString &path, const QString &suffix, const TrackFields &fields
             TagLib::Ogg::XiphComment *tag = file.tag();
             if (!tag)
                 return fail(error, QStringLiteral("El Opus no tiene bloque de comentarios."));
-            writeXiph(tag, fields);
-            tag->removeAllPictures();
-            if (!fields.cover.isEmpty())
-                tag->addPicture(makePicture(fields));
+            writeXiph(tag, old, fields);
+            writeOggCover(tag, old, fields);
             if (!file.save())
                 return fail(error, QStringLiteral("TagLib no pudo guardar el Opus."));
         } else if (ext == QLatin1String("m4a") || ext == QLatin1String("mp4")) {
@@ -805,18 +995,25 @@ bool write(const QString &path, const QString &suffix, const TrackFields &fields
             TagLib::MP4::Tag *tag = file.tag();
             if (!tag)
                 return fail(error, QStringLiteral("El MP4 no tiene etiqueta."));
-            writeMp4(tag, fields);
+            writeMp4(tag, old, fields);
             if (!file.save())
                 return fail(error, QStringLiteral("TagLib no pudo guardar el M4A."));
         } else if (ext == QLatin1String("wav")) {
             TagLib::RIFF::WAV::File file(MM_FILE_ARG(path));
             if (!file.isValid())
                 return fail(error, QStringLiteral("No es un WAV válido."));
+            const bool hadId3v2 = file.hasID3v2Tag();
             TagLib::ID3v2::Tag *tag = file.ID3v2Tag();
             if (!tag)
                 return fail(error, QStringLiteral("No se pudo preparar la etiqueta ID3v2 del WAV."));
-            writeId3v2(tag, fields);
-            if (!file.save(TagLib::RIFF::WAV::File::ID3v2, TagLib::File::StripOthers, TagLib::ID3v2::v3))
+            const TagLib::ID3v2::Version version = saveVersion(hadId3v2, tag);
+            writeId3v2(tag, old, fields);
+            auto tags = TagLib::RIFF::WAV::File::ID3v2;
+            if (file.hasInfoTag()) {
+                syncBasicTag(file.InfoTag(), old, fields, false);
+                tags = TagLib::RIFF::WAV::File::AllTags;
+            }
+            if (!file.save(tags, TagLib::File::StripNone, version))
                 return fail(error, QStringLiteral("TagLib no pudo guardar el WAV."));
         } else {
             return fail(error, QStringLiteral("Formato no soportado: .%1").arg(ext));

@@ -154,7 +154,8 @@ QJsonObject settingsDocument(const Settings &s)
     }
     {
         QJsonObject o;
-        o.insert(QStringLiteral("ffmpegPath"), s.ffmpegPath);
+        // ffmpegPath no se exporta ni se importa: es la ruta de un programa que
+        // se ejecuta, asi que solo puede elegirla el usuario en este equipo.
         o.insert(QStringLiteral("target"), s.convTarget);
         o.insert(QStringLiteral("profile"), s.convProfile);
         o.insert(QStringLiteral("advanced"), s.convAdvanced);
@@ -261,8 +262,6 @@ bool settingsFromJson(const QJsonObject &root, Settings *io, QString *error)
     if (!groupObject(body, QStringLiteral("conversion"), &o, &present, error))
         return false;
     if (present) {
-        if (!readString(o, QStringLiteral("ffmpegPath"), c.ffmpegPath, QStringLiteral("conversion"), error))
-            return false;
         QString target = c.convTarget;
         if (!readString(o, QStringLiteral("target"), target, QStringLiteral("conversion"), error))
             return false;

@@ -13,6 +13,16 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 
+#include <taglib/attachedpictureframe.h>
+#include <taglib/commentsframe.h>
+#include <taglib/flacfile.h>
+#include <taglib/flacpicture.h>
+#include <taglib/id3v1tag.h>
+#include <taglib/id3v2tag.h>
+#include <taglib/mpegfile.h>
+#include <taglib/textidentificationframe.h>
+#include <taglib/xiphcomment.h>
+
 #include "app/ConfigTransfer.h"
 #include "app/Settings.h"
 #include "core/Converter.h"
@@ -131,6 +141,8 @@ private slots:
     void mbLive();
     void exportAllFormats();
     void exportPreservesOriginalOnError();
+    void writePreservesUntouchedTags();
+    void destinationsNeverClobber();
     void configTransfer();
     void correctionsTransfer();
     void converterOptions();
@@ -432,7 +444,9 @@ void TestCore::destinations()
     QCOMPARE(Export::resolveDestination(collSrc, collSrc, 0, reserved), root + "/a (2).mp3");
     QVERIFY(Export::resolveDestination(collSrc, collSrc, 2, reserved).isEmpty());
     // Sobrescribir un destino distinto si lo permite la politica.
-    QCOMPARE(Export::resolveDestination(cand, collSrc, 2, reserved), cand);
+    // (lote nuevo: dentro de un mismo lote nunca se repite un destino)
+    QSet<QString> otherBatch;
+    QCOMPARE(Export::resolveDestination(cand, collSrc, 2, otherBatch), cand);
 }
 
 void TestCore::mbParser()
@@ -951,12 +965,27 @@ void TestCore::configTransfer()
         if (a.mbAutoApply != b.mbAutoApply) d << QStringLiteral("mbAutoApply");
         if (a.mbDownloadCover != b.mbDownloadCover) d << QStringLiteral("mbDownloadCover");
         if (a.mbWriteIds != b.mbWriteIds) d << QStringLiteral("mbWriteIds");
-        if (a.ffmpegPath != b.ffmpegPath) d << QStringLiteral("ffmpegPath");
         if (a.convTarget != b.convTarget) d << QStringLiteral("convTarget");
         if (a.convProfile != b.convProfile) d << QStringLiteral("convProfile");
         if (a.convAdvanced != b.convAdvanced) d << QStringLiteral("convAdvanced");
         return d.join(QStringLiteral(", "));
     };
+
+    // La ruta de FFmpeg es un programa que se ejecuta: ni se exporta ni se importa.
+    QVERIFY(!body.value(QStringLiteral("conversion")).toObject().contains(QStringLiteral("ffmpegPath")));
+    {
+        QJsonObject conv = body.value(QStringLiteral("conversion")).toObject();
+        conv.insert(QStringLiteral("ffmpegPath"), QStringLiteral("//servidor/recurso/malo.exe"));
+        QJsonObject hostileBody = body;
+        hostileBody.insert(QStringLiteral("conversion"), conv);
+        QJsonObject hostile = doc;
+        hostile.insert(QStringLiteral("settings"), hostileBody);
+        Settings mine;
+        mine.ffmpegPath = QStringLiteral("/mi/ffmpeg");
+        QString e;
+        QVERIFY2(ConfigTransfer::settingsFromJson(hostile, &mine, &e), qPrintable(e));
+        QCOMPARE(mine.ffmpegPath, QStringLiteral("/mi/ffmpeg"));
+    }
 
     // Ida y vuelta en memoria; las rutas locales del destino se conservan.
     Settings target;
@@ -2099,6 +2128,136 @@ void TestCore::projectFileErrors()
     QVERIFY(!ProjectFile::load(badMagic, &dest, nullptr, nullptr, &err));
     QVERIFY(!err.isEmpty());
     QCOMPARE(dest.size(), protectedList.size());
+}
+
+// Guardar un cambio de titulo no debe perder nada de lo que la app no edita.
+void TestCore::writePreservesUntouchedTags()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto wide = [](const QString &p) { return QFile::encodeName(p); };
+    QString err;
+    TrackFields f;
+
+    const QString mp3 = dir.path() + "/a.mp3";
+    QVERIFY(QFile::copy(QStringLiteral(MM_TEST_DATA_DIR "/audio/hanani.mp3"), mp3));
+    QVERIFY(QFile::setPermissions(mp3, QFile::ReadOwner | QFile::WriteOwner));
+    {
+        TagLib::MPEG::File file(wide(mp3).constData());
+        auto *t = file.ID3v2Tag(true);
+        t->removeFrames("COMM");
+        t->removeFrames("APIC");
+        t->removeFrames("TDRC");
+        auto *technical = new TagLib::ID3v2::CommentsFrame(TagLib::String::UTF8);
+        technical->setDescription("iTunNORM");
+        technical->setText("00000A");
+        t->addFrame(technical);
+        auto *comment = new TagLib::ID3v2::CommentsFrame(TagLib::String::UTF8);
+        comment->setText("comentario real");
+        t->addFrame(comment);
+        for (auto type : { TagLib::ID3v2::AttachedPictureFrame::FrontCover,
+                           TagLib::ID3v2::AttachedPictureFrame::BackCover }) {
+            auto *p = new TagLib::ID3v2::AttachedPictureFrame;
+            p->setType(type);
+            p->setMimeType("image/jpeg");
+            p->setPicture(TagLib::ByteVector("\xFF\xD8\xFF\xE0", 4));
+            t->addFrame(p);
+        }
+        auto *date = new TagLib::ID3v2::TextIdentificationFrame("TDRC", TagLib::String::UTF8);
+        date->setText("2020-05-17");
+        t->addFrame(date);
+        auto *artists = new TagLib::ID3v2::TextIdentificationFrame("TPE1", TagLib::String::UTF8);
+        artists->setText(TagLib::StringList({ "Uno", "Dos" }));
+        t->removeFrames("TPE1");
+        t->addFrame(artists);
+        file.ID3v1Tag(true)->setTitle("viejo");
+        QVERIFY(file.save(TagLib::MPEG::File::AllTags, TagLib::File::StripNone, TagLib::ID3v2::v4));
+    }
+    QVERIFY2(TagIO::read(mp3, "mp3", &f, &err), qPrintable(err));
+    QCOMPARE(f.comment, QStringLiteral("comentario real"));
+    f.title = QStringLiteral("nuevo");
+    QVERIFY2(TagIO::write(mp3, "mp3", f, &err), qPrintable(err));
+    {
+        TagLib::MPEG::File file(wide(mp3).constData());
+        auto *t = file.ID3v2Tag();
+        QCOMPARE(int(t->frameList("COMM").size()), 2);
+        QCOMPARE(int(t->frameList("APIC").size()), 2);
+        QCOMPARE(int(t->header()->majorVersion()), 4);
+        QCOMPARE(QString::fromUtf8(t->frameList("TDRC").front()->toString().toCString(true)),
+                 QStringLiteral("2020-05-17"));
+        auto *artists = dynamic_cast<TagLib::ID3v2::TextIdentificationFrame *>(t->frameList("TPE1").front());
+        QVERIFY(artists);
+        QCOMPARE(int(artists->fieldList().size()), 2);
+        QVERIFY(file.hasID3v1Tag());
+        QCOMPARE(QString::fromLatin1(file.ID3v1Tag()->title().toCString()), QStringLiteral("nuevo"));
+    }
+    // Quitar el comentario conserva los datos tecnicos; cambiar el anio persiste.
+    f.comment.clear();
+    f.year = 1999;
+    QVERIFY2(TagIO::write(mp3, "mp3", f, &err), qPrintable(err));
+    TrackFields back;
+    QVERIFY2(TagIO::read(mp3, "mp3", &back, &err), qPrintable(err));
+    QCOMPARE(back.year, 1999);
+    QVERIFY2(back.comment.isEmpty(), qPrintable(back.comment));
+    {
+        TagLib::MPEG::File file(wide(mp3).constData());
+        QCOMPARE(int(file.ID3v2Tag()->frameList("COMM").size()), 1);
+    }
+
+    const QString flac = dir.path() + "/a.flac";
+    QVERIFY(QFile::copy(QStringLiteral(MM_TEST_DATA_DIR "/audio/Lemon.flac"), flac));
+    QVERIFY(QFile::setPermissions(flac, QFile::ReadOwner | QFile::WriteOwner));
+    {
+        TagLib::FLAC::File file(wide(flac).constData());
+        auto *x = file.xiphComment(true);
+        x->addField("ARTIST", "Uno", true);
+        x->addField("ARTIST", "Dos", false);
+        file.removePictures();
+        for (auto type : { TagLib::FLAC::Picture::FrontCover, TagLib::FLAC::Picture::BackCover }) {
+            auto *p = new TagLib::FLAC::Picture;
+            p->setType(type);
+            p->setMimeType("image/jpeg");
+            p->setData(TagLib::ByteVector("\xFF\xD8\xFF\xE0", 4));
+            file.addPicture(p);
+        }
+        QVERIFY(file.save());
+    }
+    QVERIFY2(TagIO::read(flac, "flac", &f, &err), qPrintable(err));
+    f.title = QStringLiteral("nuevo");
+    QVERIFY2(TagIO::write(flac, "flac", f, &err), qPrintable(err));
+    f.cover = QByteArray("\xFF\xD8\xFF\xE1", 4); // nueva portada: la trasera sigue
+    QVERIFY2(TagIO::write(flac, "flac", f, &err), qPrintable(err));
+    QVERIFY2(TagIO::read(flac, "flac", &back, &err), qPrintable(err));
+    QCOMPARE(back.cover, f.cover);
+    {
+        TagLib::FLAC::File file(wide(flac).constData());
+        QCOMPARE(int(file.xiphComment()->fieldListMap()["ARTIST"].size()), 2);
+        QCOMPARE(int(file.pictureList().size()), 2);
+    }
+}
+
+void TestCore::destinationsNeverClobber()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString root = dir.path();
+    const QString a = root + "/a.mp3", b = root + "/b.mp3", out = root + "/out/Song.mp3";
+    const QSet<QString> originals{ Export::pathKey(a), Export::pathKey(b) };
+    for (int collision : { 0, 2 }) {
+        QSet<QString> reserved;
+        QCOMPARE(Export::resolveDestination(out, a, collision, reserved, originals), out);
+        QCOMPARE(Export::resolveDestination(out, b, collision, reserved, originals), root + "/out/Song (2).mp3");
+        // El original de otra pista tampoco se sobrescribe.
+        QCOMPARE(Export::resolveDestination(b, a, collision, reserved, originals), root + "/b (2).mp3");
+    }
+    QSet<QString> skip;
+    QVERIFY(Export::resolveDestination(b, a, 1, skip, originals).isEmpty());
+#ifdef Q_OS_WIN
+    QSet<QString> reserved;
+    Export::resolveDestination(out, a, 0, reserved, originals);
+    QCOMPARE(Export::resolveDestination(root + "/out/song.mp3", b, 0, reserved, originals),
+             root + "/out/song (2).mp3");
+#endif
 }
 
 QTEST_GUILESS_MAIN(TestCore)

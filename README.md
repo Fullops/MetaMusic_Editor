@@ -21,7 +21,7 @@ Los archivos originales **nunca se modifican**: al guardar se crea un archivo nu
 
 ## Características
 
-- **Formatos**: MP3 (ID3v2.3, UTF-16), FLAC (Vorbis comments), WAV (chunk ID3v2), OGG Vorbis,
+- **Formatos**: MP3 (ID3v2.3, UTF-16; se respeta ID3v2.4 si el archivo ya lo usa), FLAC (Vorbis comments), WAV (chunk ID3v2), OGG Vorbis,
   Opus y M4A/MP4 (átomos iTunes).
 - **Edición completa**: título, artista, álbum, álbum artist, compositor, género, año,
   pista/total, disco/total, comentario, letra y portada (JPEG/PNG). El editor muestra ayudas de
@@ -68,7 +68,8 @@ Los archivos originales **nunca se modifican**: al guardar se crea un archivo nu
     `Título`, `Artista - Título`, nombre original, nombre original + sufijo (` [romaji]`),
     `#. Nombre original` o plantilla personalizada.
   - **Vista previa** de las rutas resultantes y política de colisiones: añadir número `(2)`,
-    omitir o sobrescribir (el original nunca se sobrescribe).
+    omitir o sobrescribir (ningún archivo cargado en la lista se sobrescribe nunca, y dos
+    pistas del mismo lote nunca comparten destino: se numera).
   - Los nombres se calculan con los metadatos que se van a escribir en el archivo nuevo (tras
     editar, convertir a romaji o aplicar MusicBrainz); los caracteres no válidos se sustituyen
     por `_` y las carpetas sin dato se omiten.
