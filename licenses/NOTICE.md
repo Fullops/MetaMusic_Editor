@@ -37,7 +37,9 @@ direcciones indicadas. El código fuente de esta aplicación está disponible ba
 
 FFmpeg se ejecuta como proceso externo (no se enlaza con la aplicación) para el conversor de
 formato. En Windows se incluye sin modificar el binario `ffmpeg.exe` de la build «essentials»
-de Gyan, versión 9.1 (licencia GPL-3.0). Código fuente de esa versión:
-https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz; la build y sus bibliotecas se describen en
-https://github.com/GyanD/codexffmpeg/releases/tag/9.1. En Linux se usa el
+de Gyan, versión 9.1 (licencia GPL-3.0), compilada a partir de
+https://github.com/FFmpeg/FFmpeg/commit/74e4393595. Las bibliotecas que enlaza de forma
+estática (x264, x265 y otras) figuran en el README de la build,
+https://github.com/GyanD/codexffmpeg/releases/tag/9.1; su código fuente también forma parte del
+«código fuente correspondiente» que exige la GPL a quien redistribuye el binario. En Linux se usa el
 FFmpeg distribuido con el sistema, con el runtime de KDE (Flatpak) o empaquetado en el AppImage.
