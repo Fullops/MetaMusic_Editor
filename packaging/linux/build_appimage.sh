@@ -3,7 +3,7 @@
 #
 # Requisitos (probado en Ubuntu 24.04; Qt >= 6.4):
 #   sudo apt install build-essential cmake ninja-build qt6-base-dev qt6-base-dev-tools \
-#        libmecab-dev mecab libutfcpp-dev patchelf zlib1g-dev file curl
+#        libmecab-dev mecab make libutfcpp-dev patchelf zlib1g-dev file curl
 #   - El diccionario debe estar compilado en data/ipadic (scripts/build_ipadic.sh).
 #   - Acceso a GitHub para descargar TagLib 2.x, linuxdeploy y linuxdeploy-plugin-qt.
 #
@@ -55,12 +55,17 @@ if [ ! -f "$PREFIX/lib/libtag.so.2" ]; then
     cmake --install "$BUILD/taglib-build"
 fi
 
+# 1b. MeCab mantenido (el de la distribucion es el original sin mantenimiento).
+MECAB_DIR="$BUILD/mecab"
+bash scripts/build_mecab.sh "$MECAB_DIR"
+
 # 2. Aplicacion (el install de CMake en Linux incluye binario, diccionario,
 #    .desktop, metainfo e icono bajo /usr).
 echo "== Compilando la aplicación"
 rm -rf "$BUILD/app-build" "$APPDIR"
 cmake -S . -B "$BUILD/app-build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_PREFIX_PATH="$PREFIX" -DBUILD_TESTING=OFF
+    -DCMAKE_PREFIX_PATH="$PREFIX" -DBUILD_TESTING=OFF \
+    -DMECAB_INCLUDE_DIR="$MECAB_DIR/include" -DMECAB_LIBRARY="$MECAB_DIR/lib/libmecab.so"
 cmake --build "$BUILD/app-build"
 DESTDIR="$APPDIR" cmake --install "$BUILD/app-build" --prefix /usr
 
@@ -89,7 +94,7 @@ chmod +x "$TOOLS/linuxdeploy-x86_64.AppImage" "$TOOLS/linuxdeploy-plugin-qt-x86_
 
 export APPIMAGE_EXTRACT_AND_RUN=1   # construir sin FUSE
 export OUTPUT="MetaMusicEditor-${VERSION}-x86_64.AppImage"
-export LD_LIBRARY_PATH="$PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export LD_LIBRARY_PATH="$PREFIX/lib:$MECAB_DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 ( cd "$ROOT/dist" && "$TOOLS/linuxdeploy-x86_64.AppImage" --appdir "$APPDIR" --plugin qt --output appimage )
 
 echo "AppImage: $ROOT/dist/$OUTPUT"

@@ -7,7 +7,7 @@ Incluye o enlaza los siguientes componentes de terceros:
 |---|---|---|---|
 | Qt 6 (QtCore, QtGui, QtWidgets, plugins) | Interfaz gráfica | LGPL-3.0 (enlace dinámico) | https://www.qt.io/licensing/open-source-lgpl-obligations |
 | TagLib 2.x | Lectura/escritura de etiquetas | LGPL-2.1 o MPL-1.1 (a elección) | `TagLib-COPYING.LGPL.txt`, `TagLib-COPYING.MPL.txt` |
-| MeCab 0.996 | Análisis morfológico japonés | GPL / LGPL / BSD (triple; se usa BSD) | `MeCab-COPYING.txt`, `MeCab-BSD.txt`, `MeCab-LGPL.txt`, `MeCab-GPL.txt` |
+| MeCab 0.996.16 ([fork mantenido](https://github.com/shogo82148/mecab); en Flatpak, AppImage y Windows) | Análisis morfológico japonés | GPL / LGPL / BSD (triple; se usa BSD) | `MeCab-COPYING.txt`, `MeCab-BSD.txt`, `MeCab-LGPL.txt`, `MeCab-GPL.txt` |
 | ipadic 2.7.0 (compilado a UTF-8) | Diccionario de MeCab | Condiciones tipo ICOT (permisiva) | `ipadic-COPYING.txt`, `ipadic-AUTHORS.txt` |
 | zlib (`libz-1.dll`) | Dependencia de TagLib | zlib License | https://zlib.net/zlib_license.html |
 | libiconv (`libiconv-2.dll`) | Dependencia de MeCab | LGPL-2.1 | https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html |
