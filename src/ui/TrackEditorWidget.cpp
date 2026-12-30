@@ -12,6 +12,7 @@
 #include <QImage>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMouseEvent>
 #include <QMessageBox>
 #include <QPainter>
 #include <QPainterPath>
@@ -277,7 +278,9 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
         auto *lbl = new QLabel(Fields::label(Field::Lyrics));
         m_lyricsEdit = new QPlainTextEdit;
         m_lyricsEdit->setObjectName(QStringLiteral("lyricsEdit"));
-        m_lyricsEdit->setFixedHeight(76);
+        // Ocupa el alto que sobre junto a la columna de la portada.
+        m_lyricsEdit->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
+        m_lyricsEdit->setMinimumHeight(76);
         m_lyricsEdit->setTabChangesFocus(true);
         m_lyricsEdit->setPlaceholderText(
             QStringLiteral("Letra en texto plano UTF-8, una línea por verso (cualquier idioma)"));
@@ -286,7 +289,7 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
             "Se guarda como USLT (MP3/WAV), LYRICS (FLAC/OGG/Opus) o ©lyr (M4A/MP4)."));
         lbl->setBuddy(m_lyricsEdit);
         textLayout->addWidget(lbl);
-        textLayout->addWidget(m_lyricsEdit);
+        textLayout->addWidget(m_lyricsEdit, 1);
         m_lyricsRevert = makeRevertButton(Field::Lyrics);
         textLayout->addWidget(m_lyricsRevert, 0, Qt::AlignRight);
         auto *lyricsHint = new QLabel(QStringLiteral(
@@ -302,17 +305,24 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
             emit fieldEdited(Field::Lyrics, m_lyricsEdit->toPlainText());
         });
     }
-    contentLayout->addWidget(textGroup);
+    // Comentario y letra a la izquierda y portada a la derecha, para ver la
+    // portada sin desplazar el panel.
+    auto *bottomRow = new QHBoxLayout;
+    bottomRow->addWidget(textGroup, 1);
+    contentLayout->addLayout(bottomRow);
 
     // ---------------- Portada ----------------
     auto *coverGroup = new QGroupBox(QStringLiteral("Portada"), m_content);
-    auto *coverLayout = new QHBoxLayout(coverGroup);
+    auto *coverLayout = new QVBoxLayout(coverGroup);
     m_coverPreview = new QLabel;
     m_coverPreview->setObjectName(QStringLiteral("coverPreview"));
     m_coverPreview->setFixedSize(220, 220);
     m_coverPreview->setAlignment(Qt::AlignCenter);
     m_coverPreview->setStyleSheet(QStringLiteral("border: 1px dashed #9ca3af; color: #6b7280;"));
     m_coverPreview->setText(QStringLiteral("Sin portada"));
+    m_coverPreview->setCursor(Qt::PointingHandCursor);
+    m_coverPreview->setToolTip(QStringLiteral("Pulsa para elegir otra portada"));
+    m_coverPreview->installEventFilter(this);
     m_coverLoad = new QPushButton(QStringLiteral("Cargar portada…"));
     m_coverClear = new QPushButton(QStringLiteral("Quitar portada"));
     m_coverRevert = new QPushButton(QStringLiteral("Restaurar portada original"));
@@ -322,16 +332,13 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
     m_coverHint->setObjectName(QStringLiteral("coverHint"));
     m_coverHint->setWordWrap(true);
     m_coverHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
-    auto *coverButtons = new QVBoxLayout;
-    coverButtons->addWidget(m_coverLoad);
-    coverButtons->addWidget(m_coverClear);
-    coverButtons->addWidget(m_coverRevert);
-    coverButtons->addWidget(m_coverHint);
-    coverButtons->addStretch(1);
-    coverLayout->addWidget(m_coverPreview);
-    coverLayout->addLayout(coverButtons, 1);
+    coverLayout->addWidget(m_coverPreview, 0, Qt::AlignHCenter);
+    coverLayout->addWidget(m_coverLoad);
+    coverLayout->addWidget(m_coverClear);
+    coverLayout->addWidget(m_coverRevert);
+    coverLayout->addWidget(m_coverHint);
     coverLayout->addStretch(1);
-    contentLayout->addWidget(coverGroup);
+    bottomRow->addWidget(coverGroup);
     contentLayout->addStretch(1);
 
     connect(m_coverLoad, &QPushButton::clicked, this, &TrackEditorWidget::chooseCover);
@@ -496,7 +503,7 @@ void TrackEditorWidget::applyAppearance()
     // Alturas de los textos multilinea proporcionales a la escala de fuente.
     const int lineH = QFontMetrics(QApplication::font()).lineSpacing();
     m_commentEdit->setFixedHeight(qMax(qRound(54 * fs), lineH * 2 + 12));
-    m_lyricsEdit->setFixedHeight(qMax(qRound(76 * fs), lineH * 3 + 16));
+    m_lyricsEdit->setMinimumHeight(qMax(qRound(76 * fs), lineH * 3 + 16));
 }
 
 void TrackEditorWidget::updateButtons(const Track &track)
@@ -687,6 +694,19 @@ void TrackEditorWidget::showHelp()
             "Comentario: texto libre Unicode; COMM (MP3/WAV), COMMENT (FLAC/OGG/Opus) o ©cmt (M4A/MP4).\n"
             "Portada: JPG o PNG, hasta 20 MB.\n\n"
             "Al guardar o convertir siempre se crean archivos nuevos: los originales no se modifican."));
+}
+
+bool TrackEditorWidget::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == m_coverPreview && event->type() == QEvent::MouseButtonRelease) {
+        const auto *mouse = static_cast<QMouseEvent *>(event);
+        if (m_hasTrack && mouse->button() == Qt::LeftButton
+            && m_coverPreview->rect().contains(mouse->position().toPoint())) {
+            chooseCover();
+            return true;
+        }
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 void TrackEditorWidget::chooseCover()

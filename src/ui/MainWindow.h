@@ -26,6 +26,7 @@ class QMenu;
 class QTableView;
 class QThread;
 class QTimer;
+class AdaptiveLayout;
 class TrackEditorWidget;
 class TrackTableModel;
 class ExportWorker;
@@ -129,6 +130,8 @@ private:
     quint8 trackFlags(const Track &t) const;
     void applyFlagDelta(quint8 flags, int delta);
     void rebuildCounts();
+    void applySortOrder();   // reaplica la columna elegida
+    void resetSortIndicator();
 
     // Proyecto / recuperacion / importacion.
     void startImport(const QList<ImportCandidate> &candidates);
@@ -168,6 +171,7 @@ private:
     TrackTableModel *m_model = nullptr;
     QTableView *m_table = nullptr;
     TrackEditorWidget *m_editor = nullptr;
+    AdaptiveLayout *m_layout = nullptr;
     QLabel *m_summaryLabel = nullptr;
     QCheckBox *m_omitReview = nullptr;
     QAction *m_actNewProject = nullptr;

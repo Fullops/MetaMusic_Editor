@@ -18,6 +18,8 @@
 #include <QItemSelectionModel>
 #include <QJsonDocument>
 #include <QLabel>
+#include <QHeaderView>
+#include <QFileDialog>
 #include <QLineEdit>
 #include <QPalette>
 #include <QPlainTextEdit>
@@ -143,6 +145,8 @@ private slots:
     void converterValidation();
     void convertFlow();
     void saveTwice();
+    void compactEditorPanel();
+    void sortColumnsAndClickCover();
     void restoreFieldsAndAbout();
     void projectSaveLoadAndRecovery();
     void lazyCoverInEditor();
@@ -1651,6 +1655,121 @@ void TestGui::restoreFieldsAndAbout()
     });
     about->trigger();
     QTRY_VERIFY(shown.contains(QApplication::applicationVersion()));
+}
+
+void TestGui::sortColumnsAndClickCover()
+{
+    QTemporaryDir dir;
+    const QString a = copyFixture(QStringLiteral("Lemon.flac"), dir.path());
+    const QString b = copyFixture(QStringLiteral("hanani.mp3"), dir.path());
+    const QString c = copyFixture(QStringLiteral("yoru_ni_kakeru.mp3"), dir.path());
+    QVERIFY(!a.isEmpty() && !b.isEmpty() && !c.isEmpty());
+
+    MainWindow w;
+    w.resize(1340, 820);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    w.appendPaths({ c, a, b });
+
+    auto *table = w.findChild<QTableView *>();
+    QVERIFY(table);
+    QAbstractItemModel *model = table->model();
+    const auto names = [model]() {
+        QStringList out;
+        for (int row = 0; row < model->rowCount(); ++row)
+            out << model->index(row, 1).data().toString();
+        return out;
+    };
+    // Sin pulsar nada se respeta el orden de carga.
+    const QStringList loaded = { QStringLiteral("yoru_ni_kakeru.mp3"), QStringLiteral("Lemon.flac"),
+                                 QStringLiteral("hanani.mp3") };
+    QCOMPARE(names(), loaded);
+
+    // Seleccion explicita: selectRow() depende de las teclas que dejen pulsadas
+    // otras pruebas.
+    table->selectionModel()->setCurrentIndex(model->index(1, 0),
+        QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows); // Lemon.flac
+    QHeaderView *header = table->horizontalHeader();
+    const auto clickColumn = [header](int column) {
+        QTest::mouseClick(header->viewport(), Qt::LeftButton, Qt::NoModifier,
+                          QPoint(header->sectionViewportPosition(column) + header->sectionSize(column) / 2,
+                                 header->height() / 2));
+    };
+    const QStringList ascending = { QStringLiteral("hanani.mp3"), QStringLiteral("Lemon.flac"),
+                                    QStringLiteral("yoru_ni_kakeru.mp3") };
+    clickColumn(1);
+    QCOMPARE(names(), ascending);
+    // La seleccion y el editor siguen a la misma pista.
+    QCOMPARE(table->selectionModel()->currentIndex().siblingAtColumn(1).data().toString(),
+             QStringLiteral("Lemon.flac"));
+    auto *title = w.findChild<QLineEdit *>(QStringLiteral("edit_title"));
+    QVERIFY(title);
+    QCOMPARE(title->text(), model->index(1, 2).data().toString());
+
+    clickColumn(1);
+    QStringList descending = ascending;
+    std::reverse(descending.begin(), descending.end());
+    QCOMPARE(names(), descending);
+
+    // Clic en la portada: se abre el selector de imagen.
+    auto *cover = w.findChild<QLabel *>(QStringLiteral("coverPreview"));
+    QVERIFY(cover);
+    QCOMPARE(cover->cursor().shape(), Qt::PointingHandCursor);
+    bool opened = false;
+    QTimer::singleShot(200, &w, [&opened]() {
+        if (auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget())) {
+            opened = true;
+            dialog->reject();
+        }
+    });
+    QTest::mouseClick(cover, Qt::LeftButton);
+    QTRY_VERIFY(opened);
+}
+
+void TestGui::compactEditorPanel()
+{
+    QTemporaryDir dir;
+    const QString a = copyFixture(QStringLiteral("Lemon.flac"), dir.path());
+    const QString b = copyFixture(QStringLiteral("hanani.mp3"), dir.path());
+    QVERIFY(!a.isEmpty() && !b.isEmpty());
+
+    MainWindow w;
+    w.resize(1340, 820);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    w.appendPaths({ a, b });
+
+    auto *table = w.findChild<QTableView *>();
+    auto *panel = w.findChild<QWidget *>(QStringLiteral("editorPanel"));
+    auto *close = w.findChild<QToolButton *>(QStringLiteral("closeEditorPanel"));
+    auto *title = w.findChild<QLineEdit *>(QStringLiteral("edit_title"));
+    QVERIFY(table && panel && close && title);
+    // Ancho suficiente: editor al lado de la lista, sin boton de cerrar.
+    QTRY_VERIFY(panel->isVisible());
+    QVERIFY(!close->isVisible());
+
+    w.resize(900, 700);
+    QTRY_VERIFY(!panel->isVisible()); // toda la ventana para la lista
+
+    const auto clickRow = [table](int row) {
+        const QModelIndex index = table->model()->index(row, 1);
+        QTest::mouseClick(table->viewport(), Qt::LeftButton, Qt::NoModifier,
+                          table->visualRect(index).center());
+    };
+    clickRow(1);
+    QTRY_VERIFY(panel->isVisible());
+    QVERIFY(close->isVisible());
+    QCOMPARE(title->text(), table->model()->index(1, 2).data().toString());
+
+    close->click();
+    QVERIFY(!panel->isVisible());
+    clickRow(0);
+    QVERIFY(panel->isVisible());
+    QCOMPARE(title->text(), table->model()->index(0, 2).data().toString());
+
+    w.resize(1340, 820);
+    QTRY_VERIFY(!close->isVisible());
+    QVERIFY(panel->isVisible());
 }
 
 QTEST_MAIN(TestGui)
