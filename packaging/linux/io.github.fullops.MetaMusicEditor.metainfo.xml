@@ -29,6 +29,11 @@
     <binary>MetaMusicEditor</binary>
   </provides>
   <releases>
+    <release version="1.5.1" date="2026-12-29">
+      <description>
+        <p>Botones para restaurar el valor original en todos los campos, incluidos comentario, letra y portada, también tras editar a mano una conversión. Menú Ayuda con «Acerca de» y la versión. Texto de la barra de estado legible con tema oscuro. Al convertir de formato se conservan la contraportada y los valores múltiples.</p>
+      </description>
+    </release>
     <release version="1.5.0" date="2026-12-29">
       <description>
         <p>Proyectos: guardar/abrir/guardar como (.mmproj) con pistas, metadatos originales y actuales, ediciones, portadas modificadas, estado de conversión y MusicBrainz; título con cambios sin guardar, aviso al cerrar, proyectos recientes y copia de recuperación automática cada 30 s. Rendimiento para listas grandes: portadas bajo demanda (mucho menos memoria con cientos o miles de pistas), detección de japonés sin asignaciones, cachés por pista y contadores incrementales, un solo refresco por selección y lectura en segundo plano con progreso/Cancelar para lotes grandes. FLAC con niveles 0–8.</p>

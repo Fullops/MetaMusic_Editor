@@ -103,4 +103,59 @@ inline bool hasJapaneseInConvertible(const TrackFields &f)
     return false;
 }
 
+inline int *numberField(TrackFields &f, Field field)
+{
+    switch (field) {
+    case Field::Year:       return &f.year;
+    case Field::Track:      return &f.track;
+    case Field::TrackTotal: return &f.trackTotal;
+    case Field::Disc:       return &f.disc;
+    case Field::DiscTotal:  return &f.discTotal;
+    default:                return nullptr;
+    }
+}
+
+// El campo difiere del valor original?
+inline bool fieldChanged(const Track &t, Field field)
+{
+    if (Fields::isText(field))
+        return Fields::text(t.current, field) != Fields::text(t.original, field);
+    TrackFields current = t.current;
+    TrackFields original = t.original;
+    const int *a = numberField(current, field);
+    const int *b = numberField(original, field);
+    return a && b && *a != *b;
+}
+
+// Devuelve el campo a su valor original, venga el cambio de una edicion manual,
+// de la conversion a romaji o de MusicBrainz.
+inline void revertField(Track &t, Field field)
+{
+    if (Fields::isText(field)) {
+        Fields::setText(t.current, field, Fields::text(t.original, field));
+    } else {
+        TrackFields original = t.original;
+        int *target = numberField(t.current, field);
+        const int *source = numberField(original, field);
+        if (target && source)
+            *target = *source;
+    }
+    t.preConvert.remove(static_cast<int>(field));
+    if (t.preConvert.isEmpty()) {
+        t.converted = false;
+        t.warnings.clear();
+    }
+    t.invalidateCache();
+}
+
+// Recupera la portada del archivo de audio (se vuelve a leer bajo demanda).
+inline void revertCover(Track &t)
+{
+    t.current.cover.clear();
+    t.current.coverMime.clear();
+    t.coverStored = false;
+    t.coverDirty = false;
+    t.invalidateCache();
+}
+
 } // namespace TrackUtil

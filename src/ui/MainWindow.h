@@ -80,6 +80,8 @@ private slots:
     void onNumberEdited(Field field, int value);
     void onFieldConvertRequested(Field field);
     void onFieldRevertRequested(Field field);
+    void onCoverRevertRequested();
+    void showAbout();
     void onCoverChanged(const QByteArray &data, const QString &mime);
     void onCoverCleared();
     void onOmitReviewToggled(bool checked);

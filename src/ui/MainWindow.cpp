@@ -195,9 +195,10 @@ void MainWindow::buildUi()
     connect(m_editor, &TrackEditorWidget::revertFieldRequested, this, &MainWindow::onFieldRevertRequested);
     connect(m_editor, &TrackEditorWidget::coverChanged, this, &MainWindow::onCoverChanged);
     connect(m_editor, &TrackEditorWidget::coverCleared, this, &MainWindow::onCoverCleared);
+    connect(m_editor, &TrackEditorWidget::revertCoverRequested, this, &MainWindow::onCoverRevertRequested);
 
     m_summaryLabel = new QLabel;
-    m_summaryLabel->setStyleSheet(QStringLiteral("color: #374151; padding: 0 8px;"));
+    m_summaryLabel->setStyleSheet(QStringLiteral("padding: 0 8px;"));
     statusBar()->addPermanentWidget(m_summaryLabel);
     statusBar()->showMessage(QStringLiteral("Listo. Añade archivos de audio o arrástralos a la ventana."));
 }
@@ -443,6 +444,12 @@ void MainWindow::buildActions()
     viewMenu->addSeparator();
     QAction *appearance = viewMenu->addAction(QStringLiteral("Apariencia…"));
     connect(appearance, &QAction::triggered, this, &MainWindow::onSettings);
+
+    QMenu *helpMenu = menuBar()->addMenu(QStringLiteral("A&yuda"));
+    QAction *about = helpMenu->addAction(QStringLiteral("Acerca de MetaMusic Editor"));
+    about->setObjectName(QStringLiteral("actionAbout"));
+    about->setMenuRole(QAction::AboutRole);
+    connect(about, &QAction::triggered, this, &MainWindow::showAbout);
 }
 
 void MainWindow::restoreUiState()
@@ -1111,6 +1118,7 @@ void MainWindow::onNumberEdited(Field field, int value)
     case Field::DiscTotal:  if (f.discTotal == value) return; f.discTotal = value; break;
     default: return;
     }
+    m_editor->updateButtons(t);
     refreshRowState(row);
     markProjectDirty();
     updateActions();
@@ -1221,19 +1229,46 @@ void MainWindow::onFieldRevertRequested(Field field)
     if (row < 0)
         return;
     Track &t = m_tracks[row];
-    if (!t.preConvert.contains(static_cast<int>(field)))
-        return;
-    const QString old = t.preConvert.take(static_cast<int>(field));
-    Fields::setText(t.current, field, old);
-    if (t.preConvert.isEmpty()) {
-        t.converted = false;
-        t.warnings.clear();
-    }
+    TrackUtil::revertField(t, field);
+    // Los botones de pista y disco restauran tambien su total.
+    if (field == Field::Track)
+        TrackUtil::revertField(t, Field::TrackTotal);
+    else if (field == Field::Disc)
+        TrackUtil::revertField(t, Field::DiscTotal);
     refreshRowState(row);
     refreshEditor();
     markProjectDirty();
     updateActions();
-    showStatus(QStringLiteral("%1 restaurado a «%2».").arg(Fields::label(field), old));
+    showStatus(QStringLiteral("%1: restaurado el valor original.").arg(Fields::label(field)));
+}
+
+void MainWindow::onCoverRevertRequested()
+{
+    const int row = currentRow();
+    if (row < 0 || !m_tracks.at(row).coverStored)
+        return;
+    TrackUtil::revertCover(m_tracks[row]);
+    refreshRowState(row);
+    refreshEditor();
+    markProjectDirty();
+    updateActions();
+    showStatus(QStringLiteral("Restaurada la portada del archivo original."));
+}
+
+void MainWindow::showAbout()
+{
+    const QString text = QStringLiteral(
+        "<h3>%1</h3>"
+        "<p>Versión %2</p>"
+        "<p>Editor de etiquetas de audio, con conversión de japonés a romaji "
+        "y conversión de formatos.</p>"
+        "<p>Licencia GPL-3.0-or-later. Usa Qt %3, TagLib, MeCab y FFmpeg.</p>"
+        "<p><a href=\"https://github.com/Fullops/MetaMusic_Editor\">"
+        "github.com/Fullops/MetaMusic_Editor</a></p>")
+        .arg(QApplication::applicationDisplayName().toHtmlEscaped(),
+             QApplication::applicationVersion().toHtmlEscaped(),
+             QString::fromLatin1(qVersion()));
+    QMessageBox::about(this, QStringLiteral("Acerca de"), text);
 }
 
 // ---------------------------------------------------------------------------

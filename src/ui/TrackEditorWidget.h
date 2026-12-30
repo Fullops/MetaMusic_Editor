@@ -16,7 +16,8 @@ class QSpinBox;
 class QToolButton;
 
 // Panel de edicion de una pista: todos los campos son editables y los campos
-// de texto muestran un boton "あ→A" cuando contienen japonés.
+// de texto muestran un boton "あ→A" cuando contienen japonés. Cada campo
+// modificado muestra ademas un boton para volver a su valor original.
 class TrackEditorWidget : public QWidget {
     Q_OBJECT
 public:
@@ -47,6 +48,7 @@ signals:
     void revertFieldRequested(Field field);
     void coverChanged(const QByteArray &data, const QString &mime);
     void coverCleared();
+    void revertCoverRequested();
 
 private:
     struct LineControls {
@@ -61,6 +63,7 @@ private:
 
     QToolButton *makeSmallButton(const QString &text, const QString &objectName, const QString &tip);
     QWidget *makeButtonBox(QToolButton *convert, QToolButton *revert);
+    QToolButton *makeRevertButton(Field field);
     QLineEdit *addLineRow(QGridLayout *grid, int row, Field field);
     void chooseCover();
     void renderCover();
@@ -73,6 +76,10 @@ private:
     QPlainTextEdit *m_commentEdit = nullptr;
     QToolButton *m_commentConvert = nullptr;
     QToolButton *m_commentRevert = nullptr;
+    QToolButton *m_lyricsRevert = nullptr;
+    QToolButton *m_yearRevert = nullptr;
+    QToolButton *m_trackRevert = nullptr;
+    QToolButton *m_discRevert = nullptr;
     QPlainTextEdit *m_lyricsEdit = nullptr;
     QSpinBox *m_year = nullptr;
     QSpinBox *m_track = nullptr;
@@ -82,6 +89,7 @@ private:
     QLabel *m_coverPreview = nullptr;
     QPushButton *m_coverLoad = nullptr;
     QPushButton *m_coverClear = nullptr;
+    QPushButton *m_coverRevert = nullptr;
     QLabel *m_coverHint = nullptr;
     QLabel *m_positionLabel = nullptr;
     QToolButton *m_helpButton = nullptr;
