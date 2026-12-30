@@ -14,3 +14,6 @@
 # Ajustes del IDE
 *.user
 CMakeUserPresets.json
+
+# Proyectos de prueba de la aplicacion (contienen rutas locales)
+*.mmproj
