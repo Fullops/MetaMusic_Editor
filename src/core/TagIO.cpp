@@ -1026,4 +1026,286 @@ bool write(const QString &path, const QString &suffix, const TrackFields &fields
     return true;
 }
 
+namespace {
+
+struct Picture {
+    TagLib::ByteVector data;
+    QString mime;
+    int type = 0; // tipos de imagen de ID3v2 / FLAC
+};
+
+struct Extras {
+    TagLib::StringList artist, albumArtist, composer, genre;
+    QList<Picture> pictures;  // todas
+    int mainPicture = -1;     // la que la aplicacion muestra como portada
+};
+
+void addPictureTo(Extras &e, const TagLib::ByteVector &data, const QString &mime, int type)
+{
+    if (data.isEmpty())
+        return;
+    const int frontCover = static_cast<int>(TagLib::FLAC::Picture::FrontCover);
+    if (e.mainPicture < 0 || (type == frontCover && e.pictures.at(e.mainPicture).type != frontCover))
+        e.mainPicture = static_cast<int>(e.pictures.size());
+    e.pictures.append({ data, cleanCoverMime(mime), type });
+}
+
+void extrasFromId3v2(TagLib::ID3v2::Tag *tag, Extras &e)
+{
+    const auto values = [tag](const char *id) {
+        for (TagLib::ID3v2::Frame *frame : tag->frameList(id)) {
+            if (auto *t = dynamic_cast<TagLib::ID3v2::TextIdentificationFrame *>(frame))
+                return t->fieldList();
+        }
+        return TagLib::StringList();
+    };
+    e.artist = values("TPE1");
+    e.albumArtist = values("TPE2");
+    e.composer = values("TCOM");
+    e.genre = values("TCON");
+    for (TagLib::ID3v2::Frame *frame : tag->frameList("APIC")) {
+        if (auto *p = dynamic_cast<TagLib::ID3v2::AttachedPictureFrame *>(frame))
+            addPictureTo(e, p->picture(), fromTag(p->mimeType()), static_cast<int>(p->type()));
+    }
+}
+
+void extrasFromXiph(TagLib::Ogg::XiphComment *tag,
+                    const TagLib::List<TagLib::FLAC::Picture *> &pictures, Extras &e)
+{
+    if (tag) {
+        const auto &map = tag->fieldListMap();
+        const auto values = [&map](const char *key) {
+            return map.contains(key) ? map[key] : TagLib::StringList();
+        };
+        e.artist = values("ARTIST");
+        e.albumArtist = values("ALBUMARTIST");
+        e.composer = values("COMPOSER");
+        e.genre = values("GENRE");
+    }
+    for (TagLib::FLAC::Picture *p : pictures) {
+        if (p)
+            addPictureTo(e, p->data(), fromTag(p->mimeType()), static_cast<int>(p->type()));
+    }
+}
+
+void extrasFromMp4(TagLib::MP4::Tag *tag, Extras &e)
+{
+    if (!tag)
+        return;
+    const auto values = [tag](const char *key) {
+        return tag->contains(key) ? tag->item(key).toStringList() : TagLib::StringList();
+    };
+    e.artist = values(kMp4Artist);
+    e.albumArtist = values("aART");
+    e.composer = values(kMp4Composer);
+    e.genre = values(kMp4Genre);
+    // MP4 no tiene tipos de imagen: la primera es la portada.
+    for (const TagLib::MP4::CoverArt &art : tag->item("covr").toCoverArtList()) {
+        addPictureTo(e, art.data(),
+                     art.format() == TagLib::MP4::CoverArt::PNG ? QStringLiteral("image/png")
+                                                                : QStringLiteral("image/jpeg"),
+                     e.pictures.isEmpty() ? static_cast<int>(TagLib::FLAC::Picture::FrontCover)
+                                          : static_cast<int>(TagLib::FLAC::Picture::Other));
+    }
+}
+
+bool readExtras(const QString &path, const QString &ext, Extras &e)
+{
+    if (ext == QLatin1String("mp3")) {
+        TagLib::MPEG::File file(MM_FILE_ARG(path));
+        if (file.isValid() && file.hasID3v2Tag())
+            extrasFromId3v2(file.ID3v2Tag(), e);
+        return file.isValid();
+    }
+    if (ext == QLatin1String("wav")) {
+        TagLib::RIFF::WAV::File file(MM_FILE_ARG(path));
+        if (file.isValid() && file.hasID3v2Tag())
+            extrasFromId3v2(file.ID3v2Tag(), e);
+        return file.isValid();
+    }
+    if (ext == QLatin1String("flac")) {
+        TagLib::FLAC::File file(MM_FILE_ARG(path));
+        if (file.isValid())
+            extrasFromXiph(file.xiphComment(), file.pictureList(), e);
+        return file.isValid();
+    }
+    if (ext == QLatin1String("ogg")) {
+        TagLib::Ogg::Vorbis::File file(MM_FILE_ARG(path));
+        if (file.isValid() && file.tag())
+            extrasFromXiph(file.tag(), file.tag()->pictureList(), e);
+        return file.isValid();
+    }
+    if (ext == QLatin1String("opus")) {
+        TagLib::Ogg::Opus::File file(MM_FILE_ARG(path));
+        if (file.isValid() && file.tag())
+            extrasFromXiph(file.tag(), file.tag()->pictureList(), e);
+        return file.isValid();
+    }
+    if (ext == QLatin1String("m4a") || ext == QLatin1String("mp4")) {
+        TagLib::MP4::File file(MM_FILE_ARG(path));
+        if (file.isValid())
+            extrasFromMp4(file.tag(), e);
+        return file.isValid();
+    }
+    return false;
+}
+
+TagLib::FLAC::Picture *flacPicture(const Picture &p)
+{
+    auto *pic = new TagLib::FLAC::Picture;
+    pic->setType(static_cast<TagLib::FLAC::Picture::Type>(p.type));
+    pic->setMimeType(toTag(p.mime));
+    pic->setData(p.data);
+    return pic;
+}
+
+void extrasToId3v2(TagLib::ID3v2::Tag *tag, const Extras &e)
+{
+    const auto set = [tag](const char *id, const TagLib::StringList &values) {
+        if (values.size() < 2)
+            return;
+        tag->removeFrames(id);
+        auto *frame = new TagLib::ID3v2::TextIdentificationFrame(id, TagLib::String::UTF16);
+        frame->setText(values);
+        tag->addFrame(frame);
+    };
+    set("TPE1", e.artist);
+    set("TPE2", e.albumArtist);
+    set("TCOM", e.composer);
+    set("TCON", e.genre);
+    for (const Picture &p : e.pictures) {
+        auto *frame = new TagLib::ID3v2::AttachedPictureFrame;
+        frame->setType(static_cast<TagLib::ID3v2::AttachedPictureFrame::Type>(p.type));
+        frame->setMimeType(toTag(p.mime));
+        // Dos APIC no pueden compartir descripcion.
+        frame->setDescription(toTag(QString::number(tag->frameList("APIC").size())));
+        frame->setPicture(p.data);
+        tag->addFrame(frame);
+    }
+}
+
+void extrasToXiph(TagLib::Ogg::XiphComment *tag, const Extras &e)
+{
+    const auto set = [tag](const char *key, const TagLib::StringList &values) {
+        if (values.size() < 2)
+            return;
+        tag->removeFields(key);
+        for (const TagLib::String &v : values)
+            tag->addField(key, v, false);
+    };
+    set("ARTIST", e.artist);
+    set("ALBUMARTIST", e.albumArtist);
+    set("COMPOSER", e.composer);
+    set("GENRE", e.genre);
+}
+
+void extrasToMp4(TagLib::MP4::Tag *tag, const Extras &e)
+{
+    const auto set = [tag](const char *key, const TagLib::StringList &values) {
+        if (values.size() >= 2)
+            tag->setItem(key, TagLib::MP4::Item(values));
+    };
+    set(kMp4Artist, e.artist);
+    set("aART", e.albumArtist);
+    set(kMp4Composer, e.composer);
+    set(kMp4Genre, e.genre);
+    if (!e.pictures.isEmpty()) {
+        TagLib::MP4::CoverArtList list = tag->item("covr").toCoverArtList();
+        for (const Picture &p : e.pictures) {
+            const bool png = p.mime == QLatin1String("image/png");
+            list.append(TagLib::MP4::CoverArt(png ? TagLib::MP4::CoverArt::PNG
+                                                  : TagLib::MP4::CoverArt::JPEG, p.data));
+        }
+        tag->setItem("covr", TagLib::MP4::Item(list));
+    }
+}
+
+bool writeExtras(const QString &path, const QString &ext, const Extras &e)
+{
+    if (ext == QLatin1String("mp3")) {
+        TagLib::MPEG::File file(MM_FILE_ARG(path));
+        if (!file.isValid())
+            return false;
+        extrasToId3v2(file.ID3v2Tag(true), e);
+        return file.save(TagLib::MPEG::File::ID3v2, TagLib::File::StripNone, TagLib::ID3v2::v3,
+                         TagLib::File::DoNotDuplicate);
+    }
+    if (ext == QLatin1String("wav")) {
+        TagLib::RIFF::WAV::File file(MM_FILE_ARG(path));
+        if (!file.isValid())
+            return false;
+        extrasToId3v2(file.ID3v2Tag(), e);
+        return file.save(TagLib::RIFF::WAV::File::ID3v2, TagLib::File::StripNone, TagLib::ID3v2::v3);
+    }
+    if (ext == QLatin1String("flac")) {
+        TagLib::FLAC::File file(MM_FILE_ARG(path));
+        if (!file.isValid())
+            return false;
+        extrasToXiph(file.xiphComment(true), e);
+        for (const Picture &p : e.pictures)
+            file.addPicture(flacPicture(p));
+        return file.save();
+    }
+    const auto ogg = [&e](auto &file) {
+        if (!file.isValid() || !file.tag())
+            return false;
+        extrasToXiph(file.tag(), e);
+        for (const Picture &p : e.pictures)
+            file.tag()->addPicture(flacPicture(p));
+        return file.save();
+    };
+    if (ext == QLatin1String("ogg")) {
+        TagLib::Ogg::Vorbis::File file(MM_FILE_ARG(path));
+        return ogg(file);
+    }
+    if (ext == QLatin1String("opus")) {
+        TagLib::Ogg::Opus::File file(MM_FILE_ARG(path));
+        return ogg(file);
+    }
+    if (ext == QLatin1String("m4a")) {
+        TagLib::MP4::File file(MM_FILE_ARG(path));
+        if (!file.isValid() || !file.tag())
+            return false;
+        extrasToMp4(file.tag(), e);
+        return file.save();
+    }
+    return false;
+}
+
+} // namespace
+
+bool copyExtras(const QString &sourcePath, const QString &sourceSuffix, const QString &destPath,
+                const QString &destSuffix, const TrackFields &fields, QString *error)
+{
+    TrackFields source;
+    if (!read(sourcePath, sourceSuffix, &source, error, nullptr, true))
+        return false;
+    try {
+        Extras e;
+        if (!readExtras(sourcePath, sourceSuffix.toLower(), e))
+            return fail(error, QStringLiteral("No se pudieron leer las etiquetas adicionales."));
+
+        // Un campo editado en la aplicacion manda sobre los valores del origen.
+        if (fields.artist != source.artist) e.artist.clear();
+        if (fields.albumArtist != source.albumArtist) e.albumArtist.clear();
+        if (fields.composer != source.composer) e.composer.clear();
+        if (fields.genre != source.genre) e.genre.clear();
+
+        // La portada principal ya la escribio write(); sin portada no se copia nada.
+        if (fields.cover.isEmpty())
+            e.pictures.clear();
+        else if (e.mainPicture >= 0)
+            e.pictures.removeAt(e.mainPicture);
+
+        if (e.pictures.isEmpty() && e.artist.size() < 2 && e.albumArtist.size() < 2
+            && e.composer.size() < 2 && e.genre.size() < 2)
+            return true;
+        if (!writeExtras(destPath, destSuffix.toLower(), e))
+            return fail(error, QStringLiteral("No se pudieron copiar las etiquetas adicionales."));
+    } catch (...) {
+        return fail(error, QStringLiteral("Error al copiar las etiquetas adicionales."));
+    }
+    return true;
+}
+
 } // namespace TagIO

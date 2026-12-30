@@ -343,7 +343,7 @@ El diccionario se busca en `data/ipadic` junto al ejecutable, en
 ## Compilar desde el código fuente
 
 Requisitos: CMake ≥ 3.21, compilador C++20, **Qt ≥ 6.4** (módulos Widgets, Network y, para
-tests, Test), **TagLib 2.x**, **MeCab 0.996** y el diccionario ipadic compilado en `data/ipadic`.
+tests, Test), **TagLib 2.x**, **MeCab** (los paquetes usan el fork mantenido 0.996.16, que compila `scripts/build_mecab.sh`; para desarrollar sirve el del sistema) y el diccionario ipadic compilado en `data/ipadic`.
 
 ### Windows (MSYS2 UCRT64)
 
@@ -369,7 +369,7 @@ que hace el script de empaquetado.
 ```bash
 # Debian/Ubuntu (Qt 6.4): además hay que compilar TagLib 2.x (ver packaging/linux/build_appimage.sh)
 sudo apt install build-essential cmake ninja-build qt6-base-dev qt6-base-dev-tools \
-  libmecab-dev mecab libutfcpp-dev patchelf zlib1g-dev
+  libmecab-dev mecab make libutfcpp-dev patchelf zlib1g-dev
 bash scripts/build_ipadic.sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build

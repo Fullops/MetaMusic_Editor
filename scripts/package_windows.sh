@@ -25,8 +25,11 @@ DIST="$ROOT/dist"
 STAGE="$DIST/stage"
 PORTABLE="$DIST/MetaMusicEditor-${VERSION}-windows-x64-portable"
 
-# 1. Compilar
-cmake -S . -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$MINGW_PREFIX" >/dev/null
+# 1. Compilar (con el MeCab mantenido, no el de MSYS2)
+MECAB_DIR="$ROOT/build-mecab"
+bash scripts/build_mecab.sh "$MECAB_DIR"
+cmake -S . -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$MINGW_PREFIX" \
+    -DMECAB_INCLUDE_DIR="$MECAB_DIR/include" -DMECAB_LIBRARY="$MECAB_DIR/lib/libmecab.dll.a" >/dev/null
 cmake --build "$BUILD_DIR"
 
 # 2. Staging (sin portable.flag: es la base del instalador)
@@ -44,10 +47,11 @@ cp "$ROOT/LICENSE" "$STAGE/licenses/LICENSE.txt"
         echo "windeployqt falló; ver dist/windeployqt.log"; tail -20 "$DIST/windeployqt.log"; exit 1; }
 
 # 4. Resto de DLL necesarias (TagLib, MeCab y sus dependencias)
-for dll in libtag-2.dll libmecab-2.dll libz-1.dll libiconv-2.dll \
+for dll in libtag-2.dll libz-1.dll libiconv-2.dll \
            libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll; do
     cp "$QT_BIN/$dll" "$STAGE/"
 done
+cp "$MECAB_DIR/bin/libmecab-2.dll" "$STAGE/"
 
 # 4a. Textos de licencia de los paquetes MSYS2 cuyas DLL se distribuyen.
 PACMAN="$MINGW_PREFIX/../usr/bin/pacman"

@@ -68,19 +68,18 @@ modules:
       - /share/doc
 
   # -------------------------------------------------------------------------
-  # MeCab 0.996 (GPL/LGPL/BSD, se usa BSD): analizador morfologico japones
+  # MeCab 0.996.16, fork mantenido (GPL/LGPL/BSD, se usa BSD)
   # -------------------------------------------------------------------------
   - name: mecab
     buildsystem: autotools
-    subdir: mecab
     config-opts:
       - --prefix=/app
       - --enable-utf8-only
       - --disable-static
     sources:
       - type: archive
-        url: https://github.com/taku910/mecab/archive/61b90ba6e669dc2d7d533d4a80d206f3b31d52b1.tar.gz
-        sha256: 7ad44f987ae0b7fd345c72a4b67e14dbe0f4bd1669d247a8aaeb0f15218a3fd1
+        url: https://github.com/shogo82148/mecab/releases/download/v0.996.16/mecab-0.996.16.tar.gz
+        sha256: 50a9faa1d98a1d1691439aeabe23cd8e0869a64926cb3534630bab0445f6112a
     cleanup:
       - /include
       - /lib/pkgconfig

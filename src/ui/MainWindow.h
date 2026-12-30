@@ -11,6 +11,9 @@
 #include "core/Exporter.h"
 #include "core/Track.h"
 #include "translit/Romanizer.h"
+#include "ui/ControllerHost.h"
+#include "ui/ExportController.h"
+#include "ui/ProjectController.h"
 #include "ui/MusicBrainzController.h"
 
 class QAction;
@@ -30,7 +33,7 @@ class ImportWorker;
 struct ImportResult;
 struct ImportCandidate;
 
-class MainWindow : public QMainWindow {
+class MainWindow : public QMainWindow, private ControllerHost {
     Q_OBJECT
 public:
     explicit MainWindow(QWidget *parent = nullptr);
@@ -48,8 +51,8 @@ public:
     bool saveRecoveryNow();
     // Al arrancar: si hay copia de recuperacion, ofrece restaurarla.
     void checkRecovery();
-    QString projectPath() const { return m_projectPath; }
-    bool isProjectDirty() const { return m_projectDirty; }
+    QString projectPath() const;
+    bool isProjectDirty() const;
     // Acceso de solo lectura para pruebas y diagnostico.
     const QList<Track> &tracks() const { return m_tracks; }
 
@@ -63,10 +66,6 @@ private slots:
     void onAddFiles();
     void onAddFolder();
     void onClearList();
-    void onNewProject();
-    void onOpenProject();
-    void onSaveProject();
-    void onSaveProjectAs();
     void removeSelectedFromList();
     void onTableContextMenu(const QPoint &pos);
     void selectRelativeTrack(int delta);
@@ -74,9 +73,7 @@ private slots:
     void onMusicBrainz();
     void onUndoMusicBrainz();
     void onConvertClicked();
-    void onConvertFormat();
     void onUndoConversion();
-    void onSaveAsNew();
     void onSettings();
     void onSelectionChanged();
     void onFieldEdited(Field field, const QString &value);
@@ -115,27 +112,15 @@ private:
     void buildActions();
     void restoreUiState();
     void saveUiState();
-    void saveSettings();
     bool initRomanizer(QString *error = nullptr);
     void configureMusicBrainz();
     bool applyMbCandidate(const MbGroup &group, const MbCandidate &candidate);
     QString fileFilter() const;
-    QString defaultOutputFolder() const;
-    bool isBusy() const;
     void applyScaleChange();
-    void startConversion(const QString &ffmpeg, const ConvertOptions &options,
-                         const QList<ConvertItem> &items);
-    void onConversionFinished(const ConvertReport &report);
 
-    int currentRow() const;
-    QList<int> selectedRows() const;
     void selectRow(int row);
-    void refreshEditor();
     void refreshEditorCover();
     void refreshRow(int row);
-    void refreshRowState(int row);
-    void updateActions();
-    void showStatus(const QString &text, int timeout = 8000);
 
     // Cache de estado derivado y contadores agregados.
     quint8 enabledConvertMask() const;
@@ -144,17 +129,6 @@ private:
     void rebuildCounts();
 
     // Proyecto / recuperacion / importacion.
-    void markProjectDirty();
-    void updateWindowTitle();
-    void updateRecentMenu();
-    void addRecentProject(const QString &path);
-    bool saveProjectInteractive();
-    bool saveProjectAsInteractive();
-    bool promptUnsavedChanges(const QString &title, const QString &message);
-    bool confirmDiscardCurrent(const QString &actionText);
-    void replaceTracks(QList<Track> tracks, int selectedRow, const QString &projectPath, bool dirty);
-    void updateAutoSaveTimer();
-    void removeRecoveryFile();
     void startImport(const QList<ImportCandidate> &candidates);
     void finishImport(const ImportResult &result);
 
@@ -167,16 +141,26 @@ private:
     QStringList convertFields(TrackFields &fields, const QList<Field> &candidates,
                               QStringList *notes, QStringList *warnings);
 
-    ExportNaming namingFromSettings() const;
-    void rememberNaming(const ExportNaming &naming);
-    // Rutas de los archivos cargados: nunca pueden usarse como destino.
-    QSet<QString> loadedOriginals() const;
-    bool buildDestinationItems(const QList<int> &rows, const QList<TrackFields> &fieldSets,
-                               const QList<QStringList> &notes, const QList<QStringList> &warnings,
-                               const ExportNaming &naming, QList<ExportItem> *items) const;
-    void startExport(const QList<ExportItem> &items, bool autoMode);
-    void onExportFinished(const ExportReport &report, bool autoMode);
     static bool samePath(const QString &a, const QString &b);
+
+    // ControllerHost
+    QList<Track> &hostTracks() override { return m_tracks; }
+    Settings &settings() override { return m_settings; }
+    void saveSettings() override;
+    int currentRow() const override;
+    QList<int> selectedRows() const override;
+    bool isBusy() const override;
+    QString defaultOutputFolder() const override;
+    void replaceTracks(QList<Track> tracks, int selectedRow, const QString &projectPath, bool dirty) override;
+    void markProjectDirty() override;
+    void refreshRowState(int row) override;
+    void refreshEditor() override;
+    void updateActions() override;
+    void updateWindowTitle() override;
+    void showStatus(const QString &text, int timeout = 8000) override;
+
+    ProjectController *m_project = nullptr;
+    ExportController *m_export = nullptr;
 
     QList<Track> m_tracks;
     TrackTableModel *m_model = nullptr;
@@ -188,7 +172,6 @@ private:
     QAction *m_actOpenProject = nullptr;
     QAction *m_actSaveProject = nullptr;
     QAction *m_actSaveProjectAs = nullptr;
-    QMenu *m_recentMenu = nullptr;
     QAction *m_actAddFiles = nullptr;
     QAction *m_actAddFolder = nullptr;
     QAction *m_actClear = nullptr;
@@ -218,10 +201,6 @@ private:
     MusicBrainzController m_musicBrainz;
     MbOptions m_mbOptions;
 
-    QThread *m_exportThread = nullptr;
-    ExportWorker *m_worker = nullptr;
-    QThread *m_convThread = nullptr;
-    ConversionWorker *m_convWorker = nullptr;
     QThread *m_importThread = nullptr;
     ImportWorker *m_importWorker = nullptr;
 
@@ -232,8 +211,4 @@ private:
     QVector<quint8> m_rowFlags;
     Counts m_counts;
 
-    QString m_projectPath;
-    bool m_projectDirty = false;
-    bool m_recoveryDirty = false;
-    QTimer *m_autoSaveTimer = nullptr;
 };
