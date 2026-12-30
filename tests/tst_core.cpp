@@ -1580,7 +1580,6 @@ void TestCore::convertReal()
             const double formatBr = fmtObj.value(QStringLiteral("bit_rate")).toString().toDouble();
             const qint64 size = static_cast<qint64>(fmtObj.value(QStringLiteral("size")).toString().toLongLong());
             const int rate = info.value(QStringLiteral("sample_rate")).toString().toInt();
-            Q_UNUSED(sbr);
             Q_UNUSED(fbr);
             sizes << size;
             fmtBr << formatBr;
@@ -1603,8 +1602,10 @@ void TestCore::convertReal()
             } else if (fmt == QLatin1String("m4a")) {
                 QCOMPARE(codec, QStringLiteral("aac"));
                 const double want = profile == 0 ? 320000.0 : (profile == 1 ? 192000.0 : 128000.0);
-                QVERIFY2(qAbs(formatBr - want) / want < 0.08,
-                         qPrintable(QStringLiteral("%1: bitrate %2, esperado %3").arg(where).arg(formatBr).arg(want)));
+                // Se mide solo la pista de audio: en 3 s, las etiquetas y la portada
+                // inflan varios puntos el bitrate del contenedor.
+                QVERIFY2(qAbs(sbr - want) / want < 0.08,
+                         qPrintable(QStringLiteral("%1: bitrate de audio %2, esperado %3").arg(where).arg(sbr).arg(want)));
                 QCOMPARE(rate, 48000);
             } else if (fmt == QLatin1String("ogg")) {
                 QCOMPARE(codec, QStringLiteral("vorbis"));
