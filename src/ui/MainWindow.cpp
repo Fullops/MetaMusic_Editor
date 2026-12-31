@@ -25,7 +25,9 @@
 #include <QPixmap>
 #include <QToolButton>
 #include <QProgressBar>
+#include <QPointer>
 #include <QProgressDialog>
+#include <memory>
 #include <QPushButton>
 #include <QSet>
 #include <QSettings>
@@ -514,6 +516,17 @@ void MainWindow::saveSettings()
 bool MainWindow::initRomanizer(QString *error)
 {
     m_romanizerReady = false;
+    m_google.configure({ m_settings.engine, m_settings.style, m_settings.googleWebUrl,
+                         m_settings.googleUserAgent, m_settings.googleCloudProject });
+    if (m_settings.engine != RomanizationEngine::Local) {
+        // Con Google no hace falta el diccionario.
+        m_romanizer.setBackend([this](const QString &run, QString *romaji) {
+            return m_google.romanize(run, romaji);
+        });
+        m_romanizerReady = true;
+        return true;
+    }
+    m_romanizer.setBackend({});
     const QString dir = AppPaths::resolveDictionary(m_settings.dictDir);
     if (dir.isEmpty()) {
         if (error)
@@ -1207,6 +1220,8 @@ QStringList MainWindow::convertFields(TrackFields &fields, const QList<Field> &c
             continue;
         QStringList w;
         const QString after = m_romanizer.romanize(before, m_romanOptions, &w);
+        if (m_google.failed())
+            break; // nada de campos convertidos a medias
         if (warnings) {
             for (const QString &tok : w) {
                 const QString note = QStringLiteral("%1: «%2»").arg(Fields::label(f), tok);
@@ -1239,7 +1254,14 @@ void MainWindow::onFieldConvertRequested(Field field)
     if (before.isEmpty() || !hasJapanese(before))
         return;
     QStringList w;
+    m_google.beginOperation();
+    QApplication::setOverrideCursor(Qt::WaitCursor);
     const QString after = m_romanizer.romanize(before, m_romanOptions, &w);
+    QApplication::restoreOverrideCursor();
+    if (m_google.failed()) {
+        QMessageBox::warning(this, QStringLiteral("Convertir a romaji"), m_google.lastError());
+        return;
+    }
     if (after.isEmpty() || after == before) {
         showStatus(QStringLiteral("No se pudo convertir «%1» a romaji.").arg(before));
         return;
@@ -1359,16 +1381,49 @@ void MainWindow::onConvertClicked()
     }();
     const QList<Field> fields = enabledFields();
 
+    // Se convierte todo antes de aplicar nada. Con Google puede tardar.
+    m_google.beginOperation();
+    std::unique_ptr<QProgressDialog> progress;
+    if (m_settings.engine != RomanizationEngine::Local) {
+        progress = std::make_unique<QProgressDialog>(m_settings.engine == RomanizationEngine::GoogleWeb
+                                                         ? QStringLiteral("Consultando a Google, con pausas de 1 a 5 s entre canciones…")
+                                                         : QStringLiteral("Consultando a Google…"),
+                                                     QStringLiteral("Cancelar"), 0, scope.size(), this);
+        progress->setWindowModality(Qt::WindowModal);
+        progress->setMinimumDuration(500);
+        m_google.setCancelCheck([dialog = QPointer<QProgressDialog>(progress.get())]() {
+            return dialog && dialog->wasCanceled();
+        });
+    }
+    // false = el usuario cancelo
+    const auto advance = [&progress](int done) {
+        if (!progress)
+            return true;
+        progress->setValue(done);
+        return !progress->wasCanceled();
+    };
+
     if (m_omitReview->isChecked()) {
         // ---------------- Modo directo: convertir y guardar sin revisar ----------------
         QList<int> pendingRows;
         QList<TrackFields> pendingFields;
         QList<QStringList> pendingNotes;
         QList<QStringList> pendingWarnings;
-        for (int row : scope) {
+        for (int i = 0; i < scope.size(); ++i) {
+            if (!advance(i))
+                return;
+            const int row = scope.at(i);
             TrackFields out = m_tracks.at(row).current;
             QStringList notes, warns;
+            m_google.beginTrack();
             const QStringList changed = convertFields(out, fields, &notes, &warns);
+            if (m_google.failed()) {
+                progress.reset();
+                if (!m_google.canceled())
+                    QMessageBox::warning(this, QStringLiteral("Convertir a romaji"),
+                                     QStringLiteral("No se ha guardado nada.\n\n%1").arg(m_google.lastError()));
+                return;
+            }
             if (changed.isEmpty())
                 continue;
             pendingRows << row;
@@ -1376,6 +1431,7 @@ void MainWindow::onConvertClicked()
             pendingNotes << notes;
             pendingWarnings << warns;
         }
+        progress.reset();
         if (pendingRows.isEmpty()) {
             QMessageBox::information(this, QStringLiteral("Convertir a romaji"),
                                      QStringLiteral("No se encontró japonés en los campos habilitados de las pistas seleccionadas."));
@@ -1409,11 +1465,19 @@ void MainWindow::onConvertClicked()
     int convertedFields = 0;
     int firstRow = -1;
     QStringList allWarnings;
-    for (int row : scope) {
+    for (int i = 0; i < scope.size(); ++i) {
+        if (!advance(i))
+            break;
+        const int row = scope.at(i);
         Track &t = m_tracks[row];
         TrackFields out = t.current;
         QStringList notes, warns;
+        m_google.beginTrack();
         const QStringList changedLabels = convertFields(out, fields, &notes, &warns);
+        for (const QString &w : std::as_const(warns)) {
+            if (!allWarnings.contains(w))
+                allWarnings.append(w);
+        }
         if (changedLabels.isEmpty())
             continue;
         for (Field f : fields) {
@@ -1431,8 +1495,6 @@ void MainWindow::onConvertClicked()
             for (const QString &w : warns) {
                 if (!t.warnings.contains(w))
                     t.warnings.append(w);
-                if (!allWarnings.contains(w))
-                    allWarnings.append(w);
             }
         }
         ++convertedTracks;
@@ -1440,13 +1502,22 @@ void MainWindow::onConvertClicked()
             firstRow = row;
         refreshRowState(row);
     }
+    progress.reset();
+    // Lo ya convertido antes del fallo se conserva y se puede deshacer.
+    if (m_google.failed() && !m_google.canceled())
+        QMessageBox::warning(this, QStringLiteral("Convertir a romaji"), m_google.lastError());
 
-    if (convertedTracks == 0) {
+    if (convertedTracks == 0 && !m_google.failed()) {
         QMessageBox::information(this, QStringLiteral("Convertir a romaji"),
-                                 QStringLiteral("No se encontró japonés en los campos habilitados de las pistas seleccionadas."));
+                                 allWarnings.isEmpty()
+                                     ? QStringLiteral("No se encontró japonés en los campos habilitados de las pistas seleccionadas.")
+                                     : QStringLiteral("No se pudo convertir ningún campo. Sin romanización: %1.")
+                                           .arg(allWarnings.join(QStringLiteral("; "))));
         return;
     }
 
+    if (convertedTracks == 0)
+        return;
     markProjectDirty();
     if (firstRow >= 0 && currentRow() != firstRow)
         selectRow(firstRow);
@@ -1520,7 +1591,7 @@ void MainWindow::onSettings()
     m_romanizerReady = true;
     m_romanOptions = m_settings.romanizerOptions();
     updateActions();
-    if (!m_romanizer.dictionaryDir().isEmpty())
+    if (m_settings.engine == RomanizationEngine::Local && !m_romanizer.dictionaryDir().isEmpty())
         showStatus(QStringLiteral("Diccionario cargado: %1").arg(m_romanizer.dictionaryDir()));
 }
 

@@ -12,6 +12,7 @@
 #include <cmath>
 
 #include "core/Converter.h"
+#include "translit/GoogleRomanizer.h"
 
 namespace {
 
@@ -126,6 +127,14 @@ QJsonObject settingsDocument(const Settings &s)
         body.insert(QStringLiteral("general"), o);
     }
     {
+        // El proyecto de Google Cloud es de cada usuario y no se exporta.
+        QJsonObject o;
+        o.insert(QStringLiteral("engine"), static_cast<int>(s.engine));
+        o.insert(QStringLiteral("webUrl"), s.googleWebUrl);
+        o.insert(QStringLiteral("userAgent"), s.googleUserAgent);
+        body.insert(QStringLiteral("google"), o);
+    }
+    {
         QJsonObject o;
         for (Field f : Fields::kConvertible)
             o.insert(Fields::key(f), s.convertField(f));
@@ -213,6 +222,24 @@ bool settingsFromJson(const QJsonObject &root, Settings *io, QString *error)
             return false;
         if (!readBool(o, QStringLiteral("autoSaveRecovery"), c.autoSaveRecovery,
                       QStringLiteral("general"), error))
+            return false;
+    }
+
+    if (!groupObject(body, QStringLiteral("google"), &o, &present, error))
+        return false;
+    if (present) {
+        int engine = static_cast<int>(c.engine);
+        if (!readInt(o, QStringLiteral("engine"), 0, 2, engine, QStringLiteral("google"), error))
+            return false;
+        c.engine = static_cast<RomanizationEngine>(engine);
+        // Configuracion hecha en Windows e importada en otro sistema.
+        if (c.engine == RomanizationEngine::GoogleCloud && !GoogleRomanizer::cloudAvailable())
+            c.engine = RomanizationEngine::Local;
+        if (!readString(o, QStringLiteral("webUrl"), c.googleWebUrl, QStringLiteral("google"), error))
+            return false;
+        if (!c.googleWebUrl.isEmpty() && !GoogleRomanizer::isAllowedUrl(QUrl(c.googleWebUrl)))
+            return fail(error, QStringLiteral("«google.webUrl» debe ser una URL https."));
+        if (!readString(o, QStringLiteral("userAgent"), c.googleUserAgent, QStringLiteral("google"), error))
             return false;
     }
 

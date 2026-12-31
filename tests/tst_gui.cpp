@@ -1102,8 +1102,8 @@ void TestGui::saveTwice()
     // ---- Primer guardado ----
     // Valores por defecto: En esta carpeta (la ultima usada) + Artista/Album +
     // "#. Titulo" con los metadatos que se escriben (artista ya convertido).
-    const QString out1 = outRoot + QStringLiteral("/Yonetsu genshi/STRAY SHEEP/02. Lemon.flac");
-    const QString out2 = outRoot + QStringLiteral("/Yonetsu genshi/STRAY SHEEP/02. Lemon (2).flac");
+    const QString out1 = outRoot + QStringLiteral("/Yonetsu Genshi/STRAY SHEEP/02. Lemon.flac");
+    const QString out2 = outRoot + QStringLiteral("/Yonetsu Genshi/STRAY SHEEP/02. Lemon (2).flac");
     save->trigger();
     QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(out1), 15000);
     QTRY_VERIFY_WITH_TIMEOUT(reportDialogs >= 1, 15000);
@@ -1140,13 +1140,13 @@ void TestGui::saveTwice()
     QCOMPARE(saved.exportFolder, outRoot);
     QCOMPARE(saved.exportFolderMode, int(Export::ArtistAlbum));
     QCOMPARE(saved.exportNameMode, int(Export::TrackTitle));
-    QCOMPARE(saved.exportLastFileDir, QDir::cleanPath(outRoot + QStringLiteral("/Yonetsu genshi/STRAY SHEEP")));
+    QCOMPARE(saved.exportLastFileDir, QDir::cleanPath(outRoot + QStringLiteral("/Yonetsu Genshi/STRAY SHEEP")));
 
     // El archivo nuevo tiene el artista convertido; el original sigue intacto.
     {
         TrackFields got;
         QVERIFY(TagIO::read(out1, QStringLiteral("flac"), &got));
-        QCOMPARE(got.artist, QStringLiteral("Yonetsu genshi"));
+        QCOMPARE(got.artist, QStringLiteral("Yonetsu Genshi"));
         QCOMPARE(got.title, QStringLiteral("Lemon"));
         QCOMPARE(got.track, 2);
     }

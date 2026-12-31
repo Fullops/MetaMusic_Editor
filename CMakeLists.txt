@@ -60,6 +60,7 @@ set(MM_SOURCES
     src/translit/JapaneseDetector.cpp
     src/translit/KanaToRomaji.cpp
     src/translit/Romanizer.cpp
+    src/translit/GoogleRomanizer.cpp
     src/app/AppPaths.cpp
     src/app/Settings.cpp
     src/app/ConfigTransfer.cpp
@@ -97,6 +98,7 @@ set(MM_HEADERS
     src/translit/RomanizationTypes.h
     src/translit/KanaToRomaji.h
     src/translit/Romanizer.h
+    src/translit/GoogleRomanizer.h
     src/app/AppPaths.h
     src/app/Settings.h
     src/app/ConfigTransfer.h

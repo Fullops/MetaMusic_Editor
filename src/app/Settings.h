@@ -23,9 +23,15 @@ public:
     static bool saveCorrections(const QList<QPair<QString, QString>> &corrections);
 
     RomanizationStyle style = RomanizationStyle::HepburnAscii;
-    Capitalization capitalization = Capitalization::FirstLetter;
+    Capitalization capitalization = Capitalization::EachWord;
     bool omitReview = false;
     QString dictDir; // vacio = automatico
+
+    // Motor de romanizacion (ver translit/GoogleRomanizer.h)
+    RomanizationEngine engine = RomanizationEngine::Local;
+    QString googleWebUrl;       // vacio = URL por defecto
+    QString googleUserAgent;    // vacio = identificacion de la aplicacion
+    QString googleCloudProject; // ID del proyecto; el token lo da gcloud
 
     // Apariencia (porcentajes sobre la fuente/iconos del sistema)
     int fontScale = 100; // 80..180
