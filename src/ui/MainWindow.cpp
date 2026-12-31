@@ -1,4 +1,6 @@
 #include "ui/MainWindow.h"
+#include "core/ArtistNormalizer.h"
+#include "ui/NormalizeDialog.h"
 
 #include <QAction>
 #include <QApplication>
@@ -301,6 +303,13 @@ void MainWindow::buildActions()
         "Las etiquetas y la portada se copian al archivo convertido; el original no se modifica."));
     connect(m_actConvertFormat, &QAction::triggered, m_export, &ExportController::convertFormat);
 
+    m_actNormalize = new QAction(QStringLiteral("Normalizar artistas…"), this);
+    m_actNormalize->setObjectName(QStringLiteral("actionNormalize"));
+    m_actNormalize->setToolTip(QStringLiteral(
+        "Unifica las distintas formas de escribir un mismo artista, artista del álbum o compositor\n"
+        "en toda la lista. Disponible después de convertir a romaji."));
+    connect(m_actNormalize, &QAction::triggered, this, &MainWindow::onNormalizeArtists);
+
     m_actUndo = new QAction(QStringLiteral("Deshacer conversión"), this);
     m_actUndo->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+Z")));
     m_actUndo->setToolTip(QStringLiteral("Devolver los campos convertidos a sus valores anteriores (solo en memoria; Ctrl+Shift+Z)"));
@@ -392,6 +401,7 @@ void MainWindow::buildActions()
     toolbar->addAction(m_actDetect);
     toolbar->addAction(m_actMusicBrainz);
     toolbar->addAction(m_actConvert);
+    toolbar->addAction(m_actNormalize);
     toolbar->addAction(m_actConvertFormat);
     m_omitReview = new QCheckBox(QStringLiteral("Omitir revisión"));
     m_omitReview->setChecked(m_settings.omitReview);
@@ -442,6 +452,7 @@ void MainWindow::buildActions()
     fileMenu->addAction(m_actDetect);
     fileMenu->addAction(m_actMusicBrainz);
     fileMenu->addAction(m_actConvert);
+    fileMenu->addAction(m_actNormalize);
     fileMenu->addAction(m_actConvertFormat);
     fileMenu->addAction(m_actUndo);
     fileMenu->addAction(m_actUndoMb);
@@ -1100,6 +1111,9 @@ void MainWindow::updateActions()
     m_actUndoMb->setEnabled(hasMbUndo && !busy);
     m_actClear->setEnabled(!m_tracks.isEmpty() && !busy);
     m_actUndo->setEnabled(converted > 0 && !busy);
+    if (m_tracks.isEmpty())
+        m_conversionDone = false;
+    m_actNormalize->setEnabled((m_conversionDone || converted > 0) && !m_tracks.isEmpty() && !busy);
     if (m_actConvertFormat)
         m_actConvertFormat->setEnabled(!m_tracks.isEmpty() && !busy);
     // Guardar siempre disponible mientras haya pistas: tambien se puede
@@ -1518,6 +1532,7 @@ void MainWindow::onConvertClicked()
 
     if (convertedTracks == 0)
         return;
+    m_conversionDone = true;
     markProjectDirty();
     if (firstRow >= 0 && currentRow() != firstRow)
         selectRow(firstRow);
@@ -1553,6 +1568,62 @@ void MainWindow::onUndoConversion()
     refreshEditor();
     updateActions();
     showStatus(QStringLiteral("Conversión deshecha en %1 pista(s).").arg(restored), 10000);
+}
+
+void MainWindow::onNormalizeArtists()
+{
+    if (isBusy() || m_tracks.isEmpty())
+        return;
+    static const Field fields[] = { Field::Artist, Field::AlbumArtist, Field::Composer };
+    QStringList values;
+    for (const Track &t : std::as_const(m_tracks)) {
+        for (Field f : fields)
+            values << Fields::text(t.current, f);
+    }
+    const QList<ArtistNormalizer::Group> groups = ArtistNormalizer::analyze(values, m_settings.preferredNames);
+    if (groups.isEmpty()) {
+        QMessageBox::information(this, QStringLiteral("Normalizar artistas"),
+                                 QStringLiteral("No se encontraron autores escritos de formas distintas."));
+        return;
+    }
+    NormalizeDialog dlg(groups, this);
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+    if (dlg.rememberChoices()) {
+        for (const QString &name : dlg.chosenNames())
+            ArtistNormalizer::remember(m_settings.preferredNames, name);
+        m_settings.save();
+    }
+
+    const QHash<QString, QString> replacements = dlg.replacements();
+    int tracks = 0;
+    for (int row = 0; row < m_tracks.size(); ++row) {
+        Track &t = m_tracks[row];
+        bool changed = false;
+        for (Field f : fields) {
+            const QString before = Fields::text(t.current, f);
+            const QString after = ArtistNormalizer::apply(before, replacements);
+            if (after == before)
+                continue;
+            // Como en la conversion, para poder deshacerlo.
+            if (!t.preConvert.contains(static_cast<int>(f)))
+                t.preConvert.insert(static_cast<int>(f), before);
+            Fields::setText(t.current, f, after);
+            changed = true;
+        }
+        if (!changed)
+            continue;
+        t.converted = true;
+        ++tracks;
+        refreshRowState(row);
+    }
+    if (tracks > 0) {
+        markProjectDirty();
+        refreshEditor();
+        updateActions();
+    }
+    showStatus(QStringLiteral("Artistas normalizados en %1 pista(s). «Deshacer conversión» también lo revierte.")
+                   .arg(tracks), 10000);
 }
 
 void MainWindow::onOmitReviewToggled(bool checked)

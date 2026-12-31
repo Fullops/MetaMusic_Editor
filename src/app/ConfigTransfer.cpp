@@ -127,6 +127,11 @@ QJsonObject settingsDocument(const Settings &s)
         body.insert(QStringLiteral("general"), o);
     }
     {
+        QJsonObject o;
+        o.insert(QStringLiteral("preferred"), QJsonArray::fromStringList(s.preferredNames));
+        body.insert(QStringLiteral("artists"), o);
+    }
+    {
         // El proyecto de Google Cloud es de cada usuario y no se exporta.
         QJsonObject o;
         o.insert(QStringLiteral("engine"), static_cast<int>(s.engine));
@@ -223,6 +228,21 @@ bool settingsFromJson(const QJsonObject &root, Settings *io, QString *error)
         if (!readBool(o, QStringLiteral("autoSaveRecovery"), c.autoSaveRecovery,
                       QStringLiteral("general"), error))
             return false;
+    }
+
+    if (!groupObject(body, QStringLiteral("artists"), &o, &present, error))
+        return false;
+    if (present && o.contains(QStringLiteral("preferred"))) {
+        if (!o.value(QStringLiteral("preferred")).isArray())
+            return fail(error, QStringLiteral("«artists.preferred» debe ser una lista de textos."));
+        QStringList names;
+        const QJsonArray values = o.value(QStringLiteral("preferred")).toArray();
+        for (const QJsonValue &v : values) {
+            if (!v.isString())
+                return fail(error, QStringLiteral("«artists.preferred» debe ser una lista de textos."));
+            names << v.toString();
+        }
+        c.preferredNames = names;
     }
 
     if (!groupObject(body, QStringLiteral("google"), &o, &present, error))

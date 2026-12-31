@@ -41,6 +41,9 @@ public:
     bool confirmRemoveFromList = true; // preguntar antes de quitar pistas de la lista
     bool autoSaveRecovery = true;      // copia de recuperacion cada 30 s si hay cambios
 
+    // Formas preferidas de escribir autores (ver core/ArtistNormalizer.h)
+    QStringList preferredNames;
+
     // Proyectos recientes (rutas locales; no se exportan en la configuracion)
     QStringList recentProjects;
 

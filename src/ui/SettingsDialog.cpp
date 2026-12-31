@@ -12,6 +12,7 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QStandardPaths>
@@ -204,6 +205,8 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     corrButtons->addStretch(1);
     corrLayout->addLayout(corrButtons);
     tabs->addTab(corrTab, QStringLiteral("Correcciones"));
+
+    tabs->addTab(buildNamesTab(), QStringLiteral("Nombres"));
 
     tabs->addTab(buildBackupTab(), QStringLiteral("Copias"));
 
@@ -517,6 +520,52 @@ void SettingsDialog::testEngine()
     m_engineTest->setEnabled(true);
 }
 
+QWidget *SettingsDialog::buildNamesTab()
+{
+    auto *tab = new QWidget;
+    auto *layout = new QVBoxLayout(tab);
+    auto *hint = new QLabel(QStringLiteral(
+        "Cómo quieres que se escriban los autores. «Normalizar artistas» propone estas formas cuando encuentra "
+        "otra manera de escribir el mismo nombre. Doble clic para editar."));
+    hint->setWordWrap(true);
+    hint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    layout->addWidget(hint);
+
+    m_names = new QListWidget;
+    m_names->setObjectName(QStringLiteral("preferredNamesList"));
+    m_names->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    setPreferredNames(m_settings.preferredNames);
+    layout->addWidget(m_names, 1);
+
+    auto *row = new QHBoxLayout;
+    auto *add = new QPushButton(QStringLiteral("Añadir"));
+    add->setObjectName(QStringLiteral("addNameButton"));
+    auto *remove = new QPushButton(QStringLiteral("Quitar seleccionados"));
+    remove->setObjectName(QStringLiteral("removeNameButton"));
+    row->addWidget(add);
+    row->addWidget(remove);
+    row->addStretch(1);
+    layout->addLayout(row);
+
+    connect(add, &QPushButton::clicked, this, [this]() {
+        auto *item = new QListWidgetItem(m_names);
+        item->setFlags(item->flags() | Qt::ItemIsEditable);
+        m_names->setCurrentItem(item);
+        m_names->editItem(item);
+    });
+    connect(remove, &QPushButton::clicked, this, [this]() { qDeleteAll(m_names->selectedItems()); });
+    return tab;
+}
+
+void SettingsDialog::setPreferredNames(const QStringList &names)
+{
+    m_names->clear();
+    for (const QString &name : names) {
+        auto *item = new QListWidgetItem(name, m_names);
+        item->setFlags(item->flags() | Qt::ItemIsEditable);
+    }
+}
+
 QWidget *SettingsDialog::buildBackupTab()
 {
     auto *tab = new QWidget;
@@ -757,6 +806,14 @@ Settings SettingsDialog::collectSettings() const
     }
     if (m_dictEdit)
         s.dictDir = m_dictEdit->text().trimmed();
+    if (m_names) {
+        s.preferredNames.clear();
+        for (int i = 0; i < m_names->count(); ++i) {
+            const QString name = m_names->item(i)->text().trimmed();
+            if (!name.isEmpty())
+                s.preferredNames << name;
+        }
+    }
     if (m_engine) {
         s.engine = static_cast<RomanizationEngine>(m_engine->currentIndex());
         s.googleWebUrl = m_webUrl->text().trimmed();
@@ -805,6 +862,8 @@ void SettingsDialog::applySettingsToUi(const Settings &imported)
     }
     if (m_dictEdit)
         m_dictEdit->setText(s.dictDir);
+    if (m_names)
+        setPreferredNames(s.preferredNames);
     if (m_engine) {
         m_engine->setCurrentIndex(static_cast<int>(s.engine));
         m_webUrl->setText(s.googleWebUrl);

@@ -12,6 +12,7 @@ class QComboBox;
 class QGroupBox;
 class QLabel;
 class QLineEdit;
+class QListWidget;
 class QPushButton;
 class QTableWidget;
 
@@ -64,6 +65,8 @@ private:
     QWidget *buildConversionTab();
     QWidget *buildBackupTab();
     QWidget *buildEngineTab();
+    QWidget *buildNamesTab();
+    void setPreferredNames(const QStringList &names);
 
     Settings m_settings;
     int m_fontScale = 100;
@@ -83,6 +86,9 @@ private:
 
     // Copias
     QLabel *m_backupStatus = nullptr;
+
+    // Nombres preferidos
+    QListWidget *m_names = nullptr;
 
     // Motor de romanizacion
     QComboBox *m_engine = nullptr;

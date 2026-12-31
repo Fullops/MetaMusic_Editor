@@ -27,6 +27,10 @@ Settings Settings::load()
     s.autoSaveRecovery = in.value(QStringLiteral("autoSaveRecovery"), true).toBool();
     in.endGroup();
 
+    in.beginGroup(QStringLiteral("artists"));
+    s.preferredNames = in.value(QStringLiteral("preferred")).toStringList();
+    in.endGroup();
+
     in.beginGroup(QStringLiteral("google"));
     s.engine = static_cast<RomanizationEngine>(
         qBound(0, in.value(QStringLiteral("engine"), 0).toInt(), 2));
@@ -105,6 +109,10 @@ void Settings::save() const
     out.setValue(QStringLiteral("lastOpenDir"), lastOpenDir);
     out.setValue(QStringLiteral("confirmRemoveFromList"), confirmRemoveFromList);
     out.setValue(QStringLiteral("autoSaveRecovery"), autoSaveRecovery);
+    out.endGroup();
+
+    out.beginGroup(QStringLiteral("artists"));
+    out.setValue(QStringLiteral("preferred"), preferredNames);
     out.endGroup();
 
     out.beginGroup(QStringLiteral("google"));
