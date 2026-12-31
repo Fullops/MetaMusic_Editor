@@ -31,6 +31,9 @@ public:
     bool exportCorrectionsFile(const QString &path, QString *error = nullptr) const;
     bool importCorrectionsFile(const QString &path, bool replace, QString *error = nullptr);
 
+    bool exportNamesFile(const QString &path, QString *error = nullptr) const;
+    bool importNamesFile(const QString &path, bool replace, QString *error = nullptr);
+
     QList<QPair<QString, QString>> corrections() const;
     void setCorrections(const QList<QPair<QString, QString>> &list);
 
@@ -54,6 +57,8 @@ private slots:
     void onImportSettings();
     void onExportCorrections();
     void onImportCorrections();
+    void onExportNames();
+    void onImportNames();
 
 private:
     Settings collectSettings() const;

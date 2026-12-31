@@ -1105,6 +1105,7 @@ void TestCore::configTransfer()
     s.mbAutoApply = false;
     s.mbDownloadCover = false;
     s.mbWriteIds = false;
+    s.preferredNames = QStringList{ QStringLiteral("Suzuki Airi"), QStringLiteral("米津玄師") };
     s.ffmpegPath = QStringLiteral("/opt/bin/ffmpeg");
     s.convTarget = QStringLiteral("opus");
     s.convProfile = 2;
@@ -1152,6 +1153,7 @@ void TestCore::configTransfer()
         if (a.mbContact != b.mbContact) d << QStringLiteral("mbContact");
         if (a.mbAutoApply != b.mbAutoApply) d << QStringLiteral("mbAutoApply");
         if (a.mbDownloadCover != b.mbDownloadCover) d << QStringLiteral("mbDownloadCover");
+        if (a.preferredNames != b.preferredNames) d << QStringLiteral("preferredNames");
         if (a.mbWriteIds != b.mbWriteIds) d << QStringLiteral("mbWriteIds");
         if (a.convTarget != b.convTarget) d << QStringLiteral("convTarget");
         if (a.convProfile != b.convProfile) d << QStringLiteral("convProfile");

@@ -139,6 +139,35 @@ class TestGui : public QObject {
     Q_OBJECT
 
 private slots:
+    void preferredNamesFiles()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Settings s;
+        s.preferredNames = { QStringLiteral("Suzuki Airi"), QStringLiteral("米津玄師"), QStringLiteral("A \"B\", C") };
+        SettingsDialog source(s);
+        for (const char *file : { "n.json", "n.csv" }) {
+            const QString path = dir.filePath(QString::fromLatin1(file));
+            QString err;
+            QVERIFY2(source.exportNamesFile(path, &err), qPrintable(err));
+            Settings other;
+            other.preferredNames = { QStringLiteral("Airi Suzuki"), QStringLiteral("Lisa") };
+            SettingsDialog target(other);
+            // Anadir: el autor que ya estaba conserva su forma.
+            QVERIFY2(target.importNamesFile(path, false, &err), qPrintable(err));
+            QCOMPARE(target.settings().preferredNames,
+                     (QStringList{ QStringLiteral("Airi Suzuki"), QStringLiteral("Lisa"),
+                                   QStringLiteral("米津玄師"), QStringLiteral("A \"B\", C") }));
+            QVERIFY2(target.importNamesFile(path, true, &err), qPrintable(err));
+            QCOMPARE(target.settings().preferredNames, s.preferredNames);
+        }
+        QFile bad(dir.filePath(QStringLiteral("mal.json")));
+        QVERIFY(bad.open(QIODevice::WriteOnly));
+        bad.write("{}");
+        bad.close();
+        QVERIFY(!source.importNamesFile(bad.fileName(), true));
+        QCOMPARE(source.settings().preferredNames, s.preferredNames);
+    }
     void normalizeDialog()
     {
         const QList<ArtistNormalizer::Group> groups = ArtistNormalizer::analyze(
