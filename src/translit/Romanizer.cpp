@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 
 #include <mecab.h>
 
@@ -70,6 +71,32 @@ QString mapJpPunctuation(const QString &s)
         }
     }
     return out;
+}
+
+// El japones no separa con espacios antes de un parentesis ni tras "CV.":
+// "ZINGS(…/CV.Imai" -> "ZINGS (…/CV. Imai".
+QString fixSpacing(QString s)
+{
+    static const QRegularExpression beforeOpen(QStringLiteral("(?<=[\\p{L}\\p{N}.!?])(?=[(\\[])"));
+    static const QRegularExpression afterClose(QStringLiteral("(?<=[)\\]])(?=[\\p{L}\\p{N}])"));
+    static const QRegularExpression afterComma(QStringLiteral(",(?=\\p{L})"));
+    static const QRegularExpression afterAbbreviation(
+        QStringLiteral("\\b((?:cv|vo|feat|ft|prod)\\.)(?=\\p{L})"),
+        QRegularExpression::CaseInsensitiveOption);
+    s.replace(beforeOpen, QStringLiteral(" "));
+    s.replace(afterClose, QStringLiteral(" "));
+    s.replace(afterComma, QStringLiteral(", "));
+    s.replace(afterAbbreviation, QStringLiteral("\\1 "));
+    return s;
+}
+
+bool isKatakana(const QString &s)
+{
+    for (QChar ch : s) {
+        if (ch.unicode() < 0x30A1 || ch.unicode() > 0x30FC)
+            return false;
+    }
+    return !s.isEmpty();
 }
 
 bool isWordChar(const QString &s, int index)
@@ -144,6 +171,15 @@ bool Romanizer::init(const QString &dictionaryDir, QString *error)
 QString Romanizer::transliterateRun(const QString &run, RomanizationStyle style,
                                     QStringList *warnings)
 {
+    if (m_backend) {
+        QString romaji;
+        if (!m_backend(run, &romaji)) {
+            if (warnings && !warnings->contains(run))
+                warnings->append(run);
+            return run;
+        }
+        return mapJpPunctuation(romaji).simplified();
+    }
     if (!m_tagger)
         return run;
 
@@ -158,11 +194,13 @@ QString Romanizer::transliterateRun(const QString &run, RomanizationStyle style,
         QString pos0;
         QString pos1;
         Kind kind;
+        bool katakanaTail = false; // un solo katakana pegado a otro katakana
     };
     QList<Tok> toks;
     // MeCab a veces separa la っ geminante en su propio token (だっ + た):
     // se arrastra al siguiente token japones para obtener "datta".
     bool pendingGeminate = false;
+    bool prevKatakana = false;
 
     const QList<QByteArray> lines = QByteArray(parsed).split('\n');
     for (QByteArray rawLine : lines) {
@@ -243,7 +281,8 @@ QString Romanizer::transliterateRun(const QString &run, RomanizationStyle style,
         }
         pendingGeminate = endsWithSmallTsu;
 
-        toks.append({ out, pos0, pos1, Word });
+        toks.append({ out, pos0, pos1, Word, prevKatakana && surface.size() == 1 && isKatakana(surface) });
+        prevKatakana = isKatakana(surface);
     }
 
     QString result;
@@ -282,7 +321,7 @@ QString Romanizer::transliterateRun(const QString &run, RomanizationStyle style,
                                         || t.pos1 == QStringLiteral("接尾")
                                         || t.pos1 == QStringLiteral("接続助詞")
                                         || t.pos1 == QStringLiteral("助動詞"));
-                space = !(prevAttach || curAttach);
+                space = !(prevAttach || curAttach || t.katakanaTail);
             }
         }
         if (space && !result.endsWith(QLatin1Char(' ')))
@@ -322,6 +361,7 @@ QString Romanizer::romanize(const QString &text, const RomanizerOptions &options
                      [](const auto &a, const auto &b) { return a.first.size() > b.first.size(); });
 
     QList<Segment> segments;
+    QStringList applied; // correcciones usadas, en orden de aparicion
     auto appendRaw = [&segments](const QString &chunk) {
         if (chunk.isEmpty())
             return;
@@ -348,6 +388,7 @@ QString Romanizer::romanize(const QString &text, const RomanizerOptions &options
         }
         if (match) {
             appendJapanese(match->second);
+            applied.append(match->second);
             i += match->first.size();
             continue;
         }
@@ -403,7 +444,9 @@ QString Romanizer::romanize(const QString &text, const RomanizerOptions &options
     }
 
     QString result;
+    bool romanized = false;
     for (int k = 0; k < segments.size(); ++k) {
+        romanized = romanized || segments[k].kind == SegKind::Japanese;
         const Segment &seg = segments[k];
         if (seg.text.isEmpty())
             continue;
@@ -417,6 +460,21 @@ QString Romanizer::romanize(const QString &text, const RomanizerOptions &options
         result += seg.text;
     }
 
+    // Un texto que no tenia japones se deja como estaba.
+    if (romanized)
+        result = fixSpacing(result);
     result = Kana::applyCapitalization(result, options.capitalization);
+
+    // Las correcciones mandan: quedan exactamente como se escribieron, sin que
+    // las cambien los ajustes de mayusculas o de espaciado.
+    int from = 0;
+    for (const QString &value : std::as_const(applied)) {
+        const QString shown = romanized ? fixSpacing(value) : value;
+        const int at = result.indexOf(shown, from, Qt::CaseInsensitive);
+        if (value.isEmpty() || at < 0)
+            continue;
+        result.replace(at, shown.size(), value);
+        from = at + value.size();
+    }
     return result;
 }

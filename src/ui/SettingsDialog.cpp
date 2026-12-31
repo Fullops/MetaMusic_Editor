@@ -12,6 +12,7 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QStandardPaths>
@@ -25,6 +26,7 @@
 #include "app/AppPaths.h"
 #include "app/ConfigTransfer.h"
 #include "core/Converter.h"
+#include "translit/GoogleRomanizer.h"
 #include "ui/UiTheme.h"
 
 SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
@@ -61,7 +63,7 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     m_cap = new QComboBox;
     m_cap->setObjectName(QStringLiteral("capitalizationCombo"));
     m_cap->addItem(QStringLiteral("Solo la primera letra del campo"));
-    m_cap->addItem(QStringLiteral("Cada palabra"));
+    m_cap->addItem(QStringLiteral("Cada palabra (partículas en minúscula: Yoru ni Kakeru)"));
     m_cap->addItem(QStringLiteral("Sin cambios (minúsculas)"));
     m_cap->setCurrentIndex(qBound(0, static_cast<int>(current.capitalization), 2));
     romanForm->addRow(QStringLiteral("Estilo:"), m_style);
@@ -96,6 +98,7 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     romanLayout->addWidget(fieldsGroup);
     romanLayout->addStretch(1);
     tabs->addTab(romanTab, QStringLiteral("Romanización"));
+    tabs->addTab(buildEngineTab(), QStringLiteral("Motor"));
 
     // ------------------------------------------------------------------
     // Tab: Diccionario
@@ -177,7 +180,7 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     auto *corrHint = new QLabel(QStringLiteral(
         "Correcciones manuales para palabras que el diccionario lee mal (sobre todo nombres de artistas). "
         "La columna izquierda es el texto tal cual aparece en la etiqueta (puede ser una palabra o una frase) "
-        "y la derecha el romaji que debe ponerse en su lugar. Se aplican antes que MeCab, respetando mayúsculas."));
+        "y la derecha el romaji que debe ponerse en su lugar. Tienen prioridad con cualquier motor: se ponen tal como las escribas y ese texto no se consulta a Google."));
     corrHint->setWordWrap(true);
     corrHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
     corrLayout->addWidget(corrHint);
@@ -202,6 +205,8 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     corrButtons->addStretch(1);
     corrLayout->addLayout(corrButtons);
     tabs->addTab(corrTab, QStringLiteral("Correcciones"));
+
+    tabs->addTab(buildNamesTab(), QStringLiteral("Nombres"));
 
     tabs->addTab(buildBackupTab(), QStringLiteral("Copias"));
 
@@ -414,6 +419,153 @@ QWidget *SettingsDialog::buildConversionTab()
     return tab;
 }
 
+QWidget *SettingsDialog::buildEngineTab()
+{
+    auto *tab = new QWidget;
+    auto *layout = new QVBoxLayout(tab);
+    const auto hint = [](const QString &text) {
+        auto *label = new QLabel(text);
+        label->setWordWrap(true);
+        label->setStyleSheet(QStringLiteral("color: #6b7280;"));
+        return label;
+    };
+
+    auto *engineForm = new QFormLayout;
+    m_engine = new QComboBox;
+    m_engine->setObjectName(QStringLiteral("romanEngineCombo"));
+    // El indice coincide con RomanizationEngine; Cloud va el ultimo porque
+    // fuera de Windows no se ofrece.
+    m_engine->addItem(QStringLiteral("MeCab (en este equipo, sin conexión)"));
+    m_engine->addItem(QStringLiteral("Google Translate (web, no oficial)"));
+    if (GoogleRomanizer::cloudAvailable())
+        m_engine->addItem(QStringLiteral("Google Cloud Translation (API oficial)"));
+    m_engine->setCurrentIndex(static_cast<int>(m_settings.engine));
+    engineForm->addRow(QStringLiteral("Convertir con:"), m_engine);
+    layout->addLayout(engineForm);
+    layout->addWidget(hint(QStringLiteral(
+        "Con cualquiera de los motores de Google, el texto japonés de los campos que conviertas se envía a Google. "
+        "El estilo Kunrei-shiki solo existe en MeCab.")));
+
+    m_webGroup = new QGroupBox(QStringLiteral("Google Translate (web)"));
+    auto *webForm = new QFormLayout(m_webGroup);
+    m_webUrl = new QLineEdit(m_settings.googleWebUrl);
+    m_webUrl->setObjectName(QStringLiteral("googleWebUrlEdit"));
+    m_webUrl->setPlaceholderText(GoogleRomanizer::defaultWebUrl());
+    m_userAgent = new QLineEdit(m_settings.googleUserAgent);
+    m_userAgent->setObjectName(QStringLiteral("googleUserAgentEdit"));
+    m_userAgent->setPlaceholderText(GoogleRomanizer::defaultUserAgent());
+    webForm->addRow(QStringLiteral("URL:"), m_webUrl);
+    webForm->addRow(QStringLiteral("User-Agent:"), m_userAgent);
+    webForm->addRow(hint(QStringLiteral(
+        "Al convertir una lista se espera de 1 a 5 segundos al azar entre canciones. "
+        "No es un servicio pensado para programas: Google puede rechazar las peticiones (HTTP 429) o cambiarlo "
+        "sin avisar, y sus condiciones no permiten el uso automatizado.")));
+    layout->addWidget(m_webGroup);
+
+    m_cloudGroup = new QGroupBox(QStringLiteral("Google Cloud Translation"));
+    auto *cloudForm = new QFormLayout(m_cloudGroup);
+    m_cloudProject = new QLineEdit(m_settings.googleCloudProject);
+    m_cloudProject->setObjectName(QStringLiteral("googleCloudProjectEdit"));
+    m_cloudProject->setPlaceholderText(QStringLiteral("mi-proyecto-123456"));
+    cloudForm->addRow(QStringLiteral("ID del proyecto:"), m_cloudProject);
+    cloudForm->addRow(hint(QStringLiteral(
+        "Necesita Google Cloud CLI instalado, haber ejecutado «gcloud auth login» y un proyecto con la "
+        "Cloud Translation API activada y facturación. Google cobra por carácter enviado.")));
+    layout->addWidget(m_cloudGroup);
+    m_cloudGroup->setVisible(GoogleRomanizer::cloudAvailable());
+
+    auto *testRow = new QHBoxLayout;
+    m_engineTest = new QPushButton(QStringLiteral("Probar"));
+    m_engineTest->setObjectName(QStringLiteral("engineTestButton"));
+    m_engineStatus = new QLabel;
+    m_engineStatus->setObjectName(QStringLiteral("engineStatusLabel"));
+    m_engineStatus->setWordWrap(true);
+    m_engineStatus->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    testRow->addWidget(m_engineTest, 0, Qt::AlignTop);
+    testRow->addWidget(m_engineStatus, 1);
+    layout->addLayout(testRow);
+    layout->addStretch(1);
+
+    connect(m_engine, &QComboBox::currentIndexChanged, this, &SettingsDialog::updateEngineUi);
+    connect(m_engineTest, &QPushButton::clicked, this, &SettingsDialog::testEngine);
+    updateEngineUi();
+    return tab;
+}
+
+void SettingsDialog::updateEngineUi()
+{
+    const auto engine = static_cast<RomanizationEngine>(m_engine->currentIndex());
+    m_webGroup->setEnabled(engine == RomanizationEngine::GoogleWeb);
+    m_cloudGroup->setEnabled(engine == RomanizationEngine::GoogleCloud);
+    m_engineTest->setEnabled(engine != RomanizationEngine::Local);
+    m_engineStatus->clear();
+}
+
+void SettingsDialog::testEngine()
+{
+    const Settings s = collectSettings();
+    GoogleRomanizer google;
+    google.configure({ s.engine, s.style, s.googleWebUrl, s.googleUserAgent, s.googleCloudProject });
+    m_engineTest->setEnabled(false);
+    m_engineStatus->setStyleSheet(QString());
+    m_engineStatus->setText(QStringLiteral("Probando…"));
+    QString romaji;
+    if (google.romanize(QStringLiteral("東京の空"), &romaji)) {
+        m_engineStatus->setStyleSheet(QStringLiteral("color: #15803d;"));
+        m_engineStatus->setText(QStringLiteral("✓ 東京の空 → %1").arg(romaji));
+    } else {
+        m_engineStatus->setStyleSheet(QStringLiteral("color: #b91c1c;"));
+        m_engineStatus->setText(QStringLiteral("✗ %1").arg(google.lastError()));
+    }
+    m_engineTest->setEnabled(true);
+}
+
+QWidget *SettingsDialog::buildNamesTab()
+{
+    auto *tab = new QWidget;
+    auto *layout = new QVBoxLayout(tab);
+    auto *hint = new QLabel(QStringLiteral(
+        "Cómo quieres que se escriban los autores. «Normalizar artistas» propone estas formas cuando encuentra "
+        "otra manera de escribir el mismo nombre. Doble clic para editar."));
+    hint->setWordWrap(true);
+    hint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    layout->addWidget(hint);
+
+    m_names = new QListWidget;
+    m_names->setObjectName(QStringLiteral("preferredNamesList"));
+    m_names->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    setPreferredNames(m_settings.preferredNames);
+    layout->addWidget(m_names, 1);
+
+    auto *row = new QHBoxLayout;
+    auto *add = new QPushButton(QStringLiteral("Añadir"));
+    add->setObjectName(QStringLiteral("addNameButton"));
+    auto *remove = new QPushButton(QStringLiteral("Quitar seleccionados"));
+    remove->setObjectName(QStringLiteral("removeNameButton"));
+    row->addWidget(add);
+    row->addWidget(remove);
+    row->addStretch(1);
+    layout->addLayout(row);
+
+    connect(add, &QPushButton::clicked, this, [this]() {
+        auto *item = new QListWidgetItem(m_names);
+        item->setFlags(item->flags() | Qt::ItemIsEditable);
+        m_names->setCurrentItem(item);
+        m_names->editItem(item);
+    });
+    connect(remove, &QPushButton::clicked, this, [this]() { qDeleteAll(m_names->selectedItems()); });
+    return tab;
+}
+
+void SettingsDialog::setPreferredNames(const QStringList &names)
+{
+    m_names->clear();
+    for (const QString &name : names) {
+        auto *item = new QListWidgetItem(name, m_names);
+        item->setFlags(item->flags() | Qt::ItemIsEditable);
+    }
+}
+
 QWidget *SettingsDialog::buildBackupTab()
 {
     auto *tab = new QWidget;
@@ -459,6 +611,27 @@ QWidget *SettingsDialog::buildBackupTab()
     crow->addStretch(1);
     cl->addLayout(crow);
     layout->addWidget(corrGroup);
+
+    auto *namesGroup = new QGroupBox(QStringLiteral("Nombres preferidos de artistas"));
+    auto *nl = new QVBoxLayout(namesGroup);
+    auto *namesHint = new QLabel(QStringLiteral(
+        "Exporta la lista a JSON o CSV (una columna: name). Al importar puedes reemplazarla o añadir solo los "
+        "autores que no tengas. Los cambios se guardan al pulsar Guardar."));
+    namesHint->setWordWrap(true);
+    namesHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    nl->addWidget(namesHint);
+    auto *nrow = new QHBoxLayout;
+    auto *exportNamesBtn = new QPushButton(QStringLiteral("Exportar nombres…"));
+    exportNamesBtn->setObjectName(QStringLiteral("exportNamesButton"));
+    auto *importNamesBtn = new QPushButton(QStringLiteral("Importar nombres…"));
+    importNamesBtn->setObjectName(QStringLiteral("importNamesButton"));
+    nrow->addWidget(exportNamesBtn);
+    nrow->addWidget(importNamesBtn);
+    nrow->addStretch(1);
+    nl->addLayout(nrow);
+    layout->addWidget(namesGroup);
+    connect(exportNamesBtn, &QPushButton::clicked, this, &SettingsDialog::onExportNames);
+    connect(importNamesBtn, &QPushButton::clicked, this, &SettingsDialog::onImportNames);
 
     m_backupStatus = new QLabel;
     m_backupStatus->setObjectName(QStringLiteral("backupStatus"));
@@ -654,6 +827,20 @@ Settings SettingsDialog::collectSettings() const
     }
     if (m_dictEdit)
         s.dictDir = m_dictEdit->text().trimmed();
+    if (m_names) {
+        s.preferredNames.clear();
+        for (int i = 0; i < m_names->count(); ++i) {
+            const QString name = m_names->item(i)->text().trimmed();
+            if (!name.isEmpty())
+                s.preferredNames << name;
+        }
+    }
+    if (m_engine) {
+        s.engine = static_cast<RomanizationEngine>(m_engine->currentIndex());
+        s.googleWebUrl = m_webUrl->text().trimmed();
+        s.googleUserAgent = m_userAgent->text().trimmed();
+        s.googleCloudProject = m_cloudProject->text().trimmed();
+    }
     if (m_mbContact)
         s.mbContact = m_mbContact->text().trimmed();
     if (m_mbAutoApply)
@@ -696,6 +883,14 @@ void SettingsDialog::applySettingsToUi(const Settings &imported)
     }
     if (m_dictEdit)
         m_dictEdit->setText(s.dictDir);
+    if (m_names)
+        setPreferredNames(s.preferredNames);
+    if (m_engine) {
+        m_engine->setCurrentIndex(static_cast<int>(s.engine));
+        m_webUrl->setText(s.googleWebUrl);
+        m_userAgent->setText(s.googleUserAgent);
+        m_cloudProject->setText(s.googleCloudProject);
+    }
     if (m_mbContact)
         m_mbContact->setText(s.mbContact);
     if (m_mbAutoApply)
@@ -753,6 +948,74 @@ bool SettingsDialog::importCorrectionsFile(const QString &path, bool replace, QS
                                                  : QStringLiteral("añadidas a las existentes")));
     }
     return true;
+}
+
+bool SettingsDialog::exportNamesFile(const QString &path, QString *error) const
+{
+    return ConfigTransfer::exportNames(path, collectSettings().preferredNames, error);
+}
+
+bool SettingsDialog::importNamesFile(const QString &path, bool replace, QString *error)
+{
+    QStringList imported;
+    if (!ConfigTransfer::importNames(path, &imported, error))
+        return false;
+    const QStringList merged = ConfigTransfer::mergeNames(collectSettings().preferredNames, imported, replace);
+    setPreferredNames(merged);
+    if (m_backupStatus)
+        m_backupStatus->setText(QStringLiteral("Nombres importados: la lista queda con %1. Pulsa Guardar para conservarla.")
+                                    .arg(merged.size()));
+    return true;
+}
+
+void SettingsDialog::onExportNames()
+{
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    QString selectedFilter = QStringLiteral("JSON (*.json)");
+    QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("Exportar nombres"),
+        QDir(dir).filePath(QStringLiteral("MetaMusicEditor-nombres.json")),
+        QStringLiteral("JSON (*.json);;CSV para Excel (*.csv)"), &selectedFilter);
+    if (path.isEmpty())
+        return;
+    if (QFileInfo(path).suffix().isEmpty())
+        path += selectedFilter.contains(QStringLiteral("CSV")) ? QStringLiteral(".csv") : QStringLiteral(".json");
+    QString err;
+    if (!exportNamesFile(path, &err)) {
+        QMessageBox::warning(this, windowTitle(), QStringLiteral("No se pudieron exportar los nombres:\n%1").arg(err));
+        return;
+    }
+    const QString msg = QStringLiteral("Nombres exportados a %1").arg(QDir::toNativeSeparators(path));
+    if (m_backupStatus)
+        m_backupStatus->setText(msg);
+    QMessageBox::information(this, QStringLiteral("Exportar nombres"), msg);
+}
+
+void SettingsDialog::onImportNames()
+{
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    const QString path = QFileDialog::getOpenFileName(
+        this, QStringLiteral("Importar nombres"), dir,
+        QStringLiteral("Nombres (*.json *.csv);;Todos los archivos (*)"));
+    if (path.isEmpty())
+        return;
+    QStringList imported;
+    QString err;
+    if (!ConfigTransfer::importNames(path, &imported, &err)) {
+        QMessageBox::warning(this, windowTitle(), QStringLiteral("No se pudieron importar los nombres:\n\n%1").arg(err));
+        return;
+    }
+    QMessageBox box(QMessageBox::Question, QStringLiteral("Importar nombres"),
+                    QStringLiteral("El archivo contiene %1 nombre(s).\n¿Qué quieres hacer?").arg(imported.size()),
+                    QMessageBox::NoButton, this);
+    QPushButton *replaceBtn = box.addButton(QStringLiteral("Reemplazar los existentes"), QMessageBox::AcceptRole);
+    QPushButton *appendBtn = box.addButton(QStringLiteral("Añadir a los existentes"), QMessageBox::ActionRole);
+    box.addButton(QStringLiteral("Cancelar"), QMessageBox::RejectRole);
+    box.exec();
+    if (box.clickedButton() != replaceBtn && box.clickedButton() != appendBtn)
+        return;
+    if (!importNamesFile(path, box.clickedButton() == replaceBtn, &err))
+        QMessageBox::warning(this, windowTitle(), QStringLiteral("No se pudieron importar los nombres:\n\n%1").arg(err));
 }
 
 void SettingsDialog::onExportSettings()
@@ -866,6 +1129,12 @@ void SettingsDialog::accept()
     if (!custom.isEmpty() && !AppPaths::isValidDictionary(custom)) {
         QMessageBox::warning(this, windowTitle(),
                              QStringLiteral("La carpeta de diccionario indicada no es válida (debe contener sys.dic, unk.dic y dicrc). Corrígela o pulsa «Automático»."));
+        return;
+    }
+    const QString webUrl = m_webUrl ? m_webUrl->text().trimmed() : QString();
+    if (!webUrl.isEmpty() && !GoogleRomanizer::isAllowedUrl(QUrl(webUrl))) {
+        QMessageBox::warning(this, windowTitle(),
+                             QStringLiteral("La URL de Google Translate debe empezar por https://. Corrígela o déjala vacía."));
         return;
     }
     const QString ffmpeg = m_ffmpegEdit ? m_ffmpegEdit->text().trimmed() : QString();

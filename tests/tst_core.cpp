@@ -40,6 +40,12 @@
 #include "translit/JapaneseDetector.h"
 #include "translit/KanaToRomaji.h"
 #include "translit/Romanizer.h"
+#include "translit/GoogleRomanizer.h"
+#include "core/ArtistNormalizer.h"
+
+#include <QElapsedTimer>
+#include <QTcpServer>
+#include <QTcpSocket>
 
 namespace {
 
@@ -138,6 +144,8 @@ private slots:
     void kana();
     void capitalization();
     void romanizer();
+    void googleRomanizer();
+    void artistNormalizer();
     void destinations();
     void mbParser();
     void mbGrouping();
@@ -232,13 +240,179 @@ void TestCore::capitalization()
     QCOMPARE(Kana::applyCapitalization(QStringLiteral("yoru ni kakeru"), Capitalization::FirstLetter),
              QStringLiteral("Yoru ni kakeru"));
     QCOMPARE(Kana::applyCapitalization(QStringLiteral("yoru ni kakeru"), Capitalization::EachWord),
-             QStringLiteral("Yoru Ni Kakeru"));
+             QStringLiteral("Yoru ni Kakeru"));
+    const auto each = [](const char *s) {
+        return Kana::applyCapitalization(QString::fromLatin1(s), Capitalization::EachWord);
+    };
+    QCOMPARE(each("ao"), QStringLiteral("Ao"));
+    QCOMPARE(each("no"), QStringLiteral("No"));
+    QCOMPARE(each("wa to ai"), QStringLiteral("Wa to Ai"));
+    QCOMPARE(each("kimi kara nobara made"), QStringLiteral("Kimi kara Nobara made"));
     QCOMPARE(Kana::applyCapitalization(QStringLiteral("yoru ni kakeru"), Capitalization::None),
              QStringLiteral("yoru ni kakeru"));
     QCOMPARE(Kana::applyCapitalization(QStringLiteral("shin'you"), Capitalization::EachWord),
              QStringLiteral("Shin'you"));
     QCOMPARE(Kana::applyCapitalization(QStringLiteral("«yoru» ni"), Capitalization::FirstLetter),
              QStringLiteral("«Yoru» ni"));
+}
+
+// Contra un servidor local que imita las respuestas: no se llama a Google.
+void TestCore::googleRomanizer()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    int status = 200;
+    QByteArray body;
+    QByteArray received;
+    int requests = 0;
+    connect(&server, &QTcpServer::newConnection, this, [&]() {
+        QTcpSocket *socket = server.nextPendingConnection();
+        connect(socket, &QTcpSocket::readyRead, socket, [&, socket]() {
+            received += socket->readAll();
+            const int end = received.indexOf("\r\n\r\n");
+            if (end < 0 || (received.startsWith("POST") && !received.endsWith('}')))
+                return;
+            ++requests;
+            socket->write("HTTP/1.1 " + QByteArray::number(status) + " X\r\nConnection: close\r\nContent-Length: "
+                          + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+            socket->disconnectFromHost();
+        });
+    });
+    const QString base = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+
+    GoogleRomanizer google;
+    google.setWebDelayRange(0, 0);
+    google.configure({ RomanizationEngine::GoogleWeb, RomanizationStyle::HepburnAscii,
+                       base, QStringLiteral("AgentePrueba/1.0"), QString() });
+    body = R"([[["Tokyo sky","東京の空",null,null,3],[null,null,null,"Tōkyō no sora"]],null,"ja"])";
+    QString out;
+    QVERIFY2(google.romanize(QStringLiteral("東京の空"), &out), qPrintable(google.lastError()));
+    QCOMPARE(out, QStringLiteral("tokyo no sora"));
+    QVERIFY(received.startsWith("GET /translate_a/single?"));
+    QVERIFY(received.contains("User-Agent: AgentePrueba/1.0"));
+    QVERIFY(received.contains("client=gtx") && received.contains("dt=rm") && received.contains("q=%E6%9D%B1"));
+
+    // A traves de Romanizer: correcciones, puntuacion y mayusculas.
+    Romanizer r;
+    r.setBackend([&google](const QString &run, QString *romaji) { return google.romanize(run, romaji); });
+    QVERIFY(r.isReady());
+    RomanizerOptions options;
+    QCOMPARE(r.romanize(QStringLiteral("Lemon - 東京の空"), options), QStringLiteral("Lemon - tokyo no sora"));
+    QCOMPARE(requests, 1); // repetido: sale de la cache
+
+    body = R"([[[null,null,null,"de~yuetto"]]])";
+    QVERIFY(google.romanize(QStringLiteral("デュエット"), &out));
+    QCOMPARE(out, QStringLiteral("dyuetto"));
+    QCOMPARE(Kana::toRomaji(QStringLiteral("デュエット"), RomanizationStyle::HepburnAscii), QStringLiteral("dyuetto"));
+    requests = 1;
+
+    // Las correcciones van antes que el motor: no se consultan y no se retocan.
+    RomanizerOptions fixed;
+    fixed.capitalization = Capitalization::EachWord;
+    fixed.corrections = { { QStringLiteral("堀江 瞬"), QStringLiteral("horie SHUN") },
+                          { QStringLiteral("米津玄師"), QStringLiteral("Kenshi Yonezu") } };
+    received.clear();
+    const int asked = requests;
+    QCOMPARE(r.romanize(QStringLiteral("米津玄師(堀江 瞬)"), fixed), QStringLiteral("Kenshi Yonezu (horie SHUN)"));
+    QCOMPARE(requests, asked);
+
+    // Un texto sin romanizacion no corta los siguientes.
+    body = R"([[["x","々",null,null,3]],null,"ja"])";
+    QStringList warnings;
+    QCOMPARE(r.romanize(QStringLiteral("々"), options, &warnings), QStringLiteral("々"));
+    QVERIFY(!google.failed());
+    QCOMPARE(warnings, QStringList{ QStringLiteral("々") });
+    body = R"([[[null,null,null,"sora"]]])";
+    QCOMPARE(r.romanize(QStringLiteral("空"), options), QStringLiteral("Sora"));
+    requests = 1;
+
+    // Un 429 deja el texto como estaba y corta las peticiones siguientes.
+    status = 429;
+    received.clear();
+    QCOMPARE(r.romanize(QStringLiteral("夜"), options), QStringLiteral("夜"));
+    QVERIFY(google.failed());
+    QVERIFY(google.lastError().contains(QStringLiteral("429")));
+    r.romanize(QStringLiteral("朝"), options);
+    QCOMPARE(requests, 2);
+
+    // Pausa entre canciones: no dentro de la misma, y se puede cancelar.
+    GoogleRomanizer paced;
+    paced.configure({ RomanizationEngine::GoogleWeb, RomanizationStyle::HepburnAscii, base, QString(), QString() });
+    paced.setWebDelayRange(300, 400);
+    status = 200;
+    body = R"([[[null,null,null,"a"]]])";
+    QElapsedTimer clock;
+    clock.start();
+    received.clear();
+    QVERIFY(paced.romanize(QStringLiteral("あ"), &out));
+    const qint64 first = clock.restart();
+    received.clear();
+    QVERIFY(paced.romanize(QStringLiteral("え"), &out)); // misma cancion: seguida
+    QVERIFY2(clock.restart() < 250, "no debe esperar dentro de una cancion");
+    paced.beginTrack();
+    received.clear();
+    QVERIFY(paced.romanize(QStringLiteral("い"), &out));
+    QVERIFY2(clock.elapsed() >= 250, qPrintable(QStringLiteral("%1 ms (primera %2)").arg(clock.elapsed()).arg(first)));
+    const int before = requests;
+    paced.beginTrack();
+    paced.setCancelCheck([]() { return true; });
+    QVERIFY(!paced.romanize(QStringLiteral("う"), &out));
+    QVERIFY(paced.canceled() && paced.failed() && paced.lastError().isEmpty());
+    QCOMPARE(requests, before);
+
+    QVERIFY(!GoogleRomanizer::isAllowedUrl(QUrl(QStringLiteral("http://example.com/x"))));
+    if (!GoogleRomanizer::cloudAvailable())
+        return;
+
+    google.configure({ RomanizationEngine::GoogleCloud, RomanizationStyle::HepburnMacron,
+                       QString(), QString(), QStringLiteral("proyecto-prueba") });
+    google.setCloudBaseUrl(base);
+    google.setTokenProvider([](QString *) { return QStringLiteral("token-falso"); });
+    status = 200;
+    received.clear();
+    body = R"({"romanizations":[{"romanizedText":"Yoru"}]})";
+    QVERIFY2(google.romanize(QStringLiteral("夜"), &out), qPrintable(google.lastError()));
+    QCOMPARE(out, QStringLiteral("yoru"));
+    QVERIFY(received.startsWith("POST /v3/projects/proyecto-prueba/locations/global:romanizeText"));
+    QVERIFY(received.contains("Authorization: Bearer token-falso"));
+}
+
+void TestCore::artistNormalizer()
+{
+    using namespace ArtistNormalizer;
+    const auto q = [](const char *s) { return QString::fromUtf8(s); };
+    QCOMPARE(key(q("Suzuki Airi")), key(q("airi  SUZUKI")));
+    QCOMPARE(key(q("Shojo")), key(q("Shoujo")));
+    QCOMPARE(key(q("Shojo")), key(q("Shōjo")));
+    QVERIFY(key(q("Airi")) != key(q("Suzuki Airi")));
+    QVERIFY(key(q("かき")) != key(q("がき"))); // el dakuten distingue
+
+    const QString many = q("ZINGS (Niyodo Yuya, Yoshino Kazuki/CV. Imai Fumiya) feat. Airi Suzuki");
+    QStringList names;
+    for (const Span &s : split(many))
+        names << many.mid(s.start, s.length);
+    QCOMPARE(names, (QStringList{ q("ZINGS"), q("Niyodo Yuya"), q("Yoshino Kazuki"), q("Imai Fumiya"),
+                                  q("Airi Suzuki") }));
+    QCOMPARE(apply(many, { { q("Airi Suzuki"), q("Suzuki Airi") } }),
+             q("ZINGS (Niyodo Yuya, Yoshino Kazuki/CV. Imai Fumiya) feat. Suzuki Airi"));
+
+    const QStringList values{ q("Suzuki Airi"), q("Suzuki Airi"), q("Airi Suzuki / Yui"), q("Yuui"), q("Lisa") };
+    const QList<Group> groups = analyze(values, {});
+    QCOMPARE(groups.size(), 2);
+    QCOMPARE(groups.at(0).proposed, q("Suzuki Airi"));
+    QVERIFY(groups.at(1).proposed.isEmpty()); // empate Yui / Yuui
+
+    // Un preferido manda, aunque la lista solo tenga la otra forma.
+    const QList<Group> pref = analyze({ q("Airi Suzuki") }, { q("Suzuki Airi") });
+    QCOMPARE(pref.size(), 1);
+    QCOMPARE(pref.at(0).proposed, q("Suzuki Airi"));
+    QVERIFY(analyze({ q("Suzuki Airi") }, { q("Suzuki Airi") }).isEmpty());
+
+    QStringList preferred{ q("Airi Suzuki"), q("Lisa") };
+    remember(preferred, q("Suzuki Airi"));
+    QCOMPARE(preferred, (QStringList{ q("Lisa"), q("Suzuki Airi") }));
+    QVERIFY(sameNames(q("Airi Suzuki, Lisa"), q("Suzuki Airi, LiSA")));
+    QVERIFY(!sameNames(q("米津玄師"), q("Kenshi Yonezu")));
 }
 
 void TestCore::romanizer()
@@ -275,7 +449,13 @@ void TestCore::romanizer()
     // Capitalizar cada palabra.
     RomanizerOptions words = o;
     words.capitalization = Capitalization::EachWord;
-    QCOMPARE(r.romanize(QStringLiteral("夜に駆ける"), words), QStringLiteral("Yoru Ni Kakeru"));
+    QCOMPARE(r.romanize(QStringLiteral("夜に駆ける"), words), QStringLiteral("Yoru ni Kakeru"));
+
+    // Espaciado: parentesis, "CV." y un nombre que MeCab parte en dos.
+    QCOMPARE(r.romanize(QStringLiteral("ZINGS(仁淀ユウヤ、吉野カズキ/CV.今井文也、堀江 瞬)"), words),
+             QStringLiteral("ZINGS (Niyodo Yuya, Yoshino Kazuki/CV. Imai Fumiya, Horie Madoka)"));
+    QCOMPARE(r.romanize(QStringLiteral("東京(Remix)版"), words), QStringLiteral("Tokyo (Remix) Ban"));
+    QCOMPARE(r.romanize(QStringLiteral("Song(s) feat.X"), words), QStringLiteral("Song(S) Feat.X"));
 
     // Sin capitalizar.
     RomanizerOptions none = o;
@@ -925,6 +1105,7 @@ void TestCore::configTransfer()
     s.mbAutoApply = false;
     s.mbDownloadCover = false;
     s.mbWriteIds = false;
+    s.preferredNames = QStringList{ QStringLiteral("Suzuki Airi"), QStringLiteral("米津玄師") };
     s.ffmpegPath = QStringLiteral("/opt/bin/ffmpeg");
     s.convTarget = QStringLiteral("opus");
     s.convProfile = 2;
@@ -972,6 +1153,7 @@ void TestCore::configTransfer()
         if (a.mbContact != b.mbContact) d << QStringLiteral("mbContact");
         if (a.mbAutoApply != b.mbAutoApply) d << QStringLiteral("mbAutoApply");
         if (a.mbDownloadCover != b.mbDownloadCover) d << QStringLiteral("mbDownloadCover");
+        if (a.preferredNames != b.preferredNames) d << QStringLiteral("preferredNames");
         if (a.mbWriteIds != b.mbWriteIds) d << QStringLiteral("mbWriteIds");
         if (a.convTarget != b.convTarget) d << QStringLiteral("convTarget");
         if (a.convProfile != b.convProfile) d << QStringLiteral("convProfile");

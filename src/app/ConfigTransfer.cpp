@@ -11,7 +11,9 @@
 
 #include <cmath>
 
+#include "core/ArtistNormalizer.h"
 #include "core/Converter.h"
+#include "translit/GoogleRomanizer.h"
 
 namespace {
 
@@ -127,6 +129,19 @@ QJsonObject settingsDocument(const Settings &s)
     }
     {
         QJsonObject o;
+        o.insert(QStringLiteral("preferred"), QJsonArray::fromStringList(s.preferredNames));
+        body.insert(QStringLiteral("artists"), o);
+    }
+    {
+        // El proyecto de Google Cloud es de cada usuario y no se exporta.
+        QJsonObject o;
+        o.insert(QStringLiteral("engine"), static_cast<int>(s.engine));
+        o.insert(QStringLiteral("webUrl"), s.googleWebUrl);
+        o.insert(QStringLiteral("userAgent"), s.googleUserAgent);
+        body.insert(QStringLiteral("google"), o);
+    }
+    {
+        QJsonObject o;
         for (Field f : Fields::kConvertible)
             o.insert(Fields::key(f), s.convertField(f));
         body.insert(QStringLiteral("convert"), o);
@@ -213,6 +228,39 @@ bool settingsFromJson(const QJsonObject &root, Settings *io, QString *error)
             return false;
         if (!readBool(o, QStringLiteral("autoSaveRecovery"), c.autoSaveRecovery,
                       QStringLiteral("general"), error))
+            return false;
+    }
+
+    if (!groupObject(body, QStringLiteral("artists"), &o, &present, error))
+        return false;
+    if (present && o.contains(QStringLiteral("preferred"))) {
+        if (!o.value(QStringLiteral("preferred")).isArray())
+            return fail(error, QStringLiteral("«artists.preferred» debe ser una lista de textos."));
+        QStringList names;
+        const QJsonArray values = o.value(QStringLiteral("preferred")).toArray();
+        for (const QJsonValue &v : values) {
+            if (!v.isString())
+                return fail(error, QStringLiteral("«artists.preferred» debe ser una lista de textos."));
+            names << v.toString();
+        }
+        c.preferredNames = names;
+    }
+
+    if (!groupObject(body, QStringLiteral("google"), &o, &present, error))
+        return false;
+    if (present) {
+        int engine = static_cast<int>(c.engine);
+        if (!readInt(o, QStringLiteral("engine"), 0, 2, engine, QStringLiteral("google"), error))
+            return false;
+        c.engine = static_cast<RomanizationEngine>(engine);
+        // Configuracion hecha en Windows e importada en otro sistema.
+        if (c.engine == RomanizationEngine::GoogleCloud && !GoogleRomanizer::cloudAvailable())
+            c.engine = RomanizationEngine::Local;
+        if (!readString(o, QStringLiteral("webUrl"), c.googleWebUrl, QStringLiteral("google"), error))
+            return false;
+        if (!c.googleWebUrl.isEmpty() && !GoogleRomanizer::isAllowedUrl(QUrl(c.googleWebUrl)))
+            return fail(error, QStringLiteral("«google.webUrl» debe ser una URL https."));
+        if (!readString(o, QStringLiteral("userAgent"), c.googleUserAgent, QStringLiteral("google"), error))
             return false;
     }
 
@@ -544,6 +592,95 @@ QList<QPair<QString, QString>> mergeCorrections(const QList<QPair<QString, QStri
     if (!replace)
         mergeInto(result, existing, false);
     mergeInto(result, imported, !replace);
+    return result;
+}
+
+bool exportNames(const QString &path, const QStringList &names, QString *error)
+{
+    if (QFileInfo(path).suffix().toLower() != QLatin1String("csv")) {
+        QJsonObject root;
+        root.insert(QStringLiteral("app"), QStringLiteral("MetaMusicEditor"));
+        root.insert(QStringLiteral("kind"), QStringLiteral("names"));
+        root.insert(QStringLiteral("format"), kFormat);
+        root.insert(QStringLiteral("names"), QJsonArray::fromStringList(names));
+        return writeDocument(path, QJsonDocument(root), error);
+    }
+    QByteArray out("\xEF\xBB\xBF"); // para que Excel lo abra como UTF-8
+    out += "name\r\n";
+    for (const QString &name : names)
+        out += csvField(name).toUtf8() + "\r\n";
+    QSaveFile f(path);
+    if (!f.open(QIODevice::WriteOnly) || f.write(out) != out.size() || !f.commit())
+        return fail(error, QStringLiteral("No se pudo guardar «%1».").arg(QDir::toNativeSeparators(path)));
+    return true;
+}
+
+bool importNames(const QString &path, QStringList *out, QString *error)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly))
+        return fail(error, QStringLiteral("No se pudo leer «%1».").arg(QDir::toNativeSeparators(path)));
+    QByteArray data = f.readAll();
+    if (data.startsWith("\xEF\xBB\xBF"))
+        data.remove(0, 3);
+
+    QStringList names;
+    if (QFileInfo(path).suffix().toLower() != QLatin1String("csv")) {
+        QJsonParseError pe;
+        const QJsonObject root = QJsonDocument::fromJson(data, &pe).object();
+        if (pe.error != QJsonParseError::NoError)
+            return fail(error, QStringLiteral("El archivo no es un JSON válido: %1").arg(pe.errorString()));
+        if (root.value(QStringLiteral("app")).toString() != QLatin1String("MetaMusicEditor")
+            || root.value(QStringLiteral("kind")).toString() != QLatin1String("names")
+            || root.value(QStringLiteral("format")).toInt() != kFormat
+            || !root.value(QStringLiteral("names")).isArray())
+            return fail(error, QStringLiteral("El archivo no es una lista de nombres de MetaMusic Editor."));
+        const QJsonArray values = root.value(QStringLiteral("names")).toArray();
+        for (const QJsonValue &v : values) {
+            if (!v.isString())
+                return fail(error, QStringLiteral("La lista «names» solo puede contener textos."));
+            names << v.toString().trimmed();
+        }
+    } else {
+        const QStringList lines = QString::fromUtf8(data).split(QLatin1Char('\n'));
+        bool first = true;
+        for (const QString &line : lines) {
+            QString name = line.trimmed();
+            if (name.isEmpty())
+                continue;
+            if (name.size() >= 2 && name.startsWith(QLatin1Char('"')) && name.endsWith(QLatin1Char('"'))) {
+                name = name.mid(1, name.size() - 2);
+                name.replace(QLatin1String("\"\""), QLatin1String("\""));
+            } else if (name.contains(QLatin1Char(','))) {
+                return fail(error, QStringLiteral("El CSV de nombres debe tener una sola columna (name)."));
+            }
+            const bool header = first && (name.compare(QLatin1String("name"), Qt::CaseInsensitive) == 0
+                                          || name.compare(QLatin1String("nombre"), Qt::CaseInsensitive) == 0);
+            first = false;
+            if (!header)
+                names << name.trimmed();
+        }
+    }
+    names.removeAll(QString());
+    if (names.isEmpty())
+        return fail(error, QStringLiteral("El archivo no contiene nombres."));
+    *out = names;
+    return true;
+}
+
+QStringList mergeNames(const QStringList &existing, const QStringList &imported, bool replace)
+{
+    QStringList result = replace ? QStringList() : existing;
+    QSet<QString> keys;
+    for (const QString &name : std::as_const(result))
+        keys.insert(ArtistNormalizer::key(name));
+    for (const QString &name : imported) {
+        const QString k = ArtistNormalizer::key(name);
+        if (!keys.contains(k)) {
+            keys.insert(k);
+            result << name;
+        }
+    }
     return result;
 }
 

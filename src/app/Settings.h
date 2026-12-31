@@ -23,9 +23,15 @@ public:
     static bool saveCorrections(const QList<QPair<QString, QString>> &corrections);
 
     RomanizationStyle style = RomanizationStyle::HepburnAscii;
-    Capitalization capitalization = Capitalization::FirstLetter;
+    Capitalization capitalization = Capitalization::EachWord;
     bool omitReview = false;
     QString dictDir; // vacio = automatico
+
+    // Motor de romanizacion (ver translit/GoogleRomanizer.h)
+    RomanizationEngine engine = RomanizationEngine::Local;
+    QString googleWebUrl;       // vacio = URL por defecto
+    QString googleUserAgent;    // vacio = identificacion de la aplicacion
+    QString googleCloudProject; // ID del proyecto; el token lo da gcloud
 
     // Apariencia (porcentajes sobre la fuente/iconos del sistema)
     int fontScale = 100; // 80..180
@@ -34,6 +40,9 @@ public:
     // Interfaz
     bool confirmRemoveFromList = true; // preguntar antes de quitar pistas de la lista
     bool autoSaveRecovery = true;      // copia de recuperacion cada 30 s si hay cambios
+
+    // Formas preferidas de escribir autores (ver core/ArtistNormalizer.h)
+    QStringList preferredNames;
 
     // Proyectos recientes (rutas locales; no se exportan en la configuracion)
     QStringList recentProjects;

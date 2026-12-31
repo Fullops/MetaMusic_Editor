@@ -56,10 +56,12 @@ set(MM_SOURCES
     src/core/Exporter.cpp
     src/core/Converter.cpp
     src/core/ProjectFile.cpp
+    src/core/ArtistNormalizer.cpp
     src/core/ImportWorker.cpp
     src/translit/JapaneseDetector.cpp
     src/translit/KanaToRomaji.cpp
     src/translit/Romanizer.cpp
+    src/translit/GoogleRomanizer.cpp
     src/app/AppPaths.cpp
     src/app/Settings.cpp
     src/app/ConfigTransfer.cpp
@@ -76,6 +78,7 @@ set(MM_SOURCES
     src/ui/SaveDialog.cpp
     src/ui/ReportDialog.cpp
     src/ui/SettingsDialog.cpp
+    src/ui/NormalizeDialog.cpp
     src/ui/MusicBrainzController.cpp
     src/ui/MusicBrainzDialog.cpp
     src/ui/ConverterDialog.cpp
@@ -92,11 +95,13 @@ set(MM_HEADERS
     src/core/Exporter.h
     src/core/Converter.h
     src/core/ProjectFile.h
+    src/core/ArtistNormalizer.h
     src/core/ImportWorker.h
     src/translit/JapaneseDetector.h
     src/translit/RomanizationTypes.h
     src/translit/KanaToRomaji.h
     src/translit/Romanizer.h
+    src/translit/GoogleRomanizer.h
     src/app/AppPaths.h
     src/app/Settings.h
     src/app/ConfigTransfer.h
@@ -113,6 +118,7 @@ set(MM_HEADERS
     src/ui/SaveDialog.h
     src/ui/ReportDialog.h
     src/ui/SettingsDialog.h
+    src/ui/NormalizeDialog.h
     src/ui/BackgroundCall.h
     src/ui/MusicBrainzController.h
     src/ui/MusicBrainzDialog.h
