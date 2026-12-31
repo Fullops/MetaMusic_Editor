@@ -1,4 +1,5 @@
 #include "core/TagIO.h"
+#include "core/ArtistNormalizer.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -1286,9 +1287,19 @@ bool copyExtras(const QString &sourcePath, const QString &sourceSuffix, const QS
             return fail(error, QStringLiteral("No se pudieron leer las etiquetas adicionales."));
 
         // Un campo editado en la aplicacion manda sobre los valores del origen.
-        if (fields.artist != source.artist) e.artist.clear();
-        if (fields.albumArtist != source.albumArtist) e.albumArtist.clear();
-        if (fields.composer != source.composer) e.composer.clear();
+        // Salvo que solo cambie como se escribe el autor (normalizacion): entonces
+        // se conservan los demas valores.
+        const auto keepNames = [](const QString &now, const QString &before, TagLib::StringList &values) {
+            if (now == before)
+                return;
+            if (values.size() > 1 && ArtistNormalizer::sameNames(now, before))
+                values.front() = TagLib::String(now.toUtf8().constData(), TagLib::String::UTF8);
+            else
+                values.clear();
+        };
+        keepNames(fields.artist, source.artist, e.artist);
+        keepNames(fields.albumArtist, source.albumArtist, e.albumArtist);
+        keepNames(fields.composer, source.composer, e.composer);
         if (fields.genre != source.genre) e.genre.clear();
 
         // La portada principal ya la escribio write(); sin portada no se copia nada.

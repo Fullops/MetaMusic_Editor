@@ -12,6 +12,7 @@ class QComboBox;
 class QGroupBox;
 class QLabel;
 class QLineEdit;
+class QListWidget;
 class QPushButton;
 class QTableWidget;
 
@@ -29,6 +30,9 @@ public:
     bool importSettingsFile(const QString &path, QString *error = nullptr);
     bool exportCorrectionsFile(const QString &path, QString *error = nullptr) const;
     bool importCorrectionsFile(const QString &path, bool replace, QString *error = nullptr);
+
+    bool exportNamesFile(const QString &path, QString *error = nullptr) const;
+    bool importNamesFile(const QString &path, bool replace, QString *error = nullptr);
 
     QList<QPair<QString, QString>> corrections() const;
     void setCorrections(const QList<QPair<QString, QString>> &list);
@@ -53,6 +57,8 @@ private slots:
     void onImportSettings();
     void onExportCorrections();
     void onImportCorrections();
+    void onExportNames();
+    void onImportNames();
 
 private:
     Settings collectSettings() const;
@@ -64,6 +70,8 @@ private:
     QWidget *buildConversionTab();
     QWidget *buildBackupTab();
     QWidget *buildEngineTab();
+    QWidget *buildNamesTab();
+    void setPreferredNames(const QStringList &names);
 
     Settings m_settings;
     int m_fontScale = 100;
@@ -83,6 +91,9 @@ private:
 
     // Copias
     QLabel *m_backupStatus = nullptr;
+
+    // Nombres preferidos
+    QListWidget *m_names = nullptr;
 
     // Motor de romanizacion
     QComboBox *m_engine = nullptr;

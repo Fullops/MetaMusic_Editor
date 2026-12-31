@@ -50,4 +50,10 @@ QList<QPair<QString, QString>> mergeCorrections(const QList<QPair<QString, QStri
                                                 const QList<QPair<QString, QString>> &imported,
                                                 bool replace);
 
+// Nombres preferidos de autores: JSON o CSV de una columna (name).
+bool exportNames(const QString &path, const QStringList &names, QString *error = nullptr);
+bool importNames(const QString &path, QStringList *out, QString *error = nullptr);
+// Dos formas del mismo autor no conviven: al anadir se conserva la existente.
+QStringList mergeNames(const QStringList &existing, const QStringList &imported, bool replace);
+
 } // namespace ConfigTransfer

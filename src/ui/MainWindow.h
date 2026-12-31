@@ -76,6 +76,7 @@ private slots:
     void onUndoMusicBrainz();
     void onConvertClicked();
     void onUndoConversion();
+    void onNormalizeArtists();
     void onSettings();
     void onSelectionChanged();
     void onFieldEdited(Field field, const QString &value);
@@ -188,6 +189,8 @@ private:
     QAction *m_actConvert = nullptr;
     QAction *m_actConvertFormat = nullptr;
     QAction *m_actUndo = nullptr;
+    QAction *m_actNormalize = nullptr;
+    bool m_conversionDone = false; // habilita «Normalizar artistas»
     QAction *m_actSave = nullptr;
     QAction *m_actSettings = nullptr;
     QAction *m_actRemove = nullptr;

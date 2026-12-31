@@ -41,6 +41,7 @@
 #include "translit/KanaToRomaji.h"
 #include "translit/Romanizer.h"
 #include "translit/GoogleRomanizer.h"
+#include "core/ArtistNormalizer.h"
 
 #include <QElapsedTimer>
 #include <QTcpServer>
@@ -144,6 +145,7 @@ private slots:
     void capitalization();
     void romanizer();
     void googleRomanizer();
+    void artistNormalizer();
     void destinations();
     void mbParser();
     void mbGrouping();
@@ -373,6 +375,44 @@ void TestCore::googleRomanizer()
     QCOMPARE(out, QStringLiteral("yoru"));
     QVERIFY(received.startsWith("POST /v3/projects/proyecto-prueba/locations/global:romanizeText"));
     QVERIFY(received.contains("Authorization: Bearer token-falso"));
+}
+
+void TestCore::artistNormalizer()
+{
+    using namespace ArtistNormalizer;
+    const auto q = [](const char *s) { return QString::fromUtf8(s); };
+    QCOMPARE(key(q("Suzuki Airi")), key(q("airi  SUZUKI")));
+    QCOMPARE(key(q("Shojo")), key(q("Shoujo")));
+    QCOMPARE(key(q("Shojo")), key(q("Shōjo")));
+    QVERIFY(key(q("Airi")) != key(q("Suzuki Airi")));
+    QVERIFY(key(q("かき")) != key(q("がき"))); // el dakuten distingue
+
+    const QString many = q("ZINGS (Niyodo Yuya, Yoshino Kazuki/CV. Imai Fumiya) feat. Airi Suzuki");
+    QStringList names;
+    for (const Span &s : split(many))
+        names << many.mid(s.start, s.length);
+    QCOMPARE(names, (QStringList{ q("ZINGS"), q("Niyodo Yuya"), q("Yoshino Kazuki"), q("Imai Fumiya"),
+                                  q("Airi Suzuki") }));
+    QCOMPARE(apply(many, { { q("Airi Suzuki"), q("Suzuki Airi") } }),
+             q("ZINGS (Niyodo Yuya, Yoshino Kazuki/CV. Imai Fumiya) feat. Suzuki Airi"));
+
+    const QStringList values{ q("Suzuki Airi"), q("Suzuki Airi"), q("Airi Suzuki / Yui"), q("Yuui"), q("Lisa") };
+    const QList<Group> groups = analyze(values, {});
+    QCOMPARE(groups.size(), 2);
+    QCOMPARE(groups.at(0).proposed, q("Suzuki Airi"));
+    QVERIFY(groups.at(1).proposed.isEmpty()); // empate Yui / Yuui
+
+    // Un preferido manda, aunque la lista solo tenga la otra forma.
+    const QList<Group> pref = analyze({ q("Airi Suzuki") }, { q("Suzuki Airi") });
+    QCOMPARE(pref.size(), 1);
+    QCOMPARE(pref.at(0).proposed, q("Suzuki Airi"));
+    QVERIFY(analyze({ q("Suzuki Airi") }, { q("Suzuki Airi") }).isEmpty());
+
+    QStringList preferred{ q("Airi Suzuki"), q("Lisa") };
+    remember(preferred, q("Suzuki Airi"));
+    QCOMPARE(preferred, (QStringList{ q("Lisa"), q("Suzuki Airi") }));
+    QVERIFY(sameNames(q("Airi Suzuki, Lisa"), q("Suzuki Airi, LiSA")));
+    QVERIFY(!sameNames(q("米津玄師"), q("Kenshi Yonezu")));
 }
 
 void TestCore::romanizer()
@@ -1065,6 +1105,7 @@ void TestCore::configTransfer()
     s.mbAutoApply = false;
     s.mbDownloadCover = false;
     s.mbWriteIds = false;
+    s.preferredNames = QStringList{ QStringLiteral("Suzuki Airi"), QStringLiteral("米津玄師") };
     s.ffmpegPath = QStringLiteral("/opt/bin/ffmpeg");
     s.convTarget = QStringLiteral("opus");
     s.convProfile = 2;
@@ -1112,6 +1153,7 @@ void TestCore::configTransfer()
         if (a.mbContact != b.mbContact) d << QStringLiteral("mbContact");
         if (a.mbAutoApply != b.mbAutoApply) d << QStringLiteral("mbAutoApply");
         if (a.mbDownloadCover != b.mbDownloadCover) d << QStringLiteral("mbDownloadCover");
+        if (a.preferredNames != b.preferredNames) d << QStringLiteral("preferredNames");
         if (a.mbWriteIds != b.mbWriteIds) d << QStringLiteral("mbWriteIds");
         if (a.convTarget != b.convTarget) d << QStringLiteral("convTarget");
         if (a.convProfile != b.convProfile) d << QStringLiteral("convProfile");

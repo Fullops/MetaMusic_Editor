@@ -12,6 +12,7 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QStandardPaths>
@@ -204,6 +205,8 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     corrButtons->addStretch(1);
     corrLayout->addLayout(corrButtons);
     tabs->addTab(corrTab, QStringLiteral("Correcciones"));
+
+    tabs->addTab(buildNamesTab(), QStringLiteral("Nombres"));
 
     tabs->addTab(buildBackupTab(), QStringLiteral("Copias"));
 
@@ -517,6 +520,52 @@ void SettingsDialog::testEngine()
     m_engineTest->setEnabled(true);
 }
 
+QWidget *SettingsDialog::buildNamesTab()
+{
+    auto *tab = new QWidget;
+    auto *layout = new QVBoxLayout(tab);
+    auto *hint = new QLabel(QStringLiteral(
+        "Cómo quieres que se escriban los autores. «Normalizar artistas» propone estas formas cuando encuentra "
+        "otra manera de escribir el mismo nombre. Doble clic para editar."));
+    hint->setWordWrap(true);
+    hint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    layout->addWidget(hint);
+
+    m_names = new QListWidget;
+    m_names->setObjectName(QStringLiteral("preferredNamesList"));
+    m_names->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    setPreferredNames(m_settings.preferredNames);
+    layout->addWidget(m_names, 1);
+
+    auto *row = new QHBoxLayout;
+    auto *add = new QPushButton(QStringLiteral("Añadir"));
+    add->setObjectName(QStringLiteral("addNameButton"));
+    auto *remove = new QPushButton(QStringLiteral("Quitar seleccionados"));
+    remove->setObjectName(QStringLiteral("removeNameButton"));
+    row->addWidget(add);
+    row->addWidget(remove);
+    row->addStretch(1);
+    layout->addLayout(row);
+
+    connect(add, &QPushButton::clicked, this, [this]() {
+        auto *item = new QListWidgetItem(m_names);
+        item->setFlags(item->flags() | Qt::ItemIsEditable);
+        m_names->setCurrentItem(item);
+        m_names->editItem(item);
+    });
+    connect(remove, &QPushButton::clicked, this, [this]() { qDeleteAll(m_names->selectedItems()); });
+    return tab;
+}
+
+void SettingsDialog::setPreferredNames(const QStringList &names)
+{
+    m_names->clear();
+    for (const QString &name : names) {
+        auto *item = new QListWidgetItem(name, m_names);
+        item->setFlags(item->flags() | Qt::ItemIsEditable);
+    }
+}
+
 QWidget *SettingsDialog::buildBackupTab()
 {
     auto *tab = new QWidget;
@@ -562,6 +611,27 @@ QWidget *SettingsDialog::buildBackupTab()
     crow->addStretch(1);
     cl->addLayout(crow);
     layout->addWidget(corrGroup);
+
+    auto *namesGroup = new QGroupBox(QStringLiteral("Nombres preferidos de artistas"));
+    auto *nl = new QVBoxLayout(namesGroup);
+    auto *namesHint = new QLabel(QStringLiteral(
+        "Exporta la lista a JSON o CSV (una columna: name). Al importar puedes reemplazarla o añadir solo los "
+        "autores que no tengas. Los cambios se guardan al pulsar Guardar."));
+    namesHint->setWordWrap(true);
+    namesHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    nl->addWidget(namesHint);
+    auto *nrow = new QHBoxLayout;
+    auto *exportNamesBtn = new QPushButton(QStringLiteral("Exportar nombres…"));
+    exportNamesBtn->setObjectName(QStringLiteral("exportNamesButton"));
+    auto *importNamesBtn = new QPushButton(QStringLiteral("Importar nombres…"));
+    importNamesBtn->setObjectName(QStringLiteral("importNamesButton"));
+    nrow->addWidget(exportNamesBtn);
+    nrow->addWidget(importNamesBtn);
+    nrow->addStretch(1);
+    nl->addLayout(nrow);
+    layout->addWidget(namesGroup);
+    connect(exportNamesBtn, &QPushButton::clicked, this, &SettingsDialog::onExportNames);
+    connect(importNamesBtn, &QPushButton::clicked, this, &SettingsDialog::onImportNames);
 
     m_backupStatus = new QLabel;
     m_backupStatus->setObjectName(QStringLiteral("backupStatus"));
@@ -757,6 +827,14 @@ Settings SettingsDialog::collectSettings() const
     }
     if (m_dictEdit)
         s.dictDir = m_dictEdit->text().trimmed();
+    if (m_names) {
+        s.preferredNames.clear();
+        for (int i = 0; i < m_names->count(); ++i) {
+            const QString name = m_names->item(i)->text().trimmed();
+            if (!name.isEmpty())
+                s.preferredNames << name;
+        }
+    }
     if (m_engine) {
         s.engine = static_cast<RomanizationEngine>(m_engine->currentIndex());
         s.googleWebUrl = m_webUrl->text().trimmed();
@@ -805,6 +883,8 @@ void SettingsDialog::applySettingsToUi(const Settings &imported)
     }
     if (m_dictEdit)
         m_dictEdit->setText(s.dictDir);
+    if (m_names)
+        setPreferredNames(s.preferredNames);
     if (m_engine) {
         m_engine->setCurrentIndex(static_cast<int>(s.engine));
         m_webUrl->setText(s.googleWebUrl);
@@ -868,6 +948,74 @@ bool SettingsDialog::importCorrectionsFile(const QString &path, bool replace, QS
                                                  : QStringLiteral("añadidas a las existentes")));
     }
     return true;
+}
+
+bool SettingsDialog::exportNamesFile(const QString &path, QString *error) const
+{
+    return ConfigTransfer::exportNames(path, collectSettings().preferredNames, error);
+}
+
+bool SettingsDialog::importNamesFile(const QString &path, bool replace, QString *error)
+{
+    QStringList imported;
+    if (!ConfigTransfer::importNames(path, &imported, error))
+        return false;
+    const QStringList merged = ConfigTransfer::mergeNames(collectSettings().preferredNames, imported, replace);
+    setPreferredNames(merged);
+    if (m_backupStatus)
+        m_backupStatus->setText(QStringLiteral("Nombres importados: la lista queda con %1. Pulsa Guardar para conservarla.")
+                                    .arg(merged.size()));
+    return true;
+}
+
+void SettingsDialog::onExportNames()
+{
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    QString selectedFilter = QStringLiteral("JSON (*.json)");
+    QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("Exportar nombres"),
+        QDir(dir).filePath(QStringLiteral("MetaMusicEditor-nombres.json")),
+        QStringLiteral("JSON (*.json);;CSV para Excel (*.csv)"), &selectedFilter);
+    if (path.isEmpty())
+        return;
+    if (QFileInfo(path).suffix().isEmpty())
+        path += selectedFilter.contains(QStringLiteral("CSV")) ? QStringLiteral(".csv") : QStringLiteral(".json");
+    QString err;
+    if (!exportNamesFile(path, &err)) {
+        QMessageBox::warning(this, windowTitle(), QStringLiteral("No se pudieron exportar los nombres:\n%1").arg(err));
+        return;
+    }
+    const QString msg = QStringLiteral("Nombres exportados a %1").arg(QDir::toNativeSeparators(path));
+    if (m_backupStatus)
+        m_backupStatus->setText(msg);
+    QMessageBox::information(this, QStringLiteral("Exportar nombres"), msg);
+}
+
+void SettingsDialog::onImportNames()
+{
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    const QString path = QFileDialog::getOpenFileName(
+        this, QStringLiteral("Importar nombres"), dir,
+        QStringLiteral("Nombres (*.json *.csv);;Todos los archivos (*)"));
+    if (path.isEmpty())
+        return;
+    QStringList imported;
+    QString err;
+    if (!ConfigTransfer::importNames(path, &imported, &err)) {
+        QMessageBox::warning(this, windowTitle(), QStringLiteral("No se pudieron importar los nombres:\n\n%1").arg(err));
+        return;
+    }
+    QMessageBox box(QMessageBox::Question, QStringLiteral("Importar nombres"),
+                    QStringLiteral("El archivo contiene %1 nombre(s).\n¿Qué quieres hacer?").arg(imported.size()),
+                    QMessageBox::NoButton, this);
+    QPushButton *replaceBtn = box.addButton(QStringLiteral("Reemplazar los existentes"), QMessageBox::AcceptRole);
+    QPushButton *appendBtn = box.addButton(QStringLiteral("Añadir a los existentes"), QMessageBox::ActionRole);
+    box.addButton(QStringLiteral("Cancelar"), QMessageBox::RejectRole);
+    box.exec();
+    if (box.clickedButton() != replaceBtn && box.clickedButton() != appendBtn)
+        return;
+    if (!importNamesFile(path, box.clickedButton() == replaceBtn, &err))
+        QMessageBox::warning(this, windowTitle(), QStringLiteral("No se pudieron importar los nombres:\n\n%1").arg(err));
 }
 
 void SettingsDialog::onExportSettings()

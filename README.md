@@ -127,6 +127,10 @@ Los archivos originales **nunca se modifican**: al guardar se crea un archivo nu
   verificar → renombrado atómico. Si algo falla, el `.part` se borra y no queda nada a medias.
 - **Diccionario de correcciones** editable para nombres propios (p. ej. `米津玄師 → Kenshi Yonezu`),
   porque MeCab no puede adivinar lecturas de nombres de artistas.
+- **Normalizar artistas**: después de convertir, junta las formas distintas de un mismo artista,
+  artista del álbum o compositor (orden de nombre y apellido, vocales largas, mayúsculas) y
+  pregunta cuál usar. Las elegidas se recuerdan (Ajustes → Nombres) y la lista se
+  puede exportar e importar en JSON o CSV (Ajustes → Copias).
 - **Motor de romanización** (Ajustes → Motor): MeCab en el equipo (por defecto, sin conexión),
   la web de Google Translate (URL y User-Agent configurables; no es un servicio oficial y Google
   puede bloquearlo; en listas se espera de 1 a 5 s al azar entre canciones) o, solo en Windows, Cloud Translation v3 (requiere Google Cloud CLI con

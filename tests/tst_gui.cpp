@@ -27,6 +27,7 @@
 #include <QRadioButton>
 #include <QSpinBox>
 #include <QTableView>
+#include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QToolButton>
@@ -42,6 +43,7 @@
 #include "core/TrackFields.h"
 #include "ui/ConverterDialog.h"
 #include "ui/MainWindow.h"
+#include "ui/NormalizeDialog.h"
 #include "ui/SettingsDialog.h"
 #include "ui/TrackEditorWidget.h"
 #include "ui/TrackTableModel.h"
@@ -137,6 +139,52 @@ class TestGui : public QObject {
     Q_OBJECT
 
 private slots:
+    void preferredNamesFiles()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Settings s;
+        s.preferredNames = { QStringLiteral("Suzuki Airi"), QStringLiteral("米津玄師"), QStringLiteral("A \"B\", C") };
+        SettingsDialog source(s);
+        for (const char *file : { "n.json", "n.csv" }) {
+            const QString path = dir.filePath(QString::fromLatin1(file));
+            QString err;
+            QVERIFY2(source.exportNamesFile(path, &err), qPrintable(err));
+            Settings other;
+            other.preferredNames = { QStringLiteral("Airi Suzuki"), QStringLiteral("Lisa") };
+            SettingsDialog target(other);
+            // Anadir: el autor que ya estaba conserva su forma.
+            QVERIFY2(target.importNamesFile(path, false, &err), qPrintable(err));
+            QCOMPARE(target.settings().preferredNames,
+                     (QStringList{ QStringLiteral("Airi Suzuki"), QStringLiteral("Lisa"),
+                                   QStringLiteral("米津玄師"), QStringLiteral("A \"B\", C") }));
+            QVERIFY2(target.importNamesFile(path, true, &err), qPrintable(err));
+            QCOMPARE(target.settings().preferredNames, s.preferredNames);
+        }
+        QFile bad(dir.filePath(QStringLiteral("mal.json")));
+        QVERIFY(bad.open(QIODevice::WriteOnly));
+        bad.write("{}");
+        bad.close();
+        QVERIFY(!source.importNamesFile(bad.fileName(), true));
+        QCOMPARE(source.settings().preferredNames, s.preferredNames);
+    }
+    void normalizeDialog()
+    {
+        const QList<ArtistNormalizer::Group> groups = ArtistNormalizer::analyze(
+            { QStringLiteral("Suzuki Airi"), QStringLiteral("Suzuki Airi"), QStringLiteral("Airi Suzuki"),
+              QStringLiteral("Yui"), QStringLiteral("Yuui") }, {});
+        NormalizeDialog dlg(groups);
+        auto *table = dlg.findChild<QTableWidget *>(QStringLiteral("normalizeTable"));
+        QCOMPARE(table->rowCount(), 2);
+        // El empate empieza sin marcar.
+        QCOMPARE(table->item(1, 0)->checkState(), Qt::Unchecked);
+        QCOMPARE(dlg.replacements().size(), 1);
+        QCOMPARE(dlg.replacements().value(QStringLiteral("Airi Suzuki")), QStringLiteral("Suzuki Airi"));
+        // Elegir en una fila sin marcar la marca.
+        static_cast<QComboBox *>(table->cellWidget(1, 1))->setCurrentText(QStringLiteral("Yuui"));
+        QCOMPARE(dlg.replacements().value(QStringLiteral("Yui")), QStringLiteral("Yuui"));
+        QCOMPARE(dlg.chosenNames().size(), 2);
+    }
     void initTestCase();
     void navigationAndDelete();
     void removeConfirmPreference();
@@ -1068,11 +1116,17 @@ void TestGui::saveTwice()
     QVERIFY(save->isEnabled());
     QVERIFY(convert->isEnabled());
 
+    // «Normalizar artistas» solo se activa despues de convertir.
+    QAction *normalize = w.findChild<QAction *>(QStringLiteral("actionNormalize"));
+    QVERIFY(normalize);
+    QVERIFY(!normalize->isEnabled());
+
     // Convierte en memoria (artista 米津玄師 -> romaji): la pista queda modificada.
     convert->trigger();
     QCoreApplication::processEvents();
     QVERIFY(save->isEnabled());
     QVERIFY2(save->text().contains(QLatin1Char('(')), qPrintable(save->text()));
+    QVERIFY(normalize->isEnabled());
 
     // Aceptar automaticamente los dialogos modales de guardado e informe.
     int saveDialogs = 0;
