@@ -29,6 +29,11 @@
     <binary>MetaMusicEditor</binary>
   </provides>
   <releases>
+    <release version="1.7.0" date="2026-12-30">
+      <description>
+        <p>Se puede elegir Google Translate como motor de romanización, además de MeCab. Botón para normalizar artistas, artistas del álbum y compositores, con una lista de nombres preferidos que se puede exportar e importar. "Cada palabra" deja las partículas japonesas en minúscula y se ajustan los espacios al romanizar.</p>
+      </description>
+    </release>
     <release version="1.6.0" date="2026-12-30">
       <description>
         <p>La lista de pistas se ordena al pulsar el nombre de una columna. Pulsar sobre la portada permite cambiarla. La portada se muestra junto al comentario y la letra, sin tener que desplazar el panel. En ventanas estrechas el editor pasa a ser un panel lateral que se puede cerrar.</p>
