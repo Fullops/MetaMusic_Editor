@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(MetaMusicEditor VERSION 1.7.0 LANGUAGES CXX)
+project(MetaMusicEditor VERSION 1.7.1 LANGUAGES CXX)
 
 if(WIN32)
     enable_language(RC)
@@ -96,6 +96,7 @@ set(MM_HEADERS
     src/core/Converter.h
     src/core/ProjectFile.h
     src/core/ArtistNormalizer.h
+    src/core/WinPath.h
     src/core/ImportWorker.h
     src/translit/JapaneseDetector.h
     src/translit/RomanizationTypes.h

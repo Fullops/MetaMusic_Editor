@@ -6,6 +6,7 @@
 #include <QRegularExpression>
 
 #include "core/TagIO.h"
+#include "core/WinPath.h"
 
 #ifdef Q_OS_WIN
 #ifndef WIN32_LEAN_AND_MEAN
@@ -45,8 +46,8 @@ QString numberedPath(const QString &path, int n)
 bool atomicReplace(const QString &tempPath, const QString &destPath)
 {
 #ifdef Q_OS_WIN
-    const QString t = QDir::toNativeSeparators(tempPath);
-    const QString d = QDir::toNativeSeparators(destPath);
+    const QString t = winLongPath(tempPath);
+    const QString d = winLongPath(destPath);
     return MoveFileExW(reinterpret_cast<const wchar_t *>(t.utf16()),
                        reinterpret_cast<const wchar_t *>(d.utf16()),
                        MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
