@@ -5,6 +5,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
+
 #include "translit/RomanizationTypes.h"
 
 namespace MeCab {
@@ -29,7 +31,12 @@ public:
     // Inicializa MeCab con el diccionario indicado. Devuelve false y explica el
     // motivo en *error si no se puede cargar.
     bool init(const QString &dictionaryDir, QString *error = nullptr);
-    bool isReady() const { return m_tagger != nullptr; }
+    bool isReady() const { return m_tagger != nullptr || m_backend; }
+    // Sustituye a MeCab para leer los tramos japoneses (correcciones y
+    // mayusculas se siguen aplicando aqui). Vacio = MeCab. Si devuelve false,
+    // el tramo se deja como estaba.
+    using Backend = std::function<bool(const QString &run, QString *romaji)>;
+    void setBackend(Backend backend) { m_backend = std::move(backend); }
     QString dictionaryDir() const { return m_dictDir; }
 
     // Romaniza un texto. Lo que no es japones se conserva intacto. Los tokens
@@ -42,4 +49,5 @@ private:
                              QStringList *warnings);
     MeCab::Tagger *m_tagger = nullptr;
     QString m_dictDir;
+    Backend m_backend;
 };

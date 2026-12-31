@@ -10,6 +10,7 @@
 #include "core/Converter.h"
 #include "core/Exporter.h"
 #include "core/Track.h"
+#include "translit/GoogleRomanizer.h"
 #include "translit/Romanizer.h"
 #include "ui/ControllerHost.h"
 #include "ui/ExportController.h"
@@ -202,6 +203,7 @@ private:
     Settings m_settings;
     RomanizerOptions m_romanOptions;
     Romanizer m_romanizer;
+    GoogleRomanizer m_google;
     bool m_romanizerReady = false;
 
     MusicBrainzController m_musicBrainz;

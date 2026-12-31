@@ -9,6 +9,7 @@
 
 class QCheckBox;
 class QComboBox;
+class QGroupBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -45,6 +46,8 @@ private slots:
     void browseFfmpeg();
     void resetFfmpeg();
     void updateFfmpegStatus();
+    void updateEngineUi();
+    void testEngine();
 
     void onExportSettings();
     void onImportSettings();
@@ -60,6 +63,7 @@ private:
     QWidget *buildAppearanceTab();
     QWidget *buildConversionTab();
     QWidget *buildBackupTab();
+    QWidget *buildEngineTab();
 
     Settings m_settings;
     int m_fontScale = 100;
@@ -79,6 +83,16 @@ private:
 
     // Copias
     QLabel *m_backupStatus = nullptr;
+
+    // Motor de romanizacion
+    QComboBox *m_engine = nullptr;
+    QGroupBox *m_webGroup = nullptr;
+    QGroupBox *m_cloudGroup = nullptr;
+    QLineEdit *m_webUrl = nullptr;
+    QLineEdit *m_userAgent = nullptr;
+    QLineEdit *m_cloudProject = nullptr;
+    QPushButton *m_engineTest = nullptr;
+    QLabel *m_engineStatus = nullptr;
 
     // Romanizacion / diccionario / correcciones
     QComboBox *m_style = nullptr;

@@ -9,6 +9,7 @@
 #include <QSettings>
 
 #include "app/AppPaths.h"
+#include "translit/GoogleRomanizer.h"
 
 Settings Settings::load()
 {
@@ -18,12 +19,22 @@ Settings Settings::load()
     s.style = static_cast<RomanizationStyle>(
         qBound(0, in.value(QStringLiteral("romanStyle"), 0).toInt(), 2));
     s.capitalization = static_cast<Capitalization>(
-        qBound(0, in.value(QStringLiteral("capitalization"), 0).toInt(), 2));
+        qBound(0, in.value(QStringLiteral("capitalization"), 1).toInt(), 2));
     s.omitReview = in.value(QStringLiteral("omitReview"), false).toBool();
     s.dictDir = in.value(QStringLiteral("dictDir")).toString();
     s.lastOpenDir = in.value(QStringLiteral("lastOpenDir")).toString();
     s.confirmRemoveFromList = in.value(QStringLiteral("confirmRemoveFromList"), true).toBool();
     s.autoSaveRecovery = in.value(QStringLiteral("autoSaveRecovery"), true).toBool();
+    in.endGroup();
+
+    in.beginGroup(QStringLiteral("google"));
+    s.engine = static_cast<RomanizationEngine>(
+        qBound(0, in.value(QStringLiteral("engine"), 0).toInt(), 2));
+    if (s.engine == RomanizationEngine::GoogleCloud && !GoogleRomanizer::cloudAvailable())
+        s.engine = RomanizationEngine::Local;
+    s.googleWebUrl = in.value(QStringLiteral("webUrl")).toString();
+    s.googleUserAgent = in.value(QStringLiteral("userAgent")).toString();
+    s.googleCloudProject = in.value(QStringLiteral("cloudProject")).toString();
     in.endGroup();
 
     in.beginGroup(QStringLiteral("projects"));
@@ -94,6 +105,13 @@ void Settings::save() const
     out.setValue(QStringLiteral("lastOpenDir"), lastOpenDir);
     out.setValue(QStringLiteral("confirmRemoveFromList"), confirmRemoveFromList);
     out.setValue(QStringLiteral("autoSaveRecovery"), autoSaveRecovery);
+    out.endGroup();
+
+    out.beginGroup(QStringLiteral("google"));
+    out.setValue(QStringLiteral("engine"), static_cast<int>(engine));
+    out.setValue(QStringLiteral("webUrl"), googleWebUrl);
+    out.setValue(QStringLiteral("userAgent"), googleUserAgent);
+    out.setValue(QStringLiteral("cloudProject"), googleCloudProject);
     out.endGroup();
 
     out.beginGroup(QStringLiteral("projects"));

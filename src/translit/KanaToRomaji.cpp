@@ -1,6 +1,8 @@
 #include "translit/KanaToRomaji.h"
 
 #include <QHash>
+#include <QSet>
+#include <QStringList>
 
 namespace {
 
@@ -75,6 +77,8 @@ QHash<QString, QString> buildCombos(RomanizationStyle style)
         {0x3075, 0x3041, "fa", nullptr},  {0x3075, 0x3043, "fi", nullptr},  {0x3075, 0x3047, "fe", nullptr},  {0x3075, 0x3049, "fo", nullptr},
         {0x3066, 0x3043, "ti", "ti"},     {0x3067, 0x3043, "di", "di"},     {0x3068, 0x3045, "tu", "tu"},     {0x3069, 0x3045, "du", "du"},
         {0x3046, 0x3043, "wi", nullptr},  {0x3046, 0x3047, "we", nullptr},  {0x3046, 0x3049, "wo", nullptr},
+        {0x3066, 0x3085, "tyu", nullptr}, {0x3067, 0x3085, "dyu", nullptr}, {0x3075, 0x3085, "fyu", nullptr},
+        {0x3094, 0x3085, "vyu", nullptr},
         {0x3057, 0x3047, "she", "sye"},   {0x3058, 0x3047, "je", "zye"},    {0x3061, 0x3047, "che", "tye"},
         {0x3064, 0x3041, "tsa", nullptr}, {0x3064, 0x3043, "tsi", nullptr}, {0x3064, 0x3047, "tse", nullptr}, {0x3064, 0x3049, "tso", nullptr},
         {0x3094, 0x3041, "va", nullptr},  {0x3094, 0x3043, "vi", nullptr},  {0x3094, 0x3047, "ve", nullptr},  {0x3094, 0x3049, "vo", nullptr},
@@ -293,13 +297,26 @@ QString applyCapitalization(const QString &text, Capitalization mode)
         }
         return out;
     }
-    // Cada palabra.
+    // Cada palabra. Las particulas japonesas se dejan en minuscula salvo que
+    // sean la primera (o unica) palabra: "Yoru ni Kakeru".
+    static const QSet<QString> particles = [] {
+        const QString list = QStringLiteral("no ni wa ga o wo to de mo e he ya kara made yori");
+        const QStringList words = list.split(QLatin1Char(' '));
+        return QSet<QString>(words.begin(), words.end());
+    }();
     bool boundary = true;
+    bool firstWord = true;
     for (int i = 0; i < out.size(); ++i) {
         const QChar ch = out[i];
         if (ch.isLetter()) {
-            if (boundary)
-                out[i] = ch.toUpper();
+            if (boundary) {
+                int end = i;
+                while (end < out.size() && out[end].isLetter())
+                    ++end;
+                if (firstWord || !particles.contains(out.mid(i, end - i)))
+                    out[i] = ch.toUpper();
+                firstWord = false;
+            }
             boundary = false;
         } else if (ch == QLatin1Char('\'') || ch == QChar(0x2019)) {
             // El apostrofo no abre una palabra nueva: shin'you -> Shin'you.

@@ -25,6 +25,7 @@
 #include "app/AppPaths.h"
 #include "app/ConfigTransfer.h"
 #include "core/Converter.h"
+#include "translit/GoogleRomanizer.h"
 #include "ui/UiTheme.h"
 
 SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
@@ -61,7 +62,7 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     m_cap = new QComboBox;
     m_cap->setObjectName(QStringLiteral("capitalizationCombo"));
     m_cap->addItem(QStringLiteral("Solo la primera letra del campo"));
-    m_cap->addItem(QStringLiteral("Cada palabra"));
+    m_cap->addItem(QStringLiteral("Cada palabra (partículas en minúscula: Yoru ni Kakeru)"));
     m_cap->addItem(QStringLiteral("Sin cambios (minúsculas)"));
     m_cap->setCurrentIndex(qBound(0, static_cast<int>(current.capitalization), 2));
     romanForm->addRow(QStringLiteral("Estilo:"), m_style);
@@ -96,6 +97,7 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     romanLayout->addWidget(fieldsGroup);
     romanLayout->addStretch(1);
     tabs->addTab(romanTab, QStringLiteral("Romanización"));
+    tabs->addTab(buildEngineTab(), QStringLiteral("Motor"));
 
     // ------------------------------------------------------------------
     // Tab: Diccionario
@@ -177,7 +179,7 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     auto *corrHint = new QLabel(QStringLiteral(
         "Correcciones manuales para palabras que el diccionario lee mal (sobre todo nombres de artistas). "
         "La columna izquierda es el texto tal cual aparece en la etiqueta (puede ser una palabra o una frase) "
-        "y la derecha el romaji que debe ponerse en su lugar. Se aplican antes que MeCab, respetando mayúsculas."));
+        "y la derecha el romaji que debe ponerse en su lugar. Tienen prioridad con cualquier motor: se ponen tal como las escribas y ese texto no se consulta a Google."));
     corrHint->setWordWrap(true);
     corrHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
     corrLayout->addWidget(corrHint);
@@ -412,6 +414,107 @@ QWidget *SettingsDialog::buildConversionTab()
 
     updateFfmpegStatus();
     return tab;
+}
+
+QWidget *SettingsDialog::buildEngineTab()
+{
+    auto *tab = new QWidget;
+    auto *layout = new QVBoxLayout(tab);
+    const auto hint = [](const QString &text) {
+        auto *label = new QLabel(text);
+        label->setWordWrap(true);
+        label->setStyleSheet(QStringLiteral("color: #6b7280;"));
+        return label;
+    };
+
+    auto *engineForm = new QFormLayout;
+    m_engine = new QComboBox;
+    m_engine->setObjectName(QStringLiteral("romanEngineCombo"));
+    // El indice coincide con RomanizationEngine; Cloud va el ultimo porque
+    // fuera de Windows no se ofrece.
+    m_engine->addItem(QStringLiteral("MeCab (en este equipo, sin conexión)"));
+    m_engine->addItem(QStringLiteral("Google Translate (web, no oficial)"));
+    if (GoogleRomanizer::cloudAvailable())
+        m_engine->addItem(QStringLiteral("Google Cloud Translation (API oficial)"));
+    m_engine->setCurrentIndex(static_cast<int>(m_settings.engine));
+    engineForm->addRow(QStringLiteral("Convertir con:"), m_engine);
+    layout->addLayout(engineForm);
+    layout->addWidget(hint(QStringLiteral(
+        "Con cualquiera de los motores de Google, el texto japonés de los campos que conviertas se envía a Google. "
+        "El estilo Kunrei-shiki solo existe en MeCab.")));
+
+    m_webGroup = new QGroupBox(QStringLiteral("Google Translate (web)"));
+    auto *webForm = new QFormLayout(m_webGroup);
+    m_webUrl = new QLineEdit(m_settings.googleWebUrl);
+    m_webUrl->setObjectName(QStringLiteral("googleWebUrlEdit"));
+    m_webUrl->setPlaceholderText(GoogleRomanizer::defaultWebUrl());
+    m_userAgent = new QLineEdit(m_settings.googleUserAgent);
+    m_userAgent->setObjectName(QStringLiteral("googleUserAgentEdit"));
+    m_userAgent->setPlaceholderText(GoogleRomanizer::defaultUserAgent());
+    webForm->addRow(QStringLiteral("URL:"), m_webUrl);
+    webForm->addRow(QStringLiteral("User-Agent:"), m_userAgent);
+    webForm->addRow(hint(QStringLiteral(
+        "Al convertir una lista se espera de 1 a 5 segundos al azar entre canciones. "
+        "No es un servicio pensado para programas: Google puede rechazar las peticiones (HTTP 429) o cambiarlo "
+        "sin avisar, y sus condiciones no permiten el uso automatizado.")));
+    layout->addWidget(m_webGroup);
+
+    m_cloudGroup = new QGroupBox(QStringLiteral("Google Cloud Translation"));
+    auto *cloudForm = new QFormLayout(m_cloudGroup);
+    m_cloudProject = new QLineEdit(m_settings.googleCloudProject);
+    m_cloudProject->setObjectName(QStringLiteral("googleCloudProjectEdit"));
+    m_cloudProject->setPlaceholderText(QStringLiteral("mi-proyecto-123456"));
+    cloudForm->addRow(QStringLiteral("ID del proyecto:"), m_cloudProject);
+    cloudForm->addRow(hint(QStringLiteral(
+        "Necesita Google Cloud CLI instalado, haber ejecutado «gcloud auth login» y un proyecto con la "
+        "Cloud Translation API activada y facturación. Google cobra por carácter enviado.")));
+    layout->addWidget(m_cloudGroup);
+    m_cloudGroup->setVisible(GoogleRomanizer::cloudAvailable());
+
+    auto *testRow = new QHBoxLayout;
+    m_engineTest = new QPushButton(QStringLiteral("Probar"));
+    m_engineTest->setObjectName(QStringLiteral("engineTestButton"));
+    m_engineStatus = new QLabel;
+    m_engineStatus->setObjectName(QStringLiteral("engineStatusLabel"));
+    m_engineStatus->setWordWrap(true);
+    m_engineStatus->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    testRow->addWidget(m_engineTest, 0, Qt::AlignTop);
+    testRow->addWidget(m_engineStatus, 1);
+    layout->addLayout(testRow);
+    layout->addStretch(1);
+
+    connect(m_engine, &QComboBox::currentIndexChanged, this, &SettingsDialog::updateEngineUi);
+    connect(m_engineTest, &QPushButton::clicked, this, &SettingsDialog::testEngine);
+    updateEngineUi();
+    return tab;
+}
+
+void SettingsDialog::updateEngineUi()
+{
+    const auto engine = static_cast<RomanizationEngine>(m_engine->currentIndex());
+    m_webGroup->setEnabled(engine == RomanizationEngine::GoogleWeb);
+    m_cloudGroup->setEnabled(engine == RomanizationEngine::GoogleCloud);
+    m_engineTest->setEnabled(engine != RomanizationEngine::Local);
+    m_engineStatus->clear();
+}
+
+void SettingsDialog::testEngine()
+{
+    const Settings s = collectSettings();
+    GoogleRomanizer google;
+    google.configure({ s.engine, s.style, s.googleWebUrl, s.googleUserAgent, s.googleCloudProject });
+    m_engineTest->setEnabled(false);
+    m_engineStatus->setStyleSheet(QString());
+    m_engineStatus->setText(QStringLiteral("Probando…"));
+    QString romaji;
+    if (google.romanize(QStringLiteral("東京の空"), &romaji)) {
+        m_engineStatus->setStyleSheet(QStringLiteral("color: #15803d;"));
+        m_engineStatus->setText(QStringLiteral("✓ 東京の空 → %1").arg(romaji));
+    } else {
+        m_engineStatus->setStyleSheet(QStringLiteral("color: #b91c1c;"));
+        m_engineStatus->setText(QStringLiteral("✗ %1").arg(google.lastError()));
+    }
+    m_engineTest->setEnabled(true);
 }
 
 QWidget *SettingsDialog::buildBackupTab()
@@ -654,6 +757,12 @@ Settings SettingsDialog::collectSettings() const
     }
     if (m_dictEdit)
         s.dictDir = m_dictEdit->text().trimmed();
+    if (m_engine) {
+        s.engine = static_cast<RomanizationEngine>(m_engine->currentIndex());
+        s.googleWebUrl = m_webUrl->text().trimmed();
+        s.googleUserAgent = m_userAgent->text().trimmed();
+        s.googleCloudProject = m_cloudProject->text().trimmed();
+    }
     if (m_mbContact)
         s.mbContact = m_mbContact->text().trimmed();
     if (m_mbAutoApply)
@@ -696,6 +805,12 @@ void SettingsDialog::applySettingsToUi(const Settings &imported)
     }
     if (m_dictEdit)
         m_dictEdit->setText(s.dictDir);
+    if (m_engine) {
+        m_engine->setCurrentIndex(static_cast<int>(s.engine));
+        m_webUrl->setText(s.googleWebUrl);
+        m_userAgent->setText(s.googleUserAgent);
+        m_cloudProject->setText(s.googleCloudProject);
+    }
     if (m_mbContact)
         m_mbContact->setText(s.mbContact);
     if (m_mbAutoApply)
@@ -866,6 +981,12 @@ void SettingsDialog::accept()
     if (!custom.isEmpty() && !AppPaths::isValidDictionary(custom)) {
         QMessageBox::warning(this, windowTitle(),
                              QStringLiteral("La carpeta de diccionario indicada no es válida (debe contener sys.dic, unk.dic y dicrc). Corrígela o pulsa «Automático»."));
+        return;
+    }
+    const QString webUrl = m_webUrl ? m_webUrl->text().trimmed() : QString();
+    if (!webUrl.isEmpty() && !GoogleRomanizer::isAllowedUrl(QUrl(webUrl))) {
+        QMessageBox::warning(this, windowTitle(),
+                             QStringLiteral("La URL de Google Translate debe empezar por https://. Corrígela o déjala vacía."));
         return;
     }
     const QString ffmpeg = m_ffmpegEdit ? m_ffmpegEdit->text().trimmed() : QString();

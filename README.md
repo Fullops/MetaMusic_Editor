@@ -127,6 +127,11 @@ Los archivos originales **nunca se modifican**: al guardar se crea un archivo nu
   verificar → renombrado atómico. Si algo falla, el `.part` se borra y no queda nada a medias.
 - **Diccionario de correcciones** editable para nombres propios (p. ej. `米津玄師 → Kenshi Yonezu`),
   porque MeCab no puede adivinar lecturas de nombres de artistas.
+- **Motor de romanización** (Ajustes → Motor): MeCab en el equipo (por defecto, sin conexión),
+  la web de Google Translate (URL y User-Agent configurables; no es un servicio oficial y Google
+  puede bloquearlo; en listas se espera de 1 a 5 s al azar entre canciones) o, solo en Windows, Cloud Translation v3 (requiere Google Cloud CLI con
+  `gcloud auth login` y un proyecto con la API activada y facturación). Con Google, el texto
+  japonés que se convierte se envía a Google.
 - Avisos cuando un kanji no tiene lectura fiable: se deja tal cual y se indica en el informe.
 - Interfaz en español, estilo Fusion, fuentes CJK de respaldo, arrastrar y soltar.
 
