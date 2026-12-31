@@ -421,8 +421,9 @@ void TestCore::longPaths()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    const QString folder = dir.path() + QLatin1Char('/') + QString(110, QLatin1Char('a'))
-                           + QLatin1Char('/') + QString(110, QChar(0x3042));
+    // En Linux cada nombre admite 255 bytes (un kana ocupa 3).
+    const QString folder = dir.path() + QLatin1Char('/') + QString(200, QLatin1Char('a'))
+                           + QLatin1Char('/') + QString(70, QChar(0x3042));
     QVERIFY(QDir().mkpath(folder));
     const QString path = folder + QStringLiteral("/cancion larga.flac");
     QVERIFY(path.size() > 260);
