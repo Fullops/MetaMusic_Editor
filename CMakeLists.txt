@@ -121,6 +121,7 @@ set(MM_HEADERS
     src/ui/SettingsDialog.h
     src/ui/NormalizeDialog.h
     src/ui/BackgroundCall.h
+    src/ui/ProgressCount.h
     src/ui/MusicBrainzController.h
     src/ui/MusicBrainzDialog.h
     src/ui/ConverterDialog.h

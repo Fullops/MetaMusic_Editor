@@ -5,6 +5,7 @@
 #include <atomic>
 
 #include "ui/BackgroundCall.h"
+#include "ui/ProgressCount.h"
 
 namespace {
 void setupProgress(QProgressDialog &progress)
@@ -23,6 +24,7 @@ bool MusicBrainzController::searchGroups(const QList<MbGroup> &groups, QWidget *
     QProgressDialog progress(QStringLiteral("Consultando MusicBrainz…"), QStringLiteral("Cancelar"),
                              0, static_cast<int>(groups.size()), parent);
     setupProgress(progress);
+    showCountInProgress(progress);
     progress.setMinimumWidth(480);
     std::atomic_bool cancelled = false;
     QObject::connect(&progress, &QProgressDialog::canceled, &progress, [&cancelled]() { cancelled = true; });

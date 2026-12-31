@@ -1,6 +1,7 @@
 #include "ui/MainWindow.h"
 #include "core/ArtistNormalizer.h"
 #include "ui/NormalizeDialog.h"
+#include "ui/ProgressCount.h"
 
 #include <QAction>
 #include <QApplication>
@@ -1403,6 +1404,7 @@ void MainWindow::onConvertClicked()
                                                          ? QStringLiteral("Consultando a Google, con pausas de 1 a 5 s entre canciones…")
                                                          : QStringLiteral("Consultando a Google…"),
                                                      QStringLiteral("Cancelar"), 0, scope.size(), this);
+        showCountInProgress(*progress);
         progress->setWindowModality(Qt::WindowModal);
         progress->setMinimumDuration(500);
         m_google.setCancelCheck([dialog = QPointer<QProgressDialog>(progress.get())]() {
