@@ -29,6 +29,11 @@
     <binary>MetaMusicEditor</binary>
   </provides>
   <releases>
+    <release version="1.7.1" date="2026-12-30">
+      <description>
+        <p>En Windows se pueden guardar y convertir archivos cuya ruta pasa de 260 caracteres. Las barras de progreso muestran cuántos van del total en vez de un porcentaje.</p>
+      </description>
+    </release>
     <release version="1.7.0" date="2026-12-30">
       <description>
         <p>Se puede elegir Google Translate como motor de romanización, además de MeCab. Botón para normalizar artistas, artistas del álbum y compositores, con una lista de nombres preferidos que se puede exportar e importar. "Cada palabra" deja las partículas japonesas en minúscula y se ajustan los espacios al romanizar.</p>

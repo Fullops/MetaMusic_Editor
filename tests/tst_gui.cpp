@@ -23,6 +23,8 @@
 #include <QLineEdit>
 #include <QPalette>
 #include <QPlainTextEdit>
+#include <QProgressBar>
+#include <QProgressDialog>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QSpinBox>
@@ -44,6 +46,7 @@
 #include "ui/ConverterDialog.h"
 #include "ui/MainWindow.h"
 #include "ui/NormalizeDialog.h"
+#include "ui/ProgressCount.h"
 #include "ui/SettingsDialog.h"
 #include "ui/TrackEditorWidget.h"
 #include "ui/TrackTableModel.h"
@@ -139,6 +142,13 @@ class TestGui : public QObject {
     Q_OBJECT
 
 private slots:
+    void progressShowsCount()
+    {
+        QProgressDialog dialog(QStringLiteral("x"), QStringLiteral("Cancelar"), 0, 10);
+        showCountInProgress(dialog);
+        dialog.setValue(1);
+        QCOMPARE(dialog.findChild<QProgressBar *>()->text(), QStringLiteral("1/10"));
+    }
     void preferredNamesFiles()
     {
         QTemporaryDir dir;
