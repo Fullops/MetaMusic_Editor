@@ -24,6 +24,7 @@ class QDragEnterEvent;
 class QDropEvent;
 class QLabel;
 class QMenu;
+class QLineEdit;
 class QTableView;
 class QThread;
 class QTimer;
@@ -71,6 +72,7 @@ private slots:
     void removeSelectedFromList();
     void onTableContextMenu(const QPoint &pos);
     void selectRelativeTrack(int delta);
+    void filterTracks(); // oculta las pistas que no coinciden con el buscador
     void onDetectClicked();
     void onMusicBrainz();
     void onUndoMusicBrainz();
@@ -172,6 +174,7 @@ private:
     QList<Track> m_tracks;
     TrackTableModel *m_model = nullptr;
     QTableView *m_table = nullptr;
+    QLineEdit *m_trackSearch = nullptr;
     TrackEditorWidget *m_editor = nullptr;
     AdaptiveLayout *m_layout = nullptr;
     QLabel *m_summaryLabel = nullptr;

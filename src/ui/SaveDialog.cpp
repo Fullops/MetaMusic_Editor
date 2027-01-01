@@ -13,8 +13,10 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QScrollArea>
 #include <QVBoxLayout>
 
+#include "ui/ListTools.h"
 #include "ui/UiTheme.h"
 
 SaveDialog::SaveDialog(const ExportNaming &initial, const QList<ExportPreviewEntry> &tracks,
@@ -28,7 +30,16 @@ SaveDialog::SaveDialog(const ExportNaming &initial, const QList<ExportPreviewEnt
         setWindowTitle(QStringLiteral("Guardar como nuevos archivos"));
     setMinimumWidth(700);
 
-    auto *layout = new QVBoxLayout(this);
+    // El contenido se desplaza si no cabe (pantallas con escala alta); los
+    // botones quedan siempre a la vista.
+    auto *outer = new QVBoxLayout(this);
+    auto *scroll = new QScrollArea;
+    scroll->setObjectName(QStringLiteral("saveScroll"));
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    auto *content = new QWidget;
+    auto *layout = new QVBoxLayout(content);
+    layout->setContentsMargins(0, 0, 0, 0);
 
     auto *info = new QLabel(conversion
                                 ? QStringLiteral("Se crearán %1 archivo(s) nuevo(s) en formato %2. Los originales no se modifican.")
@@ -166,7 +177,9 @@ SaveDialog::SaveDialog(const ExportNaming &initial, const QList<ExportPreviewEnt
     buttons->button(QDialogButtonBox::Ok)->setText(QStringLiteral("Continuar"));
     buttons->button(QDialogButtonBox::Cancel)->setText(QStringLiteral("Cancelar"));
     UiTheme::markPrimary(buttons->button(QDialogButtonBox::Ok));
-    layout->addWidget(buttons);
+    scroll->setWidget(content);
+    outer->addWidget(scroll, 1);
+    outer->addWidget(buttons);
 
     if (initial.mode == Export::OutputFolder)
         m_folderRadio->setChecked(true);
@@ -187,6 +200,12 @@ SaveDialog::SaveDialog(const ExportNaming &initial, const QList<ExportPreviewEnt
     connect(buttons, &QDialogButtonBox::rejected, this, &SaveDialog::reject);
 
     updateState();
+
+    const QSize wanted = content->sizeHint();
+    const QMargins margins = outer->contentsMargins();
+    ListTools::fitToScreen(this, qMax(700, wanted.width() + margins.left() + margins.right() + 24),
+                           wanted.height() + buttons->sizeHint().height() + margins.top()
+                               + margins.bottom() + outer->spacing() + 4);
 }
 
 ExportNaming SaveDialog::currentNaming() const

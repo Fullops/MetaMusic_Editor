@@ -146,6 +146,7 @@ private slots:
     void romanizer();
     void googleRomanizer();
     void artistNormalizer();
+    void longPaths();
     void destinations();
     void mbParser();
     void mbGrouping();
@@ -413,6 +414,30 @@ void TestCore::artistNormalizer()
     QCOMPARE(preferred, (QStringList{ q("Lisa"), q("Suzuki Airi") }));
     QVERIFY(sameNames(q("Airi Suzuki, Lisa"), q("Suzuki Airi, LiSA")));
     QVERIFY(!sameNames(q("米津玄師"), q("Kenshi Yonezu")));
+}
+
+// Artista y album largos: la ruta del archivo nuevo pasa de 260 caracteres.
+void TestCore::longPaths()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    // En Linux cada nombre admite 255 bytes (un kana ocupa 3).
+    const QString folder = dir.path() + QLatin1Char('/') + QString(200, QLatin1Char('a'))
+                           + QLatin1Char('/') + QString(70, QChar(0x3042));
+    QVERIFY(QDir().mkpath(folder));
+    const QString path = folder + QStringLiteral("/cancion larga.flac");
+    QVERIFY(path.size() > 260);
+    QVERIFY(QFile::copy(QStringLiteral(MM_TEST_DATA_DIR "/audio/Lemon.flac"), path));
+    QVERIFY(QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner));
+
+    TrackFields fields;
+    QString err;
+    QVERIFY2(TagIO::read(path, QStringLiteral("flac"), &fields, &err), qPrintable(err));
+    fields.title = QStringLiteral("Ruta larga");
+    QVERIFY2(TagIO::write(path, QStringLiteral("flac"), fields, &err), qPrintable(err));
+    TrackFields after;
+    QVERIFY2(TagIO::read(path, QStringLiteral("flac"), &after, &err), qPrintable(err));
+    QCOMPARE(after.title, fields.title);
 }
 
 void TestCore::romanizer()

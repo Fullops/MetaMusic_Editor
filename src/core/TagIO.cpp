@@ -1,6 +1,8 @@
 #include "core/TagIO.h"
 #include "core/ArtistNormalizer.h"
+#include "core/WinPath.h"
 
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 
@@ -35,7 +37,7 @@
 namespace {
 
 #ifdef Q_OS_WIN
-#define MM_FILE_ARG(path) TagLib::FileName(reinterpret_cast<const wchar_t *>((path).utf16()))
+#define MM_FILE_ARG(path) TagLib::FileName(reinterpret_cast<const wchar_t *>(winLongPath(path).utf16()))
 #else
 #define MM_FILE_ARG(path) TagLib::FileName(QFile::encodeName(path).constData())
 #endif
