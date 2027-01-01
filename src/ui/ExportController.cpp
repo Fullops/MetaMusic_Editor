@@ -108,6 +108,26 @@ ExportController::Unchanged ExportController::askUnchanged(int changed, int tota
     return onlyChanged && box.clickedButton() == onlyChanged ? Unchanged::Skip : Unchanged::Cancel;
 }
 
+ExportController::Unchanged ExportController::askSameFormat(int same, const QString &target) const
+{
+    QMessageBox box(QMessageBox::Question, QStringLiteral("Convertir formato"),
+                    QStringLiteral("%1 pista(s) ya están en formato %2.\n\n"
+                                   "¿Guardarlas también en el destino? Se copian sin recomprimir, con sus metadatos actuales.")
+                        .arg(same).arg(Converter::displayName(target)),
+                    QMessageBox::NoButton, m_window);
+    box.setObjectName(QStringLiteral("sameFormatBox"));
+    QPushButton *include = box.addButton(QStringLiteral("Copiarlas también"), QMessageBox::AcceptRole);
+    include->setObjectName(QStringLiteral("copySameButton"));
+    QPushButton *skip = box.addButton(QStringLiteral("Solo convertir"), QMessageBox::ActionRole);
+    skip->setObjectName(QStringLiteral("convertOnlyButton"));
+    box.addButton(QStringLiteral("Cancelar"), QMessageBox::RejectRole);
+    box.setDefaultButton(include);
+    box.exec();
+    if (box.clickedButton() == include)
+        return Unchanged::Include;
+    return box.clickedButton() == skip ? Unchanged::Skip : Unchanged::Cancel;
+}
+
 void ExportController::saveAsNew()
 {
     if (m_host.isBusy() || m_host.hostTracks().isEmpty())
@@ -212,7 +232,7 @@ void ExportController::convertFormat()
 
     const QString target = dlg.targetFormat();
     const ConvertOptions options = dlg.options();
-    const QList<int> rows = dlg.eligibleRows();
+    QList<int> rows = dlg.eligibleRows();
     if (rows.isEmpty()) {
         QMessageBox::information(m_window, QStringLiteral("Convertir formato"),
                                  QStringLiteral("No hay pistas que convertir al formato elegido."));
@@ -223,6 +243,22 @@ void ExportController::convertFormat()
         QMessageBox::warning(m_window, QStringLiteral("Convertir formato"),
                              QStringLiteral("No se encontró FFmpeg. Indica su ruta en Ajustes → Conversión."));
         return;
+    }
+
+    // Las que ya estan en el formato destino se pueden copiar junto a las demas.
+    QSet<int> copyRows;
+    for (int row : std::as_const(scope)) {
+        if (!rows.contains(row))
+            copyRows.insert(row);
+    }
+    if (!copyRows.isEmpty()) {
+        const Unchanged answer = askSameFormat(static_cast<int>(copyRows.size()), target);
+        if (answer == Unchanged::Cancel)
+            return;
+        if (answer == Unchanged::Include)
+            rows = scope; // en el orden de la lista
+        else
+            copyRows.clear();
     }
 
     // Destino de los archivos convertidos: mismo dialogo, con la extension destino.
@@ -260,6 +296,7 @@ void ExportController::convertFormat()
         item.destPath = dest;
         item.fields = t.current;
         item.coverFromSource = !t.coverStored;
+        item.copyOnly = copyRows.contains(row);
         items.append(item);
     }
     if (items.isEmpty())
@@ -306,11 +343,11 @@ void ExportController::startConversion(const QString &ffmpeg, const ConvertOptio
 
 void ExportController::onConversionFinished(const ConvertReport &report)
 {
-    int ok = 0, skipped = 0, failed = 0;
+    int ok = 0, copied = 0, skipped = 0, failed = 0;
     QString lastOkDir;
     for (const ConvertOutcome &o : report.outcomes) {
         if (o.status == ConvertOutcome::Status::Ok) {
-            ++ok;
+            o.copied ? ++copied : ++ok;
             lastOkDir = QFileInfo(o.destPath).absolutePath();
         } else if (o.status == ConvertOutcome::Status::Skipped) {
             ++skipped;
@@ -326,6 +363,8 @@ void ExportController::onConversionFinished(const ConvertReport &report)
 
     QString summary = QStringLiteral("%1 archivo(s) convertido(s) · %2 omitido(s) · %3 con error")
                           .arg(ok).arg(skipped).arg(failed);
+    if (copied > 0)
+        summary += QStringLiteral(" · %1 copiado(s) sin recomprimir").arg(copied);
     if (report.cancelled)
         summary += QStringLiteral(" · cancelado (%1 sin procesar)").arg(report.pending);
     ReportDialog dlg(QStringLiteral("Conversión de formato"), summary, Converter::reportText(report), m_window);

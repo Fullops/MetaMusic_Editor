@@ -58,7 +58,7 @@ ConverterDialog::ConverterDialog(const QList<Track> &tracks, const QList<int> &s
         m_target->addItem(Converter::displayName(fmt), fmt);
     formatForm->addRow(QStringLiteral("Convertir a:"), m_target);
     auto *formatHint = new QLabel(QStringLiteral(
-        "Se excluyen automáticamente las pistas que ya están en el formato destino."), formatGroup);
+        "Las pistas que ya están en el formato destino no se recomprimen."), formatGroup);
     formatHint->setWordWrap(true);
     formatHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
     formatForm->addRow(formatHint);
@@ -422,7 +422,7 @@ void ConverterDialog::updateState()
     } else if (excluded > 0) {
         m_excludedLabel->setVisible(true);
         m_excludedLabel->setStyleSheet(QStringLiteral("color: #b45309;"));
-        m_excludedLabel->setText(QStringLiteral("Se omitirán %1 pista(s) que ya están en formato %2.")
+        m_excludedLabel->setText(QStringLiteral("%1 pista(s) ya están en formato %2: no se recomprimen y al continuar podrás copiarlas.")
                                      .arg(excluded).arg(Converter::displayName(t)));
     } else {
         m_excludedLabel->setVisible(false);

@@ -36,6 +36,8 @@ public:
     // Pregunta si tambien se guardan las pistas sin cambios (p. ej. para
     // organizarlas en carpetas). total incluye las "changed" modificadas.
     Unchanged askUnchanged(int changed, int total) const;
+    // Lo mismo al convertir, con las pistas que ya estan en el formato destino.
+    Unchanged askSameFormat(int same, const QString &target) const;
 
 private:
     // Rutas de los archivos cargados: nunca pueden usarse como destino.

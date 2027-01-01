@@ -143,6 +143,59 @@ class TestGui : public QObject {
     Q_OBJECT
 
 private slots:
+    void convertCopiesSameFormat()
+    {
+        if (!Converter::checkFfmpeg(Converter::resolveFfmpeg()))
+            QSKIP("FFmpeg no disponible");
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString outRoot = QDir::cleanPath(dir.path() + QStringLiteral("/salida"));
+        const Settings previous = Settings::load();
+        Settings s = previous;
+        s.ffmpegPath = Converter::resolveFfmpeg();
+        s.convTarget = QStringLiteral("flac");
+        s.convAdvanced = false;
+        s.exportMode = int(Export::OutputFolder);
+        s.exportFolder = outRoot;
+        s.exportFolderMode = int(Export::NoFolders);
+        s.exportNameMode = int(Export::OriginalName);
+        s.save();
+
+        MainWindow w;
+        w.appendPaths({ copyFixture(QStringLiteral("Lemon.flac"), dir.path()),
+                        copyFixture(QStringLiteral("hanani.mp3"), dir.path()) });
+        QTRY_COMPARE_WITH_TIMEOUT(w.tracks().size(), 2, 10000);
+        QAction *convert = findActionByPrefix(&w, QStringLiteral("Convertir formato"));
+        QVERIFY(convert);
+
+        int asked = 0;
+        int reports = 0;
+        QTimer autoAccept;
+        autoAccept.setInterval(30);
+        QObject::connect(&autoAccept, &QTimer::timeout, [&]() {
+            QWidget *m = QApplication::activeModalWidget();
+            if (!m)
+                return;
+            const QByteArray cls = m->metaObject()->className();
+            if (m->objectName() == QLatin1String("sameFormatBox")) {
+                ++asked;
+                m->findChild<QPushButton *>(QStringLiteral("copySameButton"))->click();
+            } else if (cls == "ConverterDialog" || cls == "SaveDialog") {
+                QMetaObject::invokeMethod(m, "accept", Qt::QueuedConnection);
+            } else if (cls == "ReportDialog") {
+                ++reports;
+                QMetaObject::invokeMethod(m, "accept", Qt::QueuedConnection);
+            }
+        });
+        autoAccept.start();
+        convert->trigger();
+        QTRY_VERIFY_WITH_TIMEOUT(reports >= 1, 20000);
+        autoAccept.stop();
+        previous.save();
+        QCOMPARE(asked, 1);
+        QCOMPARE(QDir(outRoot).entryList(QDir::Files, QDir::Name),
+                 (QStringList{ QStringLiteral("Lemon.flac"), QStringLiteral("hanani.flac") }));
+    }
     void ctrlFFocusesSearch()
     {
         MainWindow w;
