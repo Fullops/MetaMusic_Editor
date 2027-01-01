@@ -1,5 +1,7 @@
 #include "ui/ExportController.h"
 
+#include <QPushButton>
+
 #include <QFileInfo>
 #include <QHash>
 #include <QMessageBox>
@@ -79,6 +81,33 @@ bool ExportController::buildDestinationItems(const QList<int> &rows, const QList
     return !items->isEmpty();
 }
 
+ExportController::Unchanged ExportController::askUnchanged(int changed, int total) const
+{
+    QMessageBox box(QMessageBox::Question, QStringLiteral("Guardar como nuevos archivos"),
+                    changed > 0
+                        ? QStringLiteral("%1 de %2 pistas tienen cambios y %3 no.\n\n"
+                                         "¿Guardar también las que no tienen cambios? Así quedan todas organizadas "
+                                         "en la carpeta de destino.").arg(changed).arg(total).arg(total - changed)
+                        : QStringLiteral("Ninguna de las %1 pistas tiene cambios.\n\n"
+                                         "¿Guardarlas igualmente, para organizarlas en la carpeta de destino?").arg(total),
+                    QMessageBox::NoButton, m_window);
+    box.setObjectName(QStringLiteral("unchangedTracksBox"));
+    QPushButton *all = box.addButton(QStringLiteral("Guardar todas (%1)").arg(total), QMessageBox::AcceptRole);
+    all->setObjectName(QStringLiteral("saveAllButton"));
+    QPushButton *onlyChanged = nullptr;
+    if (changed > 0) {
+        onlyChanged = box.addButton(QStringLiteral("Solo las modificadas (%1)").arg(changed),
+                                    QMessageBox::ActionRole);
+        onlyChanged->setObjectName(QStringLiteral("saveChangedButton"));
+    }
+    box.addButton(QStringLiteral("Cancelar"), QMessageBox::RejectRole);
+    box.setDefaultButton(all);
+    box.exec();
+    if (box.clickedButton() == all)
+        return Unchanged::Include;
+    return onlyChanged && box.clickedButton() == onlyChanged ? Unchanged::Skip : Unchanged::Cancel;
+}
+
 void ExportController::saveAsNew()
 {
     if (m_host.isBusy() || m_host.hostTracks().isEmpty())
@@ -89,6 +118,20 @@ void ExportController::saveAsNew()
         if (m_host.hostTracks().at(i).isModified()) {
             rows << i;
             fieldSets << m_host.hostTracks().at(i).current;
+        }
+    }
+    if (!rows.isEmpty() && rows.size() < m_host.hostTracks().size()) {
+        const Unchanged answer = askUnchanged(static_cast<int>(rows.size()),
+                                              static_cast<int>(m_host.hostTracks().size()));
+        if (answer == Unchanged::Cancel)
+            return;
+        if (answer == Unchanged::Include) {
+            rows.clear();
+            fieldSets.clear();
+            for (int i = 0; i < m_host.hostTracks().size(); ++i) {
+                rows << i;
+                fieldSets << m_host.hostTracks().at(i).current;
+            }
         }
     }
     // Sin cambios pendientes (p. ej. justo despues de guardar): se pueden
