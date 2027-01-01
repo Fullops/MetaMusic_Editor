@@ -145,10 +145,10 @@ Los paquetes ya construidos están en `dist/`:
 
 | Plataforma | Archivo | Uso |
 |---|---|---|
-| Windows (portable) | `MetaMusicEditor-1.7.1-windows-x64-portable.zip` | Descomprimir y ejecutar `MetaMusicEditor.exe`. Ajustes en `settings.ini` junto al `.exe`. Incluye `tools/ffmpeg.exe` para el conversor. |
-| Windows (instalador) | `MetaMusicEditor-1.7.1-windows-x64-setup.exe` | Instalación por usuario (sin administrador) o para todos. Accesos directos y desinstalador. |
-| Linux (Flatpak) | `MetaMusicEditor-1.7.1-x86_64.flatpak` | `flatpak install ./MetaMusicEditor-1.7.1-x86_64.flatpak` y luego `flatpak run io.github.fullops.MetaMusicEditor`. Usa el FFmpeg del runtime de KDE. |
-| Linux (AppImage) | `MetaMusicEditor-1.7.1-x86_64.AppImage` | `chmod +x` y ejecutar. Si falta FUSE: `./MetaMusicEditor-1.7.1-x86_64.AppImage --appimage-extract-and-run`. Incluye FFmpeg. |
+| Windows (portable) | `MetaMusicEditor-1.8.0-windows-x64-portable.zip` | Descomprimir y ejecutar `MetaMusicEditor.exe`. Ajustes en `settings.ini` junto al `.exe`. Incluye `tools/ffmpeg.exe` para el conversor. |
+| Windows (instalador) | `MetaMusicEditor-1.8.0-windows-x64-setup.exe` | Instalación por usuario (sin administrador) o para todos. Accesos directos y desinstalador. |
+| Linux (Flatpak) | `MetaMusicEditor-1.8.0-x86_64.flatpak` | `flatpak install ./MetaMusicEditor-1.8.0-x86_64.flatpak` y luego `flatpak run io.github.fullops.MetaMusicEditor`. Usa el FFmpeg del runtime de KDE. |
+| Linux (AppImage) | `MetaMusicEditor-1.8.0-x86_64.AppImage` | `chmod +x` y ejecutar. Si falta FUSE: `./MetaMusicEditor-1.8.0-x86_64.AppImage --appimage-extract-and-run`. Incluye FFmpeg. |
 
 Notas:
 
@@ -462,7 +462,7 @@ flatpak run io.github.fullops.MetaMusicEditor
 
 # Bundle instalable sin publicar en Flathub:
 flatpak-builder --force-clean --repo=repo build-flatpak packaging/flatpak/io.github.fullops.MetaMusicEditor.yml
-flatpak build-bundle repo dist/MetaMusicEditor-1.7.1-x86_64.flatpak io.github.fullops.MetaMusicEditor
+flatpak build-bundle repo dist/MetaMusicEditor-1.8.0-x86_64.flatpak io.github.fullops.MetaMusicEditor
 ```
 
 El manifiesto usa `org.kde.Platform`/`org.kde.Sdk` 6.12 y compila utfcpp, TagLib 2.3.2, MeCab,

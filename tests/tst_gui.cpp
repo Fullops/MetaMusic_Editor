@@ -29,6 +29,7 @@
 #include <QRadioButton>
 #include <QSpinBox>
 #include <QTableView>
+#include <QTabWidget>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -142,6 +143,187 @@ class TestGui : public QObject {
     Q_OBJECT
 
 private slots:
+    void convertCopiesSameFormat()
+    {
+        if (!Converter::checkFfmpeg(Converter::resolveFfmpeg()))
+            QSKIP("FFmpeg no disponible");
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString outRoot = QDir::cleanPath(dir.path() + QStringLiteral("/salida"));
+        const Settings previous = Settings::load();
+        Settings s = previous;
+        s.ffmpegPath = Converter::resolveFfmpeg();
+        s.convTarget = QStringLiteral("flac");
+        s.convAdvanced = false;
+        s.exportMode = int(Export::OutputFolder);
+        s.exportFolder = outRoot;
+        s.exportFolderMode = int(Export::NoFolders);
+        s.exportNameMode = int(Export::OriginalName);
+        s.save();
+
+        MainWindow w;
+        w.appendPaths({ copyFixture(QStringLiteral("Lemon.flac"), dir.path()),
+                        copyFixture(QStringLiteral("hanani.mp3"), dir.path()) });
+        QTRY_COMPARE_WITH_TIMEOUT(w.tracks().size(), 2, 10000);
+        QAction *convert = findActionByPrefix(&w, QStringLiteral("Convertir formato"));
+        QVERIFY(convert);
+
+        int asked = 0;
+        int reports = 0;
+        QTimer autoAccept;
+        autoAccept.setInterval(30);
+        QObject::connect(&autoAccept, &QTimer::timeout, [&]() {
+            QWidget *m = QApplication::activeModalWidget();
+            if (!m)
+                return;
+            const QByteArray cls = m->metaObject()->className();
+            if (m->objectName() == QLatin1String("sameFormatBox")) {
+                ++asked;
+                m->findChild<QPushButton *>(QStringLiteral("copySameButton"))->click();
+            } else if (cls == "ConverterDialog" || cls == "SaveDialog") {
+                QMetaObject::invokeMethod(m, "accept", Qt::QueuedConnection);
+            } else if (cls == "ReportDialog") {
+                ++reports;
+                QMetaObject::invokeMethod(m, "accept", Qt::QueuedConnection);
+            }
+        });
+        autoAccept.start();
+        convert->trigger();
+        QTRY_VERIFY_WITH_TIMEOUT(reports >= 1, 20000);
+        autoAccept.stop();
+        previous.save();
+        QCOMPARE(asked, 1);
+        QCOMPARE(QDir(outRoot).entryList(QDir::Files, QDir::Name),
+                 (QStringList{ QStringLiteral("Lemon.flac"), QStringLiteral("hanani.flac") }));
+    }
+    void ctrlFFocusesSearch()
+    {
+        MainWindow w;
+        w.show();
+        w.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&w));
+        auto *search = w.findChild<QLineEdit *>(QStringLiteral("trackSearch"));
+        QTest::keyClick(w.findChild<QTableView *>(), Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(search->hasFocus());
+        w.hide();
+
+        SettingsDialog dlg(Settings::load());
+        dlg.show();
+        dlg.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&dlg));
+        auto *tabs = dlg.findChild<QTabWidget *>();
+        for (const char *name : { "correctionsSearch", "namesSearch" }) {
+            auto *field = dlg.findChild<QLineEdit *>(QString::fromLatin1(name));
+            for (int i = 0; i < tabs->count(); ++i) {
+                if (tabs->widget(i)->isAncestorOf(field))
+                    tabs->setCurrentIndex(i);
+            }
+            QTest::keyClick(tabs, Qt::Key_F, Qt::ControlModifier);
+            QTRY_VERIFY(field->hasFocus());
+        }
+        // El modificador no debe quedar pulsado para las demas pruebas.
+        QTest::keyRelease(&dlg, Qt::Key_Control, Qt::NoModifier);
+    }
+    void listsSortAndSearch()
+    {
+        SettingsDialog dlg(Settings::load());
+        dlg.setCorrections({ { QStringLiteral("c"), QStringLiteral("Zeta") },
+                             { QStringLiteral("a"), QStringLiteral("shōjo") },
+                             { QStringLiteral("b"), QStringLiteral("abc") } });
+        auto *table = dlg.findChild<QTableWidget *>(QStringLiteral("correctionsTable"));
+        QVERIFY(table);
+        QCOMPARE(table->item(0, 1)->text(), QStringLiteral("abc")); // A-Z por defecto
+        dlg.findChild<QComboBox *>(QStringLiteral("correctionsOrder"))->setCurrentIndex(1);
+        QCOMPARE(table->item(0, 1)->text(), QStringLiteral("Zeta"));
+        auto *search = dlg.findChild<QLineEdit *>(QStringLiteral("correctionsSearch"));
+        search->setText(QStringLiteral("SHOJO"));
+        QVERIFY(table->isRowHidden(0) && !table->isRowHidden(1) && table->isRowHidden(2));
+        dlg.findChild<QPushButton *>(QStringLiteral("addCorrectionButton"))->click();
+        QVERIFY(search->text().isEmpty());
+        QVERIFY(!table->isRowHidden(3));
+        QCOMPARE(dlg.corrections().size(), 3); // la fila vacia no se guarda
+    }
+
+    void trackSearchHidesAndDeselects()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        MainWindow w;
+        w.appendPaths({ copyFixture(QStringLiteral("Lemon.flac"), dir.path()),
+                        copyFixture(QStringLiteral("hanani.mp3"), dir.path()) });
+        QTRY_COMPARE_WITH_TIMEOUT(w.tracks().size(), 2, 10000);
+        auto *table = w.findChild<QTableView *>();
+        auto *search = w.findChild<QLineEdit *>(QStringLiteral("trackSearch"));
+        QVERIFY(search);
+        table->selectAll();
+        search->setText(QStringLiteral("lemon"));
+        int visible = 0;
+        for (int row = 0; row < 2; ++row)
+            visible += table->isRowHidden(row) ? 0 : 1;
+        QCOMPARE(visible, 1);
+        QCOMPARE(table->selectionModel()->selectedRows().size(), 1);
+        search->clear();
+        QVERIFY(!table->isRowHidden(0) && !table->isRowHidden(1));
+    }
+    void saveAsksAboutUnchangedTracks()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString outRoot = QDir::cleanPath(dir.path() + QStringLiteral("/salida"));
+        Settings s = Settings::load();
+        const Settings previous = s;
+        s.exportMode = int(Export::OutputFolder);
+        s.exportFolder = outRoot;
+        s.exportFolderMode = int(Export::NoFolders);
+        s.exportNameMode = int(Export::OriginalName);
+        s.save();
+
+        MainWindow w;
+        w.appendPaths({ copyFixture(QStringLiteral("Lemon.flac"), dir.path()),
+                        copyFixture(QStringLiteral("hanani.mp3"), dir.path()) });
+        QTRY_COMPARE_WITH_TIMEOUT(w.tracks().size(), 2, 10000);
+        QAction *save = findActionByPrefix(&w, QStringLiteral("Guardar como nuevos archivos"));
+        QAction *convert = findActionByPrefix(&w, QStringLiteral("Convertir a romaji"));
+        QVERIFY(save && convert);
+        // Solo se modifica una pista.
+        QTableView *table = w.findChild<QTableView *>();
+        table->selectionModel()->setCurrentIndex(table->model()->index(0, 0),
+                                                 QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+        auto *title = w.findChild<TrackEditorWidget *>()->findChild<QLineEdit *>();
+        QVERIFY(title);
+        title->setFocus();
+        title->selectAll();
+        QTest::keyClicks(title, QStringLiteral("Editado"));
+        QTest::keyClick(title, Qt::Key_Return);
+        QTRY_VERIFY(w.tracks().at(0).isModified() != w.tracks().at(1).isModified());
+
+        QString button = QStringLiteral("saveAllButton");
+        int asked = 0;
+        int reports = 0;
+        QTimer autoAccept;
+        autoAccept.setInterval(30);
+        QObject::connect(&autoAccept, &QTimer::timeout, [&]() {
+            QWidget *m = QApplication::activeModalWidget();
+            if (!m)
+                return;
+            if (m->objectName() == QLatin1String("unchangedTracksBox")) {
+                ++asked;
+                m->findChild<QPushButton *>(button)->click();
+            } else if (QByteArray(m->metaObject()->className()) == "SaveDialog") {
+                QMetaObject::invokeMethod(m, "accept", Qt::QueuedConnection);
+            } else if (QByteArray(m->metaObject()->className()) == "ReportDialog") {
+                ++reports;
+                QMetaObject::invokeMethod(m, "accept", Qt::QueuedConnection);
+            }
+        });
+        autoAccept.start();
+        save->trigger();
+        QTRY_VERIFY_WITH_TIMEOUT(reports >= 1, 15000);
+        QCOMPARE(asked, 1);
+        QCOMPARE(QDir(outRoot).entryList(QDir::Files).size(), 2);
+        autoAccept.stop();
+        previous.save();
+    }
     void progressShowsCount()
     {
         QProgressDialog dialog(QStringLiteral("x"), QStringLiteral("Cancelar"), 0, 10);
@@ -166,17 +348,17 @@ private slots:
             // Anadir: el autor que ya estaba conserva su forma.
             QVERIFY2(target.importNamesFile(path, false, &err), qPrintable(err));
             QCOMPARE(target.settings().preferredNames,
-                     (QStringList{ QStringLiteral("Airi Suzuki"), QStringLiteral("Lisa"),
-                                   QStringLiteral("米津玄師"), QStringLiteral("A \"B\", C") }));
+                     (QStringList{ QStringLiteral("A \"B\", C"), QStringLiteral("Airi Suzuki"),
+                                   QStringLiteral("Lisa"), QStringLiteral("米津玄師") }));
             QVERIFY2(target.importNamesFile(path, true, &err), qPrintable(err));
-            QCOMPARE(target.settings().preferredNames, s.preferredNames);
+            QCOMPARE(target.settings().preferredNames, source.settings().preferredNames);
         }
         QFile bad(dir.filePath(QStringLiteral("mal.json")));
         QVERIFY(bad.open(QIODevice::WriteOnly));
         bad.write("{}");
         bad.close();
         QVERIFY(!source.importNamesFile(bad.fileName(), true));
-        QCOMPARE(source.settings().preferredNames, s.preferredNames);
+        QCOMPARE(source.settings().preferredNames.size(), s.preferredNames.size());
     }
     void normalizeDialog()
     {

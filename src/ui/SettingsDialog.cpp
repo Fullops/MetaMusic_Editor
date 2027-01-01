@@ -15,6 +15,7 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QShortcut>
 #include <QStandardPaths>
 #include <QTableWidget>
 #include <QTabWidget>
@@ -27,6 +28,7 @@
 #include "app/ConfigTransfer.h"
 #include "core/Converter.h"
 #include "translit/GoogleRomanizer.h"
+#include "ui/ListTools.h"
 #include "ui/UiTheme.h"
 
 SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
@@ -36,7 +38,7 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     m_iconScale = UiTheme::clampIconScale(current.iconScale);
 
     setWindowTitle(QStringLiteral("Ajustes"));
-    resize(720, 680);
+    ListTools::fitToScreen(this, 720, 680);
 
     auto *layout = new QVBoxLayout(this);
     auto *tabs = new QTabWidget;
@@ -192,6 +194,13 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     m_table->verticalHeader()->setVisible(false);
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_table->verticalHeader()->setDefaultSectionSize(
+        qMax(m_table->verticalHeader()->defaultSectionSize(), ListTools::editorHeight()));
+    corrLayout->addLayout(buildSearchRow(QStringLiteral("corrections"),
+                                         QStringLiteral("Buscar en japonés o romaji… (Ctrl+F)"),
+                                         &m_corrSearch, &m_corrOrder));
+    connect(m_corrSearch, &QLineEdit::textChanged, this, &SettingsDialog::filterCorrections);
+    connect(m_corrOrder, &QComboBox::currentIndexChanged, this, &SettingsDialog::sortCorrections);
     setCorrections(Settings::loadCorrections());
     corrLayout->addWidget(m_table, 1);
 
@@ -223,6 +232,15 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     connect(removeBtn, &QPushButton::clicked, this, &SettingsDialog::removeCorrections);
     connect(buttons, &QDialogButtonBox::accepted, this, &SettingsDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &SettingsDialog::reject);
+
+    // Ctrl+F busca en la lista de la pestana que se esta viendo.
+    auto *find = new QShortcut(QKeySequence::Find, this);
+    connect(find, &QShortcut::activated, this, [this]() {
+        for (QLineEdit *search : { m_corrSearch, m_namesSearch }) {
+            if (search->isVisible())
+                ListTools::focusSearch(search);
+        }
+    });
 
     updateDictionaryStatus();
 }
@@ -534,6 +552,11 @@ QWidget *SettingsDialog::buildNamesTab()
     m_names = new QListWidget;
     m_names->setObjectName(QStringLiteral("preferredNamesList"));
     m_names->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    m_names->setItemDelegate(new ListTools::RowDelegate(m_names));
+    layout->addLayout(buildSearchRow(QStringLiteral("names"), QStringLiteral("Buscar un nombre… (Ctrl+F)"),
+                                     &m_namesSearch, &m_namesOrder));
+    connect(m_namesSearch, &QLineEdit::textChanged, this, &SettingsDialog::filterNames);
+    connect(m_namesOrder, &QComboBox::currentIndexChanged, this, &SettingsDialog::sortNames);
     setPreferredNames(m_settings.preferredNames);
     layout->addWidget(m_names, 1);
 
@@ -548,12 +571,21 @@ QWidget *SettingsDialog::buildNamesTab()
     layout->addLayout(row);
 
     connect(add, &QPushButton::clicked, this, [this]() {
+        m_namesSearch->clear();
         auto *item = new QListWidgetItem(m_names);
         item->setFlags(item->flags() | Qt::ItemIsEditable);
         m_names->setCurrentItem(item);
+        m_names->scrollToBottom();
         m_names->editItem(item);
     });
-    connect(remove, &QPushButton::clicked, this, [this]() { qDeleteAll(m_names->selectedItems()); });
+    connect(remove, &QPushButton::clicked, this, [this]() {
+        // Lo que el buscador oculta no se quita aunque siga seleccionado.
+        const auto selected = m_names->selectedItems();
+        for (QListWidgetItem *item : selected) {
+            if (!item->isHidden())
+                delete item;
+        }
+    });
     return tab;
 }
 
@@ -563,6 +595,78 @@ void SettingsDialog::setPreferredNames(const QStringList &names)
     for (const QString &name : names) {
         auto *item = new QListWidgetItem(name, m_names);
         item->setFlags(item->flags() | Qt::ItemIsEditable);
+    }
+    sortNames();
+}
+
+QHBoxLayout *SettingsDialog::buildSearchRow(const QString &prefix, const QString &placeholder,
+                                            QLineEdit **search, QComboBox **order)
+{
+    auto *row = new QHBoxLayout;
+    *search = new QLineEdit;
+    (*search)->setObjectName(prefix + QStringLiteral("Search"));
+    (*search)->setPlaceholderText(placeholder);
+    (*search)->setClearButtonEnabled(true);
+    *order = new QComboBox;
+    (*order)->setObjectName(prefix + QStringLiteral("Order"));
+    (*order)->addItems({ QStringLiteral("A → Z"), QStringLiteral("Z → A") });
+    (*order)->setToolTip(prefix == QLatin1String("corrections") ? QStringLiteral("Orden por el romaji")
+                                                               : QStringLiteral("Orden por el nombre"));
+    row->addWidget(*search, 1);
+    row->addWidget(*order);
+    return row;
+}
+
+void SettingsDialog::sortNames()
+{
+    QStringList names;
+    for (int i = 0; i < m_names->count(); ++i)
+        names << m_names->item(i)->text();
+    const bool descending = m_namesOrder->currentIndex() == 1;
+    std::stable_sort(names.begin(), names.end(), [descending](const QString &a, const QString &b) {
+        return ListTools::lessThan(a, b, descending);
+    });
+    for (int i = 0; i < names.size(); ++i)
+        m_names->item(i)->setText(names.at(i));
+    m_names->clearSelection();
+    filterNames();
+}
+
+void SettingsDialog::filterNames()
+{
+    const QString query = m_namesSearch->text();
+    for (int i = 0; i < m_names->count(); ++i) {
+        QListWidgetItem *item = m_names->item(i);
+        item->setHidden(!item->text().isEmpty() && !ListTools::matches(item->text(), query));
+    }
+}
+
+void SettingsDialog::sortCorrections()
+{
+    // Por romaji; se conservan tambien las filas a medio escribir.
+    QList<QPair<QString, QString>> rows;
+    for (int r = 0; r < m_table->rowCount(); ++r)
+        rows.append({ m_table->item(r, 0)->text(), m_table->item(r, 1)->text() });
+    const bool descending = m_corrOrder->currentIndex() == 1;
+    std::stable_sort(rows.begin(), rows.end(), [descending](const auto &a, const auto &b) {
+        return ListTools::lessThan(a.second, b.second, descending);
+    });
+    for (int r = 0; r < rows.size(); ++r) {
+        m_table->item(r, 0)->setText(rows.at(r).first);
+        m_table->item(r, 1)->setText(rows.at(r).second);
+    }
+    m_table->clearSelection();
+    filterCorrections();
+}
+
+void SettingsDialog::filterCorrections()
+{
+    const QString query = m_corrSearch->text();
+    for (int r = 0; r < m_table->rowCount(); ++r) {
+        const QString from = m_table->item(r, 0)->text();
+        const QString to = m_table->item(r, 1)->text();
+        const bool empty = from.isEmpty() && to.isEmpty();
+        m_table->setRowHidden(r, !empty && !ListTools::matches(from, query) && !ListTools::matches(to, query));
     }
 }
 
@@ -758,11 +862,13 @@ void SettingsDialog::resetDictionary()
 
 void SettingsDialog::addCorrection()
 {
+    m_corrSearch->clear();
     const int r = m_table->rowCount();
     m_table->insertRow(r);
     m_table->setItem(r, 0, new QTableWidgetItem(QString()));
     m_table->setItem(r, 1, new QTableWidgetItem(QString()));
     m_table->setCurrentCell(r, 0);
+    m_table->scrollToBottom();
     m_table->editItem(m_table->item(r, 0));
 }
 
@@ -779,7 +885,8 @@ void SettingsDialog::removeCorrections()
     std::sort(rows.begin(), rows.end(), std::greater<int>());
     rows.erase(std::unique(rows.begin(), rows.end()), rows.end());
     for (int r : rows) {
-        if (r >= 0 && r < m_table->rowCount())
+        // Lo que el buscador oculta no se quita aunque siga seleccionado.
+        if (r >= 0 && r < m_table->rowCount() && !m_table->isRowHidden(r))
             m_table->removeRow(r);
     }
 }
@@ -812,6 +919,7 @@ void SettingsDialog::setCorrections(const QList<QPair<QString, QString>> &list)
         m_table->setItem(r, 0, new QTableWidgetItem(c.first));
         m_table->setItem(r, 1, new QTableWidgetItem(c.second));
     }
+    sortCorrections();
 }
 
 Settings SettingsDialog::collectSettings() const

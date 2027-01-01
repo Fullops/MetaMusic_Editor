@@ -39,6 +39,7 @@ struct ConvertItem {
     QString destPath;      // vacia = omitido
     TrackFields fields;    // metadatos que se escribiran en el archivo convertido
     bool coverFromSource = false; // portada diferida: leerla del archivo fuente
+    bool copyOnly = false; // ya esta en el formato destino: se copia sin recomprimir
 };
 
 struct ConvertOutcome {
@@ -47,6 +48,7 @@ struct ConvertOutcome {
     QString sourcePath;
     QString destPath;
     QString message;
+    bool copied = false; // se copio sin recomprimir
 };
 
 struct ConvertReport {

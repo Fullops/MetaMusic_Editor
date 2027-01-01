@@ -10,6 +10,7 @@
 class QCheckBox;
 class QComboBox;
 class QGroupBox;
+class QHBoxLayout;
 class QLabel;
 class QLineEdit;
 class QListWidget;
@@ -72,6 +73,13 @@ private:
     QWidget *buildEngineTab();
     QWidget *buildNamesTab();
     void setPreferredNames(const QStringList &names);
+    // Buscador y orden A-Z/Z-A que van encima de una lista.
+    QHBoxLayout *buildSearchRow(const QString &prefix, const QString &placeholder, QLineEdit **search,
+                                QComboBox **order);
+    void sortCorrections();
+    void filterCorrections();
+    void sortNames();
+    void filterNames();
 
     Settings m_settings;
     int m_fontScale = 100;
@@ -94,6 +102,10 @@ private:
 
     // Nombres preferidos
     QListWidget *m_names = nullptr;
+    QLineEdit *m_namesSearch = nullptr;
+    QComboBox *m_namesOrder = nullptr;
+    QLineEdit *m_corrSearch = nullptr;
+    QComboBox *m_corrOrder = nullptr;
 
     // Motor de romanizacion
     QComboBox *m_engine = nullptr;

@@ -1,5 +1,6 @@
 #include "ui/MainWindow.h"
 #include "core/ArtistNormalizer.h"
+#include "ui/ListTools.h"
 #include "ui/NormalizeDialog.h"
 #include "ui/ProgressCount.h"
 
@@ -19,6 +20,8 @@
 #include <QIcon>
 #include <QItemSelectionModel>
 #include <QKeyEvent>
+#include <QLineEdit>
+#include <QShortcut>
 #include <QLabel>
 #include <QMenu>
 #include <QMenuBar>
@@ -186,7 +189,26 @@ void MainWindow::buildUi()
 
     m_editor = new TrackEditorWidget;
     m_layout = new AdaptiveLayout(m_table, m_editor, this);
-    setCentralWidget(m_layout);
+    auto *central = new QWidget;
+    auto *centralLayout = new QVBoxLayout(central);
+    centralLayout->setContentsMargins(0, 0, 0, 0);
+    centralLayout->setSpacing(4);
+    m_trackSearch = new QLineEdit;
+    m_trackSearch->setObjectName(QStringLiteral("trackSearch"));
+    m_trackSearch->setPlaceholderText(QStringLiteral("Buscar canciones por archivo, título, artista o álbum… (Ctrl+F)"));
+    m_trackSearch->setClearButtonEnabled(true);
+    m_trackSearch->setMaximumWidth(460);
+    centralLayout->addWidget(m_trackSearch);
+    centralLayout->addWidget(m_layout, 1);
+    setCentralWidget(central);
+    connect(m_trackSearch, &QLineEdit::textChanged, this, &MainWindow::filterTracks);
+    auto *find = new QShortcut(QKeySequence::Find, this);
+    connect(find, &QShortcut::activated, this, [this]() { ListTools::focusSearch(m_trackSearch); });
+    // Las filas ocultas se vuelven a calcular al cambiar la lista o su orden.
+    connect(m_model, &QAbstractItemModel::rowsInserted, this, &MainWindow::filterTracks);
+    connect(m_model, &QAbstractItemModel::rowsRemoved, this, &MainWindow::filterTracks);
+    connect(m_model, &QAbstractItemModel::modelReset, this, &MainWindow::filterTracks);
+    connect(m_model, &QAbstractItemModel::layoutChanged, this, &MainWindow::filterTracks);
 
     // En ventanas estrechas el editor se abre al pulsar (o Intro en) una pista;
     // con Ctrl o Mayus se esta seleccionando varias y no se abre.
@@ -800,11 +822,37 @@ QList<int> MainWindow::selectedRows() const
     if (!m_table || !m_table->selectionModel())
         return rows;
     const QModelIndexList idx = m_table->selectionModel()->selectedRows();
-    for (const QModelIndex &i : idx)
-        rows << i.row();
+    for (const QModelIndex &i : idx) {
+        if (!m_table->isRowHidden(i.row())) // Ctrl+A tambien marca las ocultas
+            rows << i.row();
+    }
     std::sort(rows.begin(), rows.end());
     rows.erase(std::unique(rows.begin(), rows.end()), rows.end());
     return rows;
+}
+
+void MainWindow::filterTracks()
+{
+    const QString query = m_trackSearch->text();
+    QItemSelectionModel *selection = m_table->selectionModel();
+    bool currentHidden = false;
+    for (int row = 0; row < m_model->rowCount(); ++row) {
+        QStringList cells;
+        for (int column = 0; column < m_model->columnCount(); ++column)
+            cells << m_model->index(row, column).data().toString();
+        const bool hidden = !ListTools::matches(cells.join(QLatin1Char('\n')), query);
+        m_table->setRowHidden(row, hidden);
+        // Una pista que no se ve no queda seleccionada (ni se borra ni convierte).
+        if (hidden && selection->isRowSelected(row)) {
+            currentHidden = currentHidden || selection->currentIndex().row() == row;
+            selection->select(m_model->index(row, 0),
+                              QItemSelectionModel::Deselect | QItemSelectionModel::Rows);
+        }
+    }
+    if (currentHidden) {
+        selection->clearCurrentIndex();
+        refreshEditor();
+    }
 }
 
 void MainWindow::selectRow(int row)
@@ -1422,6 +1470,7 @@ void MainWindow::onConvertClicked()
     if (m_omitReview->isChecked()) {
         // ---------------- Modo directo: convertir y guardar sin revisar ----------------
         QList<int> pendingRows;
+        QList<int> unchangedRows;
         QList<TrackFields> pendingFields;
         QList<QStringList> pendingNotes;
         QList<QStringList> pendingWarnings;
@@ -1440,19 +1489,36 @@ void MainWindow::onConvertClicked()
                                      QStringLiteral("No se ha guardado nada.\n\n%1").arg(m_google.lastError()));
                 return;
             }
-            if (changed.isEmpty())
+            if (changed.isEmpty()) {
+                unchangedRows << row;
                 continue;
+            }
             pendingRows << row;
             pendingFields << out;
             pendingNotes << notes;
             pendingWarnings << warns;
         }
         progress.reset();
-        if (pendingRows.isEmpty()) {
-            QMessageBox::information(this, QStringLiteral("Convertir a romaji"),
-                                     QStringLiteral("No se encontró japonés en los campos habilitados de las pistas seleccionadas."));
-            return;
+        // Las que no tenian nada que convertir se guardan solo si se pide.
+        if (!unchangedRows.isEmpty()) {
+            const auto answer = m_export->askUnchanged(static_cast<int>(pendingRows.size()),
+                                                       static_cast<int>(scope.size()));
+            if (answer == ExportController::Unchanged::Cancel)
+                return;
+            if (answer == ExportController::Unchanged::Include) {
+                for (int row : std::as_const(unchangedRows)) {
+                    // Se respeta el orden de la lista.
+                    const auto at = std::lower_bound(pendingRows.begin(), pendingRows.end(), row);
+                    const qsizetype pos = at - pendingRows.begin();
+                    pendingRows.insert(pos, row);
+                    pendingFields.insert(pos, m_tracks.at(row).current);
+                    pendingNotes.insert(pos, QStringList());
+                    pendingWarnings.insert(pos, QStringList());
+                }
+            }
         }
+        if (pendingRows.isEmpty())
+            return;
 
         ExportNaming init = m_export->namingFromSettings();
         if (init.outputFolder.isEmpty())
@@ -1733,11 +1799,12 @@ void MainWindow::selectRelativeTrack(int delta)
         return;
     const int n = static_cast<int>(m_tracks.size());
     const int cur = currentRow();
-    int next;
-    if (cur < 0)
-        next = delta > 0 ? 0 : n - 1;
-    else
-        next = ((cur + delta) % n + n) % n;
+    int next = cur < 0 ? (delta > 0 ? 0 : n - 1) : ((cur + delta) % n + n) % n;
+    // Con el buscador activo se salta las pistas ocultas.
+    for (int tries = 0; tries < n && m_table->isRowHidden(next); ++tries)
+        next = ((next + (delta > 0 ? 1 : -1)) % n + n) % n;
+    if (m_table->isRowHidden(next))
+        return;
     selectRow(next);
     const Track &t = m_tracks.at(next);
     const QString name = t.current.title.trimmed().isEmpty() ? t.fileName() : t.current.title.trimmed();

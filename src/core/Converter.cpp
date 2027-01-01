@@ -347,7 +347,9 @@ QString reportText(const ConvertReport &report)
     for (const ConvertOutcome &o : report.outcomes) {
         const QString srcName = QFileInfo(o.sourcePath).fileName();
         if (o.status == ConvertOutcome::Status::Ok) {
-            out += QStringLiteral("[OK] %1\n     → %2\n").arg(srcName, o.destPath);
+            out += QStringLiteral("[OK] %1%3\n     → %2\n")
+                       .arg(srcName, o.destPath,
+                            o.copied ? QStringLiteral(" (copiado sin recomprimir)") : QString());
         } else if (o.status == ConvertOutcome::Status::Skipped) {
             out += QStringLiteral("[OMITIDO] %1: %2\n").arg(srcName, o.message);
         } else {
@@ -411,6 +413,21 @@ int ConversionWorker::convertOne(const ConvertItem &item, ConvertOutcome *outcom
     if (samePath(item.sourcePath, item.destPath)) {
         res.status = ConvertOutcome::Status::Failed;
         res.message = QStringLiteral("El destino coincide con el original; no se sobrescribe.");
+        return 1;
+    }
+    if (item.copyOnly) {
+        // Sin FFmpeg: misma calidad, solo se escriben los metadatos en la copia.
+        ExportItem copy;
+        copy.sourcePath = item.sourcePath;
+        copy.suffix = QFileInfo(item.sourcePath).suffix().toLower();
+        copy.destPath = item.destPath;
+        copy.fields = item.fields;
+        copy.coverFromSource = item.coverFromSource;
+        ExportOutcome done;
+        const bool ok = Export::exportOne(copy, &done);
+        res.copied = ok;
+        res.status = ok ? ConvertOutcome::Status::Ok : ConvertOutcome::Status::Failed;
+        res.message = ok ? QStringLiteral("Copiado sin recomprimir.") : done.message;
         return 1;
     }
     if (m_ffmpeg.isEmpty()) {
