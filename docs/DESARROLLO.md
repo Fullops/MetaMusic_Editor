@@ -141,10 +141,10 @@ Los paquetes ya construidos están en `dist/`:
 
 | Plataforma | Archivo | Uso |
 |---|---|---|
-| Windows (portable) | `MetaMusicEditor-2.0.0-windows-x64-portable.zip` | Descomprimir y ejecutar `MetaMusicEditor.exe`. Ajustes en `settings.ini` junto al `.exe`. Incluye `tools/ffmpeg.exe` para el conversor. |
-| Windows (instalador) | `MetaMusicEditor-2.0.0-windows-x64-setup.exe` | Instalación por usuario (sin administrador) o para todos. Accesos directos y desinstalador. |
-| Linux (Flatpak) | `MetaMusicEditor-2.0.0-x86_64.flatpak` | `flatpak install ./MetaMusicEditor-2.0.0-x86_64.flatpak` y luego `flatpak run io.github.fullops.MetaMusicEditor`. Usa el FFmpeg del runtime de KDE. |
-| Linux (AppImage) | `MetaMusicEditor-2.0.0-x86_64.AppImage` | `chmod +x` y ejecutar. Si falta FUSE: `./MetaMusicEditor-2.0.0-x86_64.AppImage --appimage-extract-and-run`. Incluye FFmpeg. |
+| Windows (portable) | `MetaMusicEditor-2.1.0-windows-x64-portable.zip` | Descomprimir y ejecutar `MetaMusicEditor.exe`. Ajustes en `settings.ini` junto al `.exe`. Incluye `tools/ffmpeg.exe` para el conversor. |
+| Windows (instalador) | `MetaMusicEditor-2.1.0-windows-x64-setup.exe` | Instalación por usuario (sin administrador) o para todos. Accesos directos y desinstalador. |
+| Linux (Flatpak) | `MetaMusicEditor-2.1.0-x86_64.flatpak` | `flatpak install ./MetaMusicEditor-2.1.0-x86_64.flatpak` y luego `flatpak run io.github.fullops.MetaMusicEditor`. Usa el FFmpeg del runtime de KDE. |
+| Linux (AppImage) | `MetaMusicEditor-2.1.0-x86_64.AppImage` | `chmod +x` y ejecutar. Si falta FUSE: `./MetaMusicEditor-2.1.0-x86_64.AppImage --appimage-extract-and-run`. Incluye FFmpeg. |
 
 Notas:
 
@@ -430,6 +430,19 @@ cmake --build build
   `offscreen` y guarda una captura PNG; con `PROBE_MB_DIALOG=<lookup.json>` dibuja el diálogo
   de MusicBrainz con datos de ejemplo.
 
+### Fugas de memoria
+
+En Linux, las mismas pruebas con AddressSanitizer y LeakSanitizer (también las ejecuta la CI):
+
+```bash
+cmake -S . -B build-asan -DMM_SANITIZE=ON -DCMAKE_BUILD_TYPE=Debug
+cmake --build build-asan
+ctest --test-dir build-asan --output-on-failure
+```
+
+Además, `repeatedUseKeepsObjectCount` repite selecciones y la apertura de Ajustes y falla si
+los objetos de la ventana se acumulan.
+
 ## Empaquetar
 
 ### Windows (portable + instalador)
@@ -458,7 +471,7 @@ flatpak run io.github.fullops.MetaMusicEditor
 
 # Bundle instalable sin publicar en Flathub:
 flatpak-builder --force-clean --repo=repo build-flatpak packaging/flatpak/io.github.fullops.MetaMusicEditor.yml
-flatpak build-bundle repo dist/MetaMusicEditor-2.0.0-x86_64.flatpak io.github.fullops.MetaMusicEditor
+flatpak build-bundle repo dist/MetaMusicEditor-2.1.0-x86_64.flatpak io.github.fullops.MetaMusicEditor
 ```
 
 El manifiesto usa `org.kde.Platform`/`org.kde.Sdk` 6.12 y compila utfcpp, TagLib 2.3.2, MeCab,

@@ -61,6 +61,8 @@
 #include "ui/LetterIndex.h"
 #include "ui/TrackEditorWidget.h"
 #include "ui/TrackTableModel.h"
+#include "ui/TrackListDelegate.h"
+#include "ui/CoverLabel.h"
 #include "app/I18n.h"
 #include "app/LanguageController.h"
 #include "ui/UiTheme.h"
@@ -143,7 +145,7 @@ struct RemoveDialogAuto {
                     cb->setChecked(true);
             }
             QMetaObject::invokeMethod(m, rejectMode ? "reject" : "accept", Qt::QueuedConnection);
-            QTimer::singleShot(80, [this]() { pending = false; });
+            QTimer::singleShot(80, &timer, [this]() { pending = false; });
         });
         timer.start();
     }
@@ -606,6 +608,9 @@ private slots:
     void sortColumnsAndClickCover();
     void interfaceLanguage();
     void translationFiles();
+    void listCoversFollowTheView();
+    void emptyCoverOutline();
+    void repeatedUseKeepsObjectCount();
     void qtTextsInSpanish();
     void restoreFieldsAndAbout();
     void projectSaveLoadAndRecovery();
@@ -2234,6 +2239,123 @@ void TestGui::translationFiles()
 
     QCOMPARE(LanguageController::match(QStringLiteral("es_CO"), { "es", "en" }), QStringLiteral("es"));
     QCOMPARE(LanguageController::match(QStringLiteral("de_DE"), { "es", "en" }), QStringLiteral("en"));
+}
+
+void TestGui::listCoversFollowTheView()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString source = copyFixture(QStringLiteral("Lemon.flac"), dir.path());
+    QStringList paths;
+    for (int i = 0; i < 200; ++i) {
+        const QString path = dir.filePath(QStringLiteral("%1.flac").arg(i, 3, 10, QLatin1Char('0')));
+        QVERIFY(QFile::copy(source, path));
+        paths << path;
+    }
+    QVERIFY(QFile::remove(source));
+
+    MainWindow w;
+    w.resize(1280, 780);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    w.appendPaths(paths);
+    QTRY_COMPARE_WITH_TIMEOUT(w.tracks().size(), 200, 10000);
+    auto *table = w.findChild<QTableView *>();
+    auto *cards = w.findChild<TrackListDelegate *>();
+    QVERIFY(table && cards);
+
+    // Se baja del principio al final sin dar tiempo a leer nada.
+    cards->clearThumbnails();
+    for (int row = 0; row < 200; row += 10) {
+        table->scrollTo(table->model()->index(row, TrackTableModel::ColFile), QAbstractItemView::PositionAtTop);
+        table->viewport()->repaint();
+    }
+    table->scrollToBottom();
+    table->viewport()->repaint();
+    // Solo se leen las que quedan a la vista, no las que se dejaron atras.
+    QTRY_COMPARE_WITH_TIMEOUT(cards->pendingThumbnails(), 0, 5000);
+    const int visible = table->viewport()->height() / table->rowHeight(0) + 2;
+    QVERIFY(cards->cachedThumbnails() > 0);
+    QVERIFY2(cards->cachedThumbnails() <= visible, qPrintable(QString::number(cards->cachedThumbnails())));
+
+    // Con las portadas ocultas no se lee ni se guarda ninguna.
+    cards->setShowCovers(false);
+    table->scrollToTop();
+    table->viewport()->repaint();
+    QCOMPARE(cards->pendingThumbnails(), 0);
+    QCOMPARE(cards->cachedThumbnails(), 0);
+
+    // La preferencia se guarda y se aplica al abrir.
+    Settings s = Settings::load();
+    QVERIFY(s.listCovers);
+    s.listCovers = false;
+    s.save();
+    {
+        MainWindow other;
+        QVERIFY(!other.findChild<TrackListDelegate *>()->showCovers());
+        SettingsDialog dlg(Settings::load());
+        auto *check = dlg.findChild<QCheckBox *>(QStringLiteral("listCoversCheck"));
+        QVERIFY(check && !check->isChecked());
+        check->setChecked(true);
+        QVERIFY(dlg.settings().listCovers);
+    }
+    s.listCovers = true;
+    s.save();
+}
+
+void TestGui::emptyCoverOutline()
+{
+    MainWindow w;
+    auto *cover = w.findChild<QLabel *>(QStringLiteral("coverPreview"));
+    QVERIFY(cover);
+    // El borde lo dibuja la portada: sin hoja de estilo que herede el lapiz.
+    QVERIFY(cover->styleSheet().isEmpty());
+    auto *label = dynamic_cast<CoverLabel *>(cover);
+    QVERIFY(label && label->isOutlined());
+}
+
+void TestGui::repeatedUseKeepsObjectCount()
+{
+    // Un objeto que cuelga de la ventana y no se borra no lo ve el detector de
+    // fugas (se libera al cerrar), pero aqui hace crecer la cuenta.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QStringList paths { copyFixture(QStringLiteral("Lemon.flac"), dir.path()),
+                              copyFixture(QStringLiteral("hanani.mp3"), dir.path()) };
+    MainWindow w;
+    w.resize(1280, 780);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    w.appendPaths(paths);
+    auto *table = w.findChild<QTableView *>();
+    QVERIFY(table);
+
+    const auto cycle = [&]() {
+        for (int row = 0; row < 2; ++row) {
+            table->selectRow(row);
+            table->viewport()->repaint();
+            QTest::qWait(20);
+        }
+        QTimer closer;
+        closer.setInterval(10);
+        QObject::connect(&closer, &QTimer::timeout, []() {
+            if (auto *dlg = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+                dlg->reject();
+        });
+        closer.start();
+        QMetaObject::invokeMethod(&w, "onSettings", Qt::DirectConnection);
+        closer.stop();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    };
+    const auto count = [&]() {
+        return w.findChildren<QObject *>().size() + QApplication::topLevelWidgets().size();
+    };
+    for (int i = 0; i < 3; ++i)
+        cycle(); // lo que se crea una sola vez
+    const auto before = count();
+    for (int i = 0; i < 20; ++i)
+        cycle();
+    QVERIFY2(count() <= before + 5, qPrintable(QStringLiteral("%1 -> %2").arg(before).arg(count())));
 }
 
 void TestGui::sortColumnsAndClickCover()

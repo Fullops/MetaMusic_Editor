@@ -44,6 +44,8 @@ Los filtros de la parte superior permiten organizar la revisión de tu bibliotec
 - **Modificadas:** muestra las canciones que tienen cambios pendientes.
 - **Sin cambios:** muestra las canciones que no han sido modificadas.
 
+Si prefieres una lista más ligera, puedes ocultar las portadas en **Ajustes → Apariencia**.
+
 ## Atajos de teclado
 
 | Atajo                            | Acción                                              |

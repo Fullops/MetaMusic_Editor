@@ -201,6 +201,7 @@ void MainWindow::buildUi()
     m_editor = new TrackEditorWidget;
     m_cells = m_table->itemDelegate();
     m_cards = new TrackListDelegate(&m_tracks, m_table);
+    m_cards->setShowCovers(m_settings.listCovers);
     m_table->setFrameShape(QFrame::NoFrame);
     m_table->setMouseTracking(true);
 
@@ -1978,6 +1979,7 @@ void MainWindow::onSettings()
     m_settings.save();
     configureMusicBrainz();
     UiTheme::applyAppearance(m_settings.fontScale, m_settings.iconScale);
+    m_cards->setShowCovers(m_settings.listCovers);
     m_project->updateAutoSaveTimer();
     rebuildCounts();
     m_romanOptions = m_settings.romanizerOptions();

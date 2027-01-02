@@ -144,5 +144,6 @@ private:
     QLineEdit *m_mbContact = nullptr;
     QCheckBox *m_mbAutoApply = nullptr;
     QCheckBox *m_mbDownloadCover = nullptr;
+    QCheckBox *m_listCovers = nullptr;
     QCheckBox *m_mbWriteIds = nullptr;
 };

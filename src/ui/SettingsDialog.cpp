@@ -459,6 +459,15 @@ QWidget *SettingsDialog::buildAppearanceTab()
     iconLayout->addWidget(iconShortcuts);
     layout->addWidget(iconGroup);
 
+    // --- Lista de canciones ---
+    auto *listGroup = new QGroupBox(I18n::t("Lista de canciones"));
+    auto *listLayout = new QVBoxLayout(listGroup);
+    m_listCovers = new QCheckBox(I18n::t("Mostrar las portadas en la lista de canciones"));
+    m_listCovers->setObjectName(QStringLiteral("listCoversCheck"));
+    m_listCovers->setChecked(m_settings.listCovers);
+    listLayout->addWidget(m_listCovers);
+    layout->addWidget(listGroup);
+
     layout->addStretch(1);
 
     connect(fontDown, &QPushButton::clicked, this, [this]() { adjustFontScale(-UiTheme::kFontScaleStep); });
@@ -1234,6 +1243,8 @@ Settings SettingsDialog::collectSettings() const
         s.language = m_language->currentData().toString();
     s.fontScale = m_fontScale;
     s.iconScale = m_iconScale;
+    if (m_listCovers)
+        s.listCovers = m_listCovers->isChecked();
     if (m_ffmpegEdit)
         s.ffmpegPath = m_ffmpegEdit->text().trimmed();
     return s;
@@ -1282,6 +1293,8 @@ void SettingsDialog::applySettingsToUi(const Settings &imported)
         m_confirmRemove->setChecked(s.confirmRemoveFromList);
     if (m_autoSave)
         m_autoSave->setChecked(s.autoSaveRecovery);
+    if (m_listCovers)
+        m_listCovers->setChecked(s.listCovers);
     m_fontScale = UiTheme::clampFontScale(s.fontScale);
     m_iconScale = UiTheme::clampIconScale(s.iconScale);
     updateAppearanceLabels();
