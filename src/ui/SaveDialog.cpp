@@ -68,7 +68,7 @@ SaveDialog::SaveDialog(const ExportNaming &initial, const QList<ExportPreviewEnt
     m_lastDirLabel = new QLabel;
     m_lastDirLabel->setWordWrap(true);
     m_lastDirLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    m_lastDirLabel->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    m_lastDirLabel->setProperty("muted", true);
     if (!lastFileDir.trimmed().isEmpty()) {
         m_lastDirLabel->setText(QStringLiteral("Último archivo guardado en: %1")
                                     .arg(QDir::toNativeSeparators(lastFileDir.trimmed())));
@@ -105,7 +105,7 @@ SaveDialog::SaveDialog(const ExportNaming &initial, const QList<ExportPreviewEnt
         "Los campos vacíos no crean carpeta (si no hay artista, solo se usa el álbum); si no hay ningún dato, el archivo va en la carpeta de destino."));
     folderHint->setWordWrap(true);
     folderHint->setMinimumHeight(38);
-    folderHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    folderHint->setProperty("muted", true);
     folderLayout->addRow(folderHint);
     layout->addWidget(folderGroup);
 
@@ -140,7 +140,7 @@ SaveDialog::SaveDialog(const ExportNaming &initial, const QList<ExportPreviewEnt
         "Los caracteres no válidos para el sistema de archivos se sustituyen por «_»."));
     nameHint->setWordWrap(true);
     nameHint->setMinimumHeight(60);
-    nameHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    nameHint->setProperty("muted", true);
     nameLayout->addRow(nameHint);
     layout->addWidget(nameGroup);
 
@@ -156,7 +156,7 @@ SaveDialog::SaveDialog(const ExportNaming &initial, const QList<ExportPreviewEnt
     m_collision->setCurrentIndex(qBound(0, initial.collision, 2));
     colLayout->addRow(QStringLiteral("Acción:"), m_collision);
     auto *note = new QLabel(QStringLiteral("El archivo original nunca se sobrescribe, elijas lo que elijas."));
-    note->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    note->setProperty("muted", true);
     note->setWordWrap(true);
     colLayout->addRow(note);
     layout->addWidget(collisionGroup);

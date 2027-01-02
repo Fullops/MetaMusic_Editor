@@ -81,7 +81,7 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
         "El texto que no es japonés se conserva. Antes de escribir nada se muestra el resultado "
         "para revisarlo (salvo que marques «Omitir revisión»)."));
     hint->setWordWrap(true);
-    hint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    hint->setProperty("muted", true);
     romanForm->addRow(hint);
     romanLayout->addWidget(romanGroup);
 
@@ -101,7 +101,7 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
         "siempre se pueden editar a mano. Los botones «あ→A» de cada campo funcionan "
         "aunque el campo esté desmarcado aquí."));
     fieldsHint->setWordWrap(true);
-    fieldsHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    fieldsHint->setProperty("muted", true);
     fieldsLayout->addWidget(fieldsHint);
     romanLayout->addWidget(fieldsGroup);
     romanLayout->addStretch(1);
@@ -132,7 +132,7 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
         "La carpeta debe contener sys.dic, unk.dic y dicrc (diccionario compilado para MeCab, codificación UTF-8). "
         "Los ajustes se guardan en:\n%1").arg(AppPaths::settingsFile()));
     dictHint->setWordWrap(true);
-    dictHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    dictHint->setProperty("muted", true);
     dictForm->addRow(dictHint);
     dictLayout->addWidget(dictGroup);
     dictLayout->addStretch(1);
@@ -150,7 +150,7 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
         "La aplicación se identifica con un User-Agent y respeta el límite de 1 petición por segundo. "
         "Solo se envía la consulta (los títulos/artistas de las pistas); no se sube nada tuyo."));
     mbInfo->setWordWrap(true);
-    mbInfo->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    mbInfo->setProperty("muted", true);
     mbForm->addRow(mbInfo);
 
     m_mbContact = new QLineEdit(current.mbContact);
@@ -190,7 +190,7 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
         "La columna izquierda es el texto tal cual aparece en la etiqueta (puede ser una palabra o una frase) "
         "y la derecha el romaji que debe ponerse en su lugar. Tienen prioridad con cualquier motor: se ponen tal como las escribas y ese texto no se consulta a Google."));
     corrHint->setWordWrap(true);
-    corrHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    corrHint->setProperty("muted", true);
     corrLayout->addWidget(corrHint);
 
     m_table = new QTableWidget(0, 2);
@@ -295,7 +295,7 @@ QWidget *SettingsDialog::buildGeneralTab()
         "Al quitar una pista solo se saca de la lista de la sesión: los archivos del disco no se borran ni se modifican. "
         "Si desmarcas esta casilla (o eliges «No volver a preguntar» en el aviso), podrás reactivar la pregunta aquí."));
     hint->setWordWrap(true);
-    hint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    hint->setProperty("muted", true);
     gl->addWidget(hint);
     layout->addWidget(group);
 
@@ -311,7 +311,7 @@ QWidget *SettingsDialog::buildGeneralTab()
         "Los proyectos (.mmproj) guardan las pistas cargadas, los cambios en memoria y su estado para continuar después "
         "(Archivo → Guardar proyecto / Abrir proyecto). Los archivos originales nunca se modifican."));
     projectHint->setWordWrap(true);
-    projectHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    projectHint->setProperty("muted", true);
     pl->addWidget(projectHint);
     layout->addWidget(projectGroup);
 
@@ -339,7 +339,7 @@ QWidget *SettingsDialog::buildAppearanceTab()
         "Se usa siempre la tipografía por defecto del sistema operativo (nunca se impone una fuente fija); "
         "solo se añaden familias de respaldo para mostrar kanji y kana."));
     familyHint->setWordWrap(true);
-    familyHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    familyHint->setProperty("muted", true);
     fontLayout->addWidget(familyHint);
 
     auto *fontRow = new QHBoxLayout;
@@ -369,7 +369,7 @@ QWidget *SettingsDialog::buildAppearanceTab()
         "Atajos: Ctrl + + (aumentar), Ctrl + - (disminuir), Ctrl + 0 (restablecer). "
         "Tamaño: de 80 % a 180 % en pasos de 10 %."));
     fontShortcuts->setWordWrap(true);
-    fontShortcuts->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    fontShortcuts->setProperty("muted", true);
     fontLayout->addWidget(fontShortcuts);
     layout->addWidget(fontGroup);
 
@@ -379,7 +379,7 @@ QWidget *SettingsDialog::buildAppearanceTab()
     auto *iconHint = new QLabel(QStringLiteral(
         "Afecta a los botones de icono de la interfaz (あ→A, ↶, ?) y al tamaño de la vista previa de la portada."));
     iconHint->setWordWrap(true);
-    iconHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    iconHint->setProperty("muted", true);
     iconLayout->addWidget(iconHint);
 
     auto *iconRow = new QHBoxLayout;
@@ -409,7 +409,7 @@ QWidget *SettingsDialog::buildAppearanceTab()
         "Atajos: Ctrl + Shift + + (aumentar), Ctrl + Shift + - (disminuir), Ctrl + Shift + 0 (restablecer). "
         "Tamaño: de 80 % a 160 % en pasos de 10 %."));
     iconShortcuts->setWordWrap(true);
-    iconShortcuts->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    iconShortcuts->setProperty("muted", true);
     iconLayout->addWidget(iconShortcuts);
     layout->addWidget(iconGroup);
 
@@ -457,7 +457,7 @@ QWidget *SettingsDialog::buildConversionTab()
         "/usr/bin/ffmpeg del entorno Flatpak y ffmpeg en el PATH. Si indicas una ruta, se usa esa. "
         "El conversor de formato necesita FFmpeg para recodificar el audio; el resto de la aplicación funciona sin él."));
     hint->setWordWrap(true);
-    hint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    hint->setProperty("muted", true);
     form->addRow(hint);
     layout->addWidget(group);
     layout->addStretch(1);
@@ -477,7 +477,7 @@ QWidget *SettingsDialog::buildEngineTab()
     const auto hint = [](const QString &text) {
         auto *label = new QLabel(text);
         label->setWordWrap(true);
-        label->setStyleSheet(QStringLiteral("color: #6b7280;"));
+        label->setProperty("muted", true);
         return label;
     };
 
@@ -650,7 +650,7 @@ QWidget *SettingsDialog::buildNamesTab()
         "Cómo quieres que se escriban los autores. «Normalizar artistas» propone estas formas cuando encuentra "
         "otra manera de escribir el mismo nombre. Doble clic para editar."));
     hint->setWordWrap(true);
-    hint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    hint->setProperty("muted", true);
     layout->addWidget(hint);
 
     m_names = new QListWidget;
@@ -903,7 +903,7 @@ QWidget *SettingsDialog::buildBackupTab()
         "No incluye las correcciones ni el tamaño/posición de la ventana ni las últimas carpetas usadas. "
         "Al importar se valida todo el archivo antes de cambiar nada y se aplica al pulsar Guardar."));
     settingsHint->setWordWrap(true);
-    settingsHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    settingsHint->setProperty("muted", true);
     sl->addWidget(settingsHint);
     auto *srow = new QHBoxLayout;
     auto *exportSettingsBtn = new QPushButton(QStringLiteral("Exportar configuración…"));
@@ -923,7 +923,7 @@ QWidget *SettingsDialog::buildBackupTab()
         "Al importar se valida el archivo y puedes reemplazar las correcciones existentes o añadir solo las nuevas "
         "(sin duplicar el texto original). Los cambios se guardan al pulsar Guardar."));
     corrHint->setWordWrap(true);
-    corrHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    corrHint->setProperty("muted", true);
     cl->addWidget(corrHint);
     auto *crow = new QHBoxLayout;
     auto *exportCorrBtn = new QPushButton(QStringLiteral("Exportar correcciones…"));
@@ -942,7 +942,7 @@ QWidget *SettingsDialog::buildBackupTab()
         "Exporta la lista a JSON o CSV (una columna: name). Al importar puedes reemplazarla o añadir solo los "
         "autores que no tengas. Los cambios se guardan al pulsar Guardar."));
     namesHint->setWordWrap(true);
-    namesHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    namesHint->setProperty("muted", true);
     nl->addWidget(namesHint);
     auto *nrow = new QHBoxLayout;
     auto *exportNamesBtn = new QPushButton(QStringLiteral("Exportar nombres…"));

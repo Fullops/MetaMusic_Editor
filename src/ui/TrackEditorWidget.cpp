@@ -93,7 +93,8 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
     // Fila superior: posicion de la pista y boton de ayuda.
     auto *topRow = new QHBoxLayout;
     m_positionLabel = new QLabel(this);
-    m_positionLabel->setStyleSheet(QStringLiteral("color: #4b5563; padding: 0 2px 2px 2px;"));
+    m_positionLabel->setProperty("muted", true);
+    m_positionLabel->setStyleSheet(QStringLiteral("padding: 0 2px 2px 2px;"));
     m_positionLabel->setVisible(false);
     m_helpButton = new QToolButton(this);
     m_helpButton->setObjectName(QStringLiteral("editorHelpButton"));
@@ -110,7 +111,8 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
     m_hint = new QLabel(QStringLiteral("Selecciona una pista de la lista para editar sus etiquetas."));
     m_hint->setAlignment(Qt::AlignCenter);
     m_hint->setWordWrap(true);
-    m_hint->setStyleSheet(QStringLiteral("color: #6b7280; padding: 24px;"));
+    m_hint->setProperty("muted", true);
+    m_hint->setStyleSheet(QStringLiteral("padding: 24px;"));
     outer->addWidget(m_hint);
 
     m_content = new QWidget(this);
@@ -229,16 +231,9 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
         ++row;
     }
 
-    {
-        auto *tagsHint = new QLabel(QStringLiteral(
-            "Todos los campos de texto admiten Unicode (kanji, kana, romaji u otros idiomas). "
-            "Año: 4 dígitos, p. ej. 2020. Pista y disco: número; el total va en su propio campo."), tagsGroup);
-        tagsHint->setObjectName(QStringLiteral("tagsHint"));
-        tagsHint->setWordWrap(true);
-        tagsHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
-        grid->addWidget(tagsHint, row, 0, 1, 3);
-        ++row;
-    }
+    tagsGroup->setToolTip(QStringLiteral(
+        "Todos los campos de texto admiten Unicode (kanji, kana, romaji u otros idiomas). "
+        "Año: 4 dígitos, p. ej. 2020. Pista y disco: número; el total va en su propio campo."));
 
     contentLayout->addWidget(tagsGroup);
 
@@ -296,13 +291,6 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
         textLayout->addWidget(m_lyricsEdit, 1);
         m_lyricsRevert = makeRevertButton(Field::Lyrics);
         textLayout->addWidget(m_lyricsRevert, 0, Qt::AlignRight);
-        auto *lyricsHint = new QLabel(QStringLiteral(
-            "Letra: texto plano UTF-8, una línea por verso (sin etiquetas LRC). Compatible con todos los formatos: "
-            "USLT en MP3/WAV, LYRICS en FLAC/OGG/Opus y ©lyr en M4A/MP4."), textGroup);
-        lyricsHint->setObjectName(QStringLiteral("lyricsHint"));
-        lyricsHint->setWordWrap(true);
-        lyricsHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
-        textLayout->addWidget(lyricsHint);
         connect(m_lyricsEdit, &QPlainTextEdit::textChanged, this, [this]() {
             if (m_loading || !m_hasTrack)
                 return;
@@ -322,25 +310,22 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
     m_coverPreview->setObjectName(QStringLiteral("coverPreview"));
     m_coverPreview->setFixedSize(220, 220);
     m_coverPreview->setAlignment(Qt::AlignCenter);
-    m_coverPreview->setStyleSheet(QStringLiteral("border: 1px dashed #9ca3af; color: #6b7280;"));
+    m_coverPreview->setProperty("muted", true);
+    m_coverPreview->setStyleSheet(QStringLiteral("border: 1px dashed #9ca3af;"));
     m_coverPreview->setText(QStringLiteral("Sin portada"));
     m_coverPreview->setCursor(Qt::PointingHandCursor);
-    m_coverPreview->setToolTip(QStringLiteral("Pulsa para elegir otra portada"));
+    m_coverPreview->setToolTip(QStringLiteral("Pulsa para elegir otra portada (JPG o PNG, hasta 20 MB)"));
     m_coverPreview->installEventFilter(this);
     m_coverLoad = new QPushButton(QStringLiteral("Cargar portada…"));
     m_coverClear = new QPushButton(QStringLiteral("Quitar portada"));
     m_coverRevert = new QPushButton(QStringLiteral("Restaurar portada original"));
     m_coverRevert->setObjectName(QStringLiteral("coverRevert"));
     m_coverRevert->setToolTip(QStringLiteral("Recuperar la portada del archivo original"));
-    m_coverHint = new QLabel(QStringLiteral("Formatos de imagen: JPG o PNG, hasta 20 MB."), coverGroup);
-    m_coverHint->setObjectName(QStringLiteral("coverHint"));
-    m_coverHint->setWordWrap(true);
-    m_coverHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    coverGroup->setToolTip(QStringLiteral("Formatos de imagen: JPG o PNG, hasta 20 MB."));
     coverLayout->addWidget(m_coverPreview, 0, Qt::AlignHCenter);
     coverLayout->addWidget(m_coverLoad);
     coverLayout->addWidget(m_coverClear);
     coverLayout->addWidget(m_coverRevert);
-    coverLayout->addWidget(m_coverHint);
     coverLayout->addStretch(1);
     bottomRow->addWidget(coverGroup);
     contentLayout->addStretch(1);

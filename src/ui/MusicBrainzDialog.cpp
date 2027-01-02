@@ -105,7 +105,7 @@ MusicBrainzDialog::MusicBrainzDialog(const QList<MbGroupResult> &pending, MusicB
 
     m_groupInfo = new QLabel;
     m_groupInfo->setWordWrap(true);
-    m_groupInfo->setStyleSheet(QStringLiteral("color: #4b5563;"));
+    m_groupInfo->setProperty("muted", true);
     layout->addWidget(m_groupInfo);
 
     m_tabs = new QTabWidget;
@@ -159,7 +159,7 @@ MusicBrainzDialog::MusicBrainzDialog(const QList<MbGroupResult> &pending, MusicB
 
     m_manualHint = new QLabel;
     m_manualHint->setWordWrap(true);
-    m_manualHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    m_manualHint->setProperty("muted", true);
     manualLayout->addWidget(m_manualHint);
 
     auto *searchRow = new QHBoxLayout;

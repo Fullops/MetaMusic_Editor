@@ -843,11 +843,7 @@ void TestGui::appearanceAndTheme()
     auto *lyrics = w.findChild<QPlainTextEdit *>(QStringLiteral("lyricsEdit"));
     auto *cover = w.findChild<QLabel *>(QStringLiteral("coverPreview"));
     auto *helpBtn = w.findChild<QToolButton *>(QStringLiteral("editorHelpButton"));
-    auto *lyricsHint = w.findChild<QLabel *>(QStringLiteral("lyricsHint"));
-    auto *tagsHint = w.findChild<QLabel *>(QStringLiteral("tagsHint"));
-    auto *coverHint = w.findChild<QLabel *>(QStringLiteral("coverHint"));
     QVERIFY(table && comment && lyrics && cover && helpBtn);
-    QVERIFY(lyricsHint && tagsHint && coverHint);
     QCoreApplication::processEvents();
 
     // Portada mas grande (220 px al 100 % de la escala de iconos).
@@ -856,17 +852,15 @@ void TestGui::appearanceAndTheme()
     QCOMPARE(comment->width(), lyrics->width());
     QVERIFY2(comment->width() > 250, qPrintable(QString::number(comment->width())));
 
-    // Ayudas de formato y estructura de los textos.
-    QVERIFY2(lyricsHint->text().contains(QStringLiteral("UTF-8")), qPrintable(lyricsHint->text()));
-    QVERIFY(lyricsHint->text().contains(QStringLiteral("una línea por verso")));
-    QVERIFY(lyricsHint->text().contains(QStringLiteral("USLT")));
-    QVERIFY(lyricsHint->text().contains(QStringLiteral("LYRICS")));
-    QVERIFY(lyricsHint->text().contains(QStringLiteral("©lyr")));
+    // Ayudas de formato y estructura de los textos, como descripciones emergentes.
+    QVERIFY2(lyrics->toolTip().contains(QStringLiteral("UTF-8")), qPrintable(lyrics->toolTip()));
+    QVERIFY(lyrics->toolTip().contains(QStringLiteral("una línea por verso")));
+    QVERIFY(lyrics->toolTip().contains(QStringLiteral("USLT")));
+    QVERIFY(lyrics->toolTip().contains(QStringLiteral("LYRICS")));
+    QVERIFY(lyrics->toolTip().contains(QStringLiteral("©lyr")));
     QVERIFY(lyrics->placeholderText().contains(QStringLiteral("UTF-8")));
     QVERIFY(comment->placeholderText().contains(QStringLiteral("Unicode")));
-    QVERIFY(tagsHint->text().contains(QStringLiteral("Unicode")));
-    QVERIFY(tagsHint->text().contains(QStringLiteral("4 dígitos")));
-    QVERIFY(coverHint->text().contains(QStringLiteral("JPG")) && coverHint->text().contains(QStringLiteral("20 MB")));
+    QVERIFY(cover->toolTip().contains(QStringLiteral("JPG")) && cover->toolTip().contains(QStringLiteral("20 MB")));
     QVERIFY(helpBtn->toolTip().contains(QStringLiteral("Formatos")));
 
     // Cursor de mano en botones, checkbox y botones de icono; no en campos de texto.
