@@ -8,6 +8,7 @@
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QAction>
+#include <QActionGroup>
 #include <QApplication>
 #include <QCheckBox>
 #include <QCloseEvent>
@@ -178,6 +179,7 @@ void MainWindow::buildUi()
     // Sin indicador inicial para respetar el orden en que se cargan las pistas.
     m_table->horizontalHeader()->setSortIndicator(-1, Qt::AscendingOrder);
     m_table->setSortingEnabled(true);
+    m_table->horizontalHeader()->setSortIndicatorClearable(true);
     connect(m_model, &QAbstractItemModel::layoutChanged, this, [this]() {
         rebuildCounts(); // los indicadores por fila cambian de posicion
         refreshEditor();
@@ -238,24 +240,53 @@ void MainWindow::buildUi()
     sort->setIcon(UiIcons::icon(UiIcons::Glyph::Sort));
     sort->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     sort->setPopupMode(QToolButton::InstantPopup);
-    sort->setAutoRaise(true);
+    sort->setProperty("chip", true);
     auto *sortMenu = new QMenu(sort);
+    // Criterio (-1 es el orden de carga) y sentido, con la opcion activa marcada.
     const std::pair<int, QString> columns[] = {
+        { -1, QStringLiteral("Orden de carga") },
         { TrackTableModel::ColFile, QStringLiteral("Archivo") },
         { TrackTableModel::ColTitle, QStringLiteral("Título") },
         { TrackTableModel::ColArtist, QStringLiteral("Artista") },
         { TrackTableModel::ColAlbum, QStringLiteral("Álbum") },
         { TrackTableModel::ColState, QStringLiteral("Estado") }
     };
+    auto *columnGroup = new QActionGroup(sortMenu);
     for (const auto &[column, name] : columns) {
-        sortMenu->addAction(name, this, [this, column = column]() {
-            // Elegir otra vez la misma columna invierte el orden.
-            const QHeaderView *header = m_table->horizontalHeader();
-            const bool again = header->sortIndicatorSection() == column
-                               && header->sortIndicatorOrder() == Qt::AscendingOrder;
-            m_table->sortByColumn(column, again ? Qt::DescendingOrder : Qt::AscendingOrder);
+        QAction *action = sortMenu->addAction(name);
+        action->setData(column);
+        action->setCheckable(true);
+        columnGroup->addAction(action);
+        connect(action, &QAction::triggered, this, [this, column = column]() {
+            m_table->sortByColumn(column, m_table->horizontalHeader()->sortIndicatorOrder());
         });
     }
+    sortMenu->addSeparator();
+    auto *orderGroup = new QActionGroup(sortMenu);
+    const auto addOrder = [this, sortMenu, orderGroup](const QString &name, const char *id,
+                                                       Qt::SortOrder order) {
+        QAction *action = sortMenu->addAction(name);
+        action->setObjectName(QLatin1String(id));
+        action->setCheckable(true);
+        orderGroup->addAction(action);
+        connect(action, &QAction::triggered, this, [this, order]() {
+            m_table->sortByColumn(m_table->horizontalHeader()->sortIndicatorSection(), order);
+        });
+        return action;
+    };
+    QAction *ascending = addOrder(QStringLiteral("Ascendente (A-Z)"), "actionSortAscending",
+                                  Qt::AscendingOrder);
+    QAction *descending = addOrder(QStringLiteral("Descendente (Z-A)"), "actionSortDescending",
+                                   Qt::DescendingOrder);
+    connect(sortMenu, &QMenu::aboutToShow, this, [this, columnGroup, ascending, descending]() {
+        const QHeaderView *header = m_table->horizontalHeader();
+        for (QAction *action : columnGroup->actions())
+            action->setChecked(action->data().toInt() == header->sortIndicatorSection());
+        const bool sorted = header->sortIndicatorSection() >= 0;
+        (header->sortIndicatorOrder() == Qt::AscendingOrder ? ascending : descending)->setChecked(true);
+        ascending->setEnabled(sorted);
+        descending->setEnabled(sorted);
+    });
     sort->setMenu(sortMenu);
     m_sortButton = sort;
     chips->addWidget(sort);

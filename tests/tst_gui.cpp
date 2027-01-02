@@ -2149,6 +2149,18 @@ void TestGui::sortColumnsAndClickCover()
                                  QStringLiteral("hanani.mp3") };
     QCOMPARE(names(), loaded);
 
+    // Menu «Ordenar»: sentido descendente y vuelta al orden de carga.
+    table->sortByColumn(1, Qt::AscendingOrder);
+    const QStringList byName = names();
+    QAction *down = findActionByName(&w, QStringLiteral("actionSortDescending"));
+    QVERIFY(down);
+    down->trigger();
+    QStringList reversed = byName;
+    std::reverse(reversed.begin(), reversed.end());
+    QCOMPARE(names(), reversed);
+    table->sortByColumn(-1, Qt::AscendingOrder);
+    QCOMPARE(names(), loaded);
+
     // Seleccion explicita: selectRow() depende de las teclas que dejen pulsadas
     // otras pruebas.
     table->selectionModel()->setCurrentIndex(model->index(1, 0),

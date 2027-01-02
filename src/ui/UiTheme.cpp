@@ -195,6 +195,10 @@ void applyAppearance(int fontScale, int iconScale)
         "  subcontrol-position: center right; right: 6px; }"
         "QToolButton#addButton::menu-indicator { image: none; }"
         "QToolButton[chip=\"true\"] { border: 1px solid %1; border-radius: 11px; padding: 3px 10px; }"
+        // «Ordenar» es una pildora mas, sin la flecha de menu.
+        "QToolButton#sortButton::menu-indicator { image: none; }"
+        "QToolButton#sortButton { padding: 3px 3px; }"
+        "QToolButton#sortButton:hover { background-color: rgba(128,128,128,0.15); }"
         "QToolButton[chip=\"true\"]:checked { background-color: rgba(128,128,128,0.22); border-color: transparent; }"
         "QLineEdit#trackSearch { border: 1px solid %1; border-radius: 8px; padding: 6px 4px; }"
         "QLineEdit#trackSearch:focus { border-color: #3B82F6; }"

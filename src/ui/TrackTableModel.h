@@ -42,4 +42,6 @@ public:
 
 private:
     QList<Track> *m_tracks = nullptr;
+    int m_lastLoadOrder = 0;
+    void stampLoadOrder(); // numera las pistas recien llegadas
 };

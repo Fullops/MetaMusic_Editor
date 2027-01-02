@@ -114,12 +114,13 @@ QVariant TrackTableModel::headerData(int section, Qt::Orientation orientation, i
 
 void TrackTableModel::sort(int column, Qt::SortOrder order)
 {
-    if (!m_tracks || column < 0 || column >= ColCount || m_tracks->size() < 2)
+    // La columna -1 devuelve la lista al orden en que se cargo.
+    if (!m_tracks || column < -1 || column >= ColCount || m_tracks->size() < 2)
         return;
 
     QStringList keys;
     keys.reserve(m_tracks->size());
-    for (int row = 0; row < m_tracks->size(); ++row)
+    for (int row = 0; column >= 0 && row < m_tracks->size(); ++row)
         keys << data(index(row, column), Qt::DisplayRole).toString();
 
     QCollator collator;
@@ -128,9 +129,13 @@ void TrackTableModel::sort(int column, Qt::SortOrder order)
     QList<int> source(m_tracks->size()); // source[fila nueva] = fila anterior
     std::iota(source.begin(), source.end(), 0);
     std::stable_sort(source.begin(), source.end(), [&](int a, int b) {
+        if (column < 0)
+            return m_tracks->at(a).loadOrder < m_tracks->at(b).loadOrder;
         const int cmp = collator.compare(keys.at(a), keys.at(b));
         return order == Qt::AscendingOrder ? cmp < 0 : cmp > 0;
     });
+    if (column < 0 && std::is_sorted(source.cbegin(), source.cend()))
+        return; // ya esta en el orden de carga
 
     emit layoutAboutToBeChanged({}, QAbstractItemModel::VerticalSortHint);
     QList<Track> sorted;
@@ -157,9 +162,20 @@ void TrackTableModel::refreshRow(int row)
     emit dataChanged(index(row, 0), index(row, ColCount - 1));
 }
 
+void TrackTableModel::stampLoadOrder()
+{
+    if (!m_tracks)
+        return;
+    for (Track &t : *m_tracks) {
+        if (t.loadOrder == 0)
+            t.loadOrder = ++m_lastLoadOrder;
+    }
+}
+
 void TrackTableModel::refreshAll()
 {
     beginResetModel();
+    stampLoadOrder();
     endResetModel();
 }
 
@@ -171,6 +187,7 @@ void TrackTableModel::beginAppendRows(int first, int count)
 
 void TrackTableModel::endAppendRows()
 {
+    stampLoadOrder();
     endInsertRows();
 }
 
