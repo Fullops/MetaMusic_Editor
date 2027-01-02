@@ -194,6 +194,12 @@ void applyAppearance(int fontScale, int iconScale)
         "TrackEditorWidget QPlainTextEdit { border: 1px solid %1; border-radius: 8px; padding: 2px; }"
         "TrackEditorWidget QPlainTextEdit:focus { border-color: #3B82F6; }"
         "QFrame#numberBox { border: 1px solid %1; border-radius: 8px; }"
+        "TrackEditorWidget QLineEdit[header=\"true\"] { border-color: transparent; background: transparent; padding: 1px 6px; }"
+        "TrackEditorWidget QLineEdit[header=\"true\"]:hover { border-color: %1; }"
+        "TrackEditorWidget QLineEdit[header=\"true\"]:focus { border-color: #3B82F6; }"
+        "QToolButton#coverEdit { background-color: rgba(0,0,0,0.6); border: none; border-radius: 8px; }"
+        "QToolButton#coverEdit:hover { background-color: #2563EB; }"
+        "QToolButton#coverEdit::menu-indicator { image: none; }"
         "TrackEditorWidget QFrame#numberBox QSpinBox { border: none; background: transparent; padding: 4px 0; }"
         "TrackEditorWidget QToolButton[objectName=\"convertButton\"] { color: %2; border: none; }"
         "TrackEditorWidget QPushButton[link=\"true\"] { border: none; background: transparent; color: %2; padding: 2px 0; }"
@@ -263,7 +269,7 @@ QString primaryFontFamily()
 
 QSize scaledCoverSize()
 {
-    const int side = qBound(72, qRound(84.0 * g_iconScale / 100.0), 140);
+    const int side = qBound(150, qRound(180.0 * g_iconScale / 100.0), 260);
     return QSize(side, side);
 }
 

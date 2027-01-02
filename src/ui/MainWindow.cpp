@@ -221,7 +221,7 @@ void MainWindow::buildUi()
     auto *chips = new QHBoxLayout;
     chips->setSpacing(6);
     m_filters = new QButtonGroup(this);
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < 4; ++i) {
         auto *chip = new QToolButton;
         chip->setObjectName(QStringLiteral("filterChip%1").arg(i));
         chip->setCheckable(true);
@@ -955,7 +955,13 @@ void MainWindow::updateChips()
         return;
     m_filters->button(0)->setText(QStringLiteral("Todas %1").arg(m_tracks.size()));
     m_filters->button(1)->setText(QStringLiteral("Japonés %1").arg(m_counts.withJp));
-    m_filters->button(2)->setText(QStringLiteral("Modificadas %1").arg(m_counts.modified));
+    // Cada pista cuenta en un solo grupo: los tres suman «Todas».
+    m_filters->button(2)->setText(QStringLiteral("Modificadas %1").arg(m_counts.modifiedNoJp));
+    m_filters->button(3)->setText(QStringLiteral("Sin cambios %1")
+                                      .arg(m_tracks.size() - m_counts.withJp - m_counts.modifiedNoJp));
+    m_filters->button(1)->setToolTip(QStringLiteral("Aún tienen kana o kanji"));
+    m_filters->button(2)->setToolTip(QStringLiteral("Con cambios sin guardar y sin japonés pendiente"));
+    m_filters->button(3)->setToolTip(QStringLiteral("Sin japonés y sin cambios pendientes"));
 }
 
 void MainWindow::setTableView(bool table)
@@ -991,7 +997,8 @@ void MainWindow::filterTracks()
         const Track &t = m_tracks.at(row);
         const bool hidden = !ListTools::matches(cells.join(QLatin1Char('\n')), query)
                             || (chip == 1 && !t.hasJapaneseInConvertible())
-                            || (chip == 2 && !t.isModified());
+                            || (chip == 2 && (!t.isModified() || t.hasJapaneseInConvertible()))
+                            || (chip == 3 && (t.isModified() || t.hasJapaneseInConvertible()));
         m_table->setRowHidden(row, hidden);
         // Una pista que no se ve no queda seleccionada (ni se borra ni convierte).
         if (hidden && selection->isRowSelected(row)) {
@@ -1128,6 +1135,7 @@ void MainWindow::applyFlagDelta(quint8 flags, int delta)
     if (flags & FlagWithJp) m_counts.withJp += delta;
     if (flags & FlagEligible) m_counts.eligible += delta;
     if (flags & FlagModified) m_counts.modified += delta;
+    if ((flags & (FlagModified | FlagWithJp)) == FlagModified) m_counts.modifiedNoJp += delta;
     if (flags & FlagConverted) m_counts.converted += delta;
     if (flags & FlagMbUndo) m_counts.mbUndo += delta;
 }

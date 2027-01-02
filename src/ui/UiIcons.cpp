@@ -121,6 +121,11 @@ QPainterPath glyphPath(Glyph glyph)
         line(18, 3, 18, 9);
         line(15, 6, 21, 6);
         break;
+    case Glyph::Edit:
+        // Lapiz.
+        poly({ { 4, 20 }, { 5, 15.5 }, { 16, 4.5 }, { 19.5, 8 }, { 8.5, 19 }, { 4, 20 } });
+        line(14, 6.5, 17.5, 10);
+        break;
     case Glyph::Sort:
         line(4, 7, 20, 7);
         line(4, 12, 15, 12);

@@ -12,7 +12,7 @@ class QLabel;
 class QLineEdit;
 class QMenu;
 class QPlainTextEdit;
-class QPushButton;
+class QAction;
 class QSpinBox;
 class QTabWidget;
 class QToolButton;
@@ -76,7 +76,8 @@ private:
 
     QToolButton *makeSmallButton(const QString &text, const QString &objectName, const QString &tip);
     QToolButton *makeRevertButton(Field field);
-    QLineEdit *addLineRow(QVBoxLayout *layout, Field field);
+    // header: campo grande y centrado de la cabecera, sin etiqueta encima.
+    QLineEdit *addLineRow(QVBoxLayout *layout, Field field, bool header = false);
     void chooseCover();
     void renderCover();
     void cacheCover(const QString &key, const CoverCacheEntry &entry);
@@ -99,12 +100,11 @@ private:
     QSpinBox *m_disc = nullptr;
     QSpinBox *m_discTotal = nullptr;
     QTabWidget *m_tabs = nullptr;
-    QLabel *m_headerTitle = nullptr;
     QLabel *m_headerFile = nullptr;
     QLabel *m_coverPreview = nullptr;
-    QPushButton *m_coverLoad = nullptr;
-    QPushButton *m_coverClear = nullptr;
-    QPushButton *m_coverRevert = nullptr;
+    QToolButton *m_coverEdit = nullptr; // lapiz sobre la portada
+    QAction *m_coverClear = nullptr;
+    QAction *m_coverRevert = nullptr;
     QLabel *m_positionLabel = nullptr;
     QToolButton *m_helpButton = nullptr;
     QLabel *m_hint = nullptr;

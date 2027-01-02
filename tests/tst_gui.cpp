@@ -850,8 +850,8 @@ void TestGui::appearanceAndTheme()
     QVERIFY(table && comment && lyrics && cover && helpBtn);
     QCoreApplication::processEvents();
 
-    // Portada en la cabecera (84 px al 100 % de la escala de iconos).
-    QCOMPARE(cover->size(), QSize(84, 84));
+    // Portada en la cabecera (180 px al 100 % de la escala de iconos).
+    QCOMPARE(cover->size(), QSize(180, 180));
     // Comentario y letra ocupan exactamente el mismo ancho, en su pestaña.
     auto *tabs = w.findChild<QTabWidget *>(QStringLiteral("editorTabs"));
     QVERIFY(tabs);
@@ -872,13 +872,11 @@ void TestGui::appearanceAndTheme()
     QVERIFY(helpBtn->toolTip().contains(QStringLiteral("Formatos")));
 
     // Cursor de mano en botones, checkbox y botones de icono; no en campos de texto.
-    QPushButton *coverLoad = nullptr;
-    for (QPushButton *b : w.findChildren<QPushButton *>()) {
-        if (b->text().startsWith(QStringLiteral("Cargar portada")))
-            coverLoad = b;
-    }
-    QVERIFY(coverLoad);
-    QCOMPARE(coverLoad->cursor().shape(), Qt::PointingHandCursor);
+    // La portada se edita con el lapiz de su esquina.
+    auto *coverEdit = w.findChild<QToolButton *>(QStringLiteral("coverEdit"));
+    QVERIFY(coverEdit && coverEdit->menu());
+    QCOMPARE(coverEdit->cursor().shape(), Qt::PointingHandCursor);
+    QCOMPARE(coverEdit->menu()->actions().size(), 3);
     QCOMPARE(helpBtn->cursor().shape(), Qt::PointingHandCursor);
     // «Omitir revisión» vive en el menú del botón de romaji y en Archivo.
     QAction *omit = findActionByName(&w, QStringLiteral("actionOmitReview"));
@@ -918,7 +916,7 @@ void TestGui::appearanceAndTheme()
     QVERIFY(revertBtn->toolTip().contains(QStringLiteral("Restaurar")));
     QCOMPARE(revertBtn->cursor().shape(), Qt::PointingHandCursor);
     const int defaultIconWidth = revertBtn->iconSize().width();
-    QVERIFY2(defaultIconWidth >= 18, qPrintable(QString::number(defaultIconWidth)));
+    QVERIFY2(defaultIconWidth >= 12, qPrintable(QString::number(defaultIconWidth)));
 
     // Paleta azul en la tabla y en los checkbox.
     QCOMPARE(QApplication::palette().color(QPalette::Highlight), accent);
@@ -950,14 +948,14 @@ void TestGui::appearanceAndTheme()
     // --- Atajos y escala de iconos (con Shift) ---
     QTest::keyClick(table, Qt::Key_Equal, Qt::ControlModifier | Qt::ShiftModifier); // Ctrl+Shift + +
     QCOMPARE(UiTheme::iconScale(), 110);
-    QCOMPARE(cover->size(), QSize(92, 92));
+    QCOMPARE(cover->size(), QSize(198, 198));
     QCOMPARE(Settings::load().iconScale, 110);
     QVERIFY2(revertBtn->iconSize().width() > defaultIconWidth,
              qPrintable(QStringLiteral("%1 vs %2").arg(revertBtn->iconSize().width()).arg(defaultIconWidth)));
 
     QTest::keyClick(table, Qt::Key_Minus, Qt::ControlModifier | Qt::ShiftModifier); // Ctrl+Shift + -
     QCOMPARE(UiTheme::iconScale(), 100);
-    QCOMPARE(cover->size(), QSize(84, 84));
+    QCOMPARE(cover->size(), QSize(180, 180));
     QCOMPARE(revertBtn->iconSize().width(), defaultIconWidth);
 
     // Restablecer con Ctrl+0 y Ctrl+Shift+0.
@@ -986,7 +984,7 @@ void TestGui::appearanceAndTheme()
     for (int i = 0; i < 30; ++i)
         iconDown->trigger();
     QCOMPARE(UiTheme::iconScale(), 80);
-    QCOMPARE(cover->size(), QSize(72, 72));
+    QCOMPARE(cover->size(), QSize(150, 150));
 
     fontReset->trigger();
     iconReset->trigger();

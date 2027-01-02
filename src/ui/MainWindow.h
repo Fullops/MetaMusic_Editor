@@ -108,6 +108,7 @@ private:
         int modified = 0;
         int converted = 0;
         int mbUndo = 0;
+        int modifiedNoJp = 0; // modificadas a las que ya no les queda japones
     };
     enum RowFlag : quint8 {
         FlagWithJp = 0x01,

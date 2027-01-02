@@ -22,7 +22,8 @@ enum class Glyph {
     Search,
     Music,
     PhotoAdd,
-    Sort
+    Sort,
+    Edit
 };
 
 // Sin color fijo usa el del texto de los botones (atenuado si esta inactivo).

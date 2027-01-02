@@ -15,7 +15,7 @@ namespace {
 constexpr int kEditorWidth = 480;  // caben año, pista y disco en una fila
 constexpr int kPanelMaxWidth = 620;
 constexpr int kMinTitleWidth = 100;
-constexpr int kListMinWidth = 440;  // lista en dos lineas
+constexpr int kListMinWidth = 500;  // lista en dos lineas
 } // namespace
 
 AdaptiveLayout::AdaptiveLayout(QWidget *listPane, QTableView *table, QWidget *editor, QWidget *parent)
