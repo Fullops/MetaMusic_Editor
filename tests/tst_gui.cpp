@@ -1,3 +1,4 @@
+#include <QDialogButtonBox>
 #include <QtTest>
 
 #include <QAbstractButton>
@@ -597,6 +598,7 @@ private slots:
     void saveTwice();
     void compactEditorPanel();
     void sortColumnsAndClickCover();
+    void qtTextsInSpanish();
     void restoreFieldsAndAbout();
     void projectSaveLoadAndRecovery();
     void lazyCoverInEditor();
@@ -2119,6 +2121,21 @@ void TestGui::restoreFieldsAndAbout()
     });
     about->trigger();
     QTRY_VERIFY(shown.contains(QApplication::applicationVersion()));
+}
+
+void TestGui::qtTextsInSpanish()
+{
+    UiTheme::install();
+    QLineEdit edit;
+    const std::unique_ptr<QMenu> menu(edit.createStandardContextMenu());
+    QStringList texts;
+    for (QAction *action : menu->actions())
+        texts << action->text().section(QLatin1Char('\t'), 0, 0);
+    QVERIFY2(texts.contains(QStringLiteral("&Deshacer")), qPrintable(texts.join(QLatin1Char('|'))));
+    QVERIFY(texts.contains(QStringLiteral("&Pegar")));
+    QVERIFY(texts.contains(QStringLiteral("Seleccionar todo")));
+    QDialogButtonBox box(QDialogButtonBox::Cancel);
+    QCOMPARE(box.button(QDialogButtonBox::Cancel)->text(), QStringLiteral("Cancelar"));
 }
 
 void TestGui::sortColumnsAndClickCover()

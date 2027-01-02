@@ -1,5 +1,7 @@
 #include "ui/UiTheme.h"
 
+#include <QHash>
+#include <QTranslator>
 #include <QAbstractButton>
 #include <QApplication>
 #include <QComboBox>
@@ -119,8 +121,58 @@ QColor accentTextColor()
     return dark ? QColor(0x7D, 0xB3, 0xF5) : QColor(0x1D, 0x4E, 0xD8);
 }
 
+// Textos que pone el propio Qt (menu de copiar y pegar, botones de los
+// dialogos). La aplicacion esta en español y no depende de que el equipo o el
+// paquete traigan las traducciones de Qt.
+class SpanishQtTexts : public QTranslator {
+public:
+    using QTranslator::QTranslator;
+    bool isEmpty() const override { return false; }
+    QString translate(const char *context, const char *source, const char *, int) const override
+    {
+        static const QHash<QByteArray, QString> texts = {
+            { "&Undo", QStringLiteral("&Deshacer") },
+            { "&Redo", QStringLiteral("&Rehacer") },
+            { "Cu&t", QStringLiteral("Cor&tar") },
+            { "&Copy", QStringLiteral("&Copiar") },
+            { "&Paste", QStringLiteral("&Pegar") },
+            { "Delete", QStringLiteral("Eliminar") },
+            { "Select All", QStringLiteral("Seleccionar todo") },
+            { "&Select All", QStringLiteral("&Seleccionar todo") },
+            { "Copy &Link Location", QStringLiteral("Copiar &enlace") },
+            { "&Step up", QStringLiteral("&Aumentar") },
+            { "Step &down", QStringLiteral("Dis&minuir") },
+            { "OK", QStringLiteral("Aceptar") },
+            { "Cancel", QStringLiteral("Cancelar") },
+            { "Close", QStringLiteral("Cerrar") },
+            { "Save", QStringLiteral("Guardar") },
+            { "Save All", QStringLiteral("Guardar todo") },
+            { "Open", QStringLiteral("Abrir") },
+            { "&Yes", QStringLiteral("&Sí") },
+            { "Yes to &All", QStringLiteral("Sí a &todo") },
+            { "&No", QStringLiteral("&No") },
+            { "N&o to All", QStringLiteral("N&o a todo") },
+            { "Abort", QStringLiteral("Interrumpir") },
+            { "Retry", QStringLiteral("Reintentar") },
+            { "Ignore", QStringLiteral("Ignorar") },
+            { "Discard", QStringLiteral("Descartar") },
+            { "Help", QStringLiteral("Ayuda") },
+            { "Apply", QStringLiteral("Aplicar") },
+            { "Reset", QStringLiteral("Restablecer") },
+            { "Restore Defaults", QStringLiteral("Restaurar valores") }
+        };
+        static const QList<QByteArray> contexts = { "QLineEdit", "QWidgetTextControl",
+                                                    "QAbstractSpinBox", "QPlatformTheme" };
+        return contexts.contains(context) ? texts.value(source) : QString();
+    }
+};
+
 void install()
 {
+    static bool translated = false;
+    if (!translated) {
+        translated = QApplication::installTranslator(new SpanishQtTexts(qApp));
+    }
     if (!qApp)
         return;
     if (!qApp->property("_mmThemeInstalled").toBool()) {
