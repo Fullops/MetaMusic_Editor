@@ -8,6 +8,7 @@
 #include <QThread>
 
 #include "ui/ControllerHost.h"
+#include "app/I18n.h"
 #include "ui/ConverterDialog.h"
 #include "ui/ReportDialog.h"
 #include "ui/SaveDialog.h"
@@ -83,24 +84,24 @@ bool ExportController::buildDestinationItems(const QList<int> &rows, const QList
 
 ExportController::Unchanged ExportController::askUnchanged(int changed, int total) const
 {
-    QMessageBox box(QMessageBox::Question, QStringLiteral("Guardar como nuevos archivos"),
+    QMessageBox box(QMessageBox::Question, I18n::t("Guardar como nuevos archivos"),
                     changed > 0
-                        ? QStringLiteral("%1 de %2 pistas tienen cambios y %3 no.\n\n"
+                        ? I18n::t("%1 de %2 pistas tienen cambios y %3 no.\n\n"
                                          "¿Guardar también las que no tienen cambios? Así quedan todas organizadas "
                                          "en la carpeta de destino.").arg(changed).arg(total).arg(total - changed)
-                        : QStringLiteral("Ninguna de las %1 pistas tiene cambios.\n\n"
+                        : I18n::t("Ninguna de las %1 pistas tiene cambios.\n\n"
                                          "¿Guardarlas igualmente, para organizarlas en la carpeta de destino?").arg(total),
                     QMessageBox::NoButton, m_window);
     box.setObjectName(QStringLiteral("unchangedTracksBox"));
-    QPushButton *all = box.addButton(QStringLiteral("Guardar todas (%1)").arg(total), QMessageBox::AcceptRole);
+    QPushButton *all = box.addButton(I18n::t("Guardar todas (%1)").arg(total), QMessageBox::AcceptRole);
     all->setObjectName(QStringLiteral("saveAllButton"));
     QPushButton *onlyChanged = nullptr;
     if (changed > 0) {
-        onlyChanged = box.addButton(QStringLiteral("Solo las modificadas (%1)").arg(changed),
+        onlyChanged = box.addButton(I18n::t("Solo las modificadas (%1)").arg(changed),
                                     QMessageBox::ActionRole);
         onlyChanged->setObjectName(QStringLiteral("saveChangedButton"));
     }
-    box.addButton(QStringLiteral("Cancelar"), QMessageBox::RejectRole);
+    box.addButton(I18n::t("Cancelar"), QMessageBox::RejectRole);
     box.setDefaultButton(all);
     box.exec();
     if (box.clickedButton() == all)
@@ -110,17 +111,17 @@ ExportController::Unchanged ExportController::askUnchanged(int changed, int tota
 
 ExportController::Unchanged ExportController::askSameFormat(int same, const QString &target) const
 {
-    QMessageBox box(QMessageBox::Question, QStringLiteral("Convertir formato"),
-                    QStringLiteral("%1 pista(s) ya están en formato %2.\n\n"
+    QMessageBox box(QMessageBox::Question, I18n::t("Convertir formato"),
+                    I18n::t("%1 pista(s) ya están en formato %2.\n\n"
                                    "¿Guardarlas también en el destino? Se copian sin recomprimir, con sus metadatos actuales.")
                         .arg(same).arg(Converter::displayName(target)),
                     QMessageBox::NoButton, m_window);
     box.setObjectName(QStringLiteral("sameFormatBox"));
-    QPushButton *include = box.addButton(QStringLiteral("Copiarlas también"), QMessageBox::AcceptRole);
+    QPushButton *include = box.addButton(I18n::t("Copiarlas también"), QMessageBox::AcceptRole);
     include->setObjectName(QStringLiteral("copySameButton"));
-    QPushButton *skip = box.addButton(QStringLiteral("Solo convertir"), QMessageBox::ActionRole);
+    QPushButton *skip = box.addButton(I18n::t("Solo convertir"), QMessageBox::ActionRole);
     skip->setObjectName(QStringLiteral("convertOnlyButton"));
-    box.addButton(QStringLiteral("Cancelar"), QMessageBox::RejectRole);
+    box.addButton(I18n::t("Cancelar"), QMessageBox::RejectRole);
     box.setDefaultButton(include);
     box.exec();
     if (box.clickedButton() == include)
@@ -234,14 +235,14 @@ void ExportController::convertFormat()
     const ConvertOptions options = dlg.options();
     QList<int> rows = dlg.eligibleRows();
     if (rows.isEmpty()) {
-        QMessageBox::information(m_window, QStringLiteral("Convertir formato"),
-                                 QStringLiteral("No hay pistas que convertir al formato elegido."));
+        QMessageBox::information(m_window, I18n::t("Convertir formato"),
+                                 I18n::t("No hay pistas que convertir al formato elegido."));
         return;
     }
     const QString ffmpeg = Converter::resolveFfmpeg(m_host.settings().ffmpegPath);
     if (ffmpeg.isEmpty()) {
-        QMessageBox::warning(m_window, QStringLiteral("Convertir formato"),
-                             QStringLiteral("No se encontró FFmpeg. Indica su ruta en Ajustes → Conversión."));
+        QMessageBox::warning(m_window, I18n::t("Convertir formato"),
+                             I18n::t("No se encontró FFmpeg. Indica su ruta en Ajustes → Conversión."));
         return;
     }
 
@@ -317,7 +318,7 @@ void ExportController::startConversion(const QString &ffmpeg, const ConvertOptio
     m_convWorker = worker;
 
     auto *progress = new TaskProgressDialog(
-        QStringLiteral("Convirtiendo a %1").arg(Converter::displayName(options.target)),
+        I18n::t("Convirtiendo a %1").arg(Converter::displayName(options.target)),
         static_cast<int>(items.size()), m_window);
     progress->onCancel = [worker]() { worker->requestCancel(); };
     progress->show();
@@ -361,13 +362,13 @@ void ExportController::onConversionFinished(const ConvertReport &report)
     }
     m_host.updateActions();
 
-    QString summary = QStringLiteral("%1 archivo(s) convertido(s) · %2 omitido(s) · %3 con error")
+    QString summary = I18n::t("%1 archivo(s) convertido(s) · %2 omitido(s) · %3 con error")
                           .arg(ok).arg(skipped).arg(failed);
     if (copied > 0)
-        summary += QStringLiteral(" · %1 copiado(s) sin recomprimir").arg(copied);
+        summary += I18n::t(" · %1 copiado(s) sin recomprimir").arg(copied);
     if (report.cancelled)
-        summary += QStringLiteral(" · cancelado (%1 sin procesar)").arg(report.pending);
-    ReportDialog dlg(QStringLiteral("Conversión de formato"), summary, Converter::reportText(report), m_window);
+        summary += I18n::t(" · cancelado (%1 sin procesar)").arg(report.pending);
+    ReportDialog dlg(I18n::t("Conversión de formato"), summary, Converter::reportText(report), m_window);
     dlg.exec();
     m_host.showStatus(summary, 12000);
 }
@@ -384,7 +385,7 @@ void ExportController::startExport(const QList<ExportItem> &items, bool autoMode
     m_worker = worker;
 
     auto *progress = new TaskProgressDialog(
-        autoMode ? QStringLiteral("Convirtiendo y guardando") : QStringLiteral("Guardando archivos nuevos"),
+        autoMode ? I18n::t("Convirtiendo y guardando") : I18n::t("Guardando archivos nuevos"),
         static_cast<int>(items.size()), m_window);
     progress->onCancel = [worker]() { worker->requestCancel(); };
     progress->show();
@@ -463,12 +464,12 @@ void ExportController::onExportFinished(const ExportReport &report, bool autoMod
         else if (o.status == ExportOutcome::Status::Skipped) ++skipped;
         else ++failed;
     }
-    QString summary = QStringLiteral("%1 archivo(s) creado(s) · %2 omitido(s) · %3 con error").arg(ok).arg(skipped).arg(failed);
+    QString summary = I18n::t("%1 archivo(s) creado(s) · %2 omitido(s) · %3 con error").arg(ok).arg(skipped).arg(failed);
     if (report.cancelled)
-        summary += QStringLiteral(" · cancelado (%1 sin procesar)").arg(report.pending);
+        summary += I18n::t(" · cancelado (%1 sin procesar)").arg(report.pending);
 
     const QString details = ReportDialog::buildReport(report, autoMode, static_cast<int>(report.outcomes.size()));
-    ReportDialog dlg(autoMode ? QStringLiteral("Conversión y guardado") : QStringLiteral("Archivos nuevos"),
+    ReportDialog dlg(autoMode ? I18n::t("Conversión y guardado") : I18n::t("Archivos nuevos"),
                      summary, details, m_window);
     dlg.exec();
     m_host.showStatus(summary, 12000);

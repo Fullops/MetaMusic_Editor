@@ -19,6 +19,7 @@
 #include <QVBoxLayout>
 
 #include "app/Settings.h"
+#include "app/I18n.h"
 #include "core/Track.h"
 #include "ui/UiTheme.h"
 
@@ -27,7 +28,7 @@ ConverterDialog::ConverterDialog(const QList<Track> &tracks, const QList<int> &s
     : QDialog(parent), m_settings(settings)
 {
     setObjectName(QStringLiteral("converterDialog"));
-    setWindowTitle(QStringLiteral("Convertir formato de audio"));
+    setWindowTitle(I18n::t("Convertir formato de audio"));
     setMinimumWidth(620);
 
     for (int row : scopeRows) {
@@ -38,7 +39,7 @@ ConverterDialog::ConverterDialog(const QList<Track> &tracks, const QList<int> &s
     }
 
     auto *layout = new QVBoxLayout(this);
-    auto *intro = new QLabel(QStringLiteral(
+    auto *intro = new QLabel(I18n::t(
         "Convierte el audio con FFmpeg y copia las etiquetas y la portada actuales (editadas o convertidas) "
         "al archivo nuevo. Los archivos originales no se modifican."), this);
     intro->setWordWrap(true);
@@ -50,14 +51,14 @@ ConverterDialog::ConverterDialog(const QList<Track> &tracks, const QList<int> &s
     layout->addWidget(m_scopeLabel);
 
     // ---------------- Formato de destino ----------------
-    auto *formatGroup = new QGroupBox(QStringLiteral("Formato de destino"), this);
+    auto *formatGroup = new QGroupBox(I18n::t("Formato de destino"), this);
     auto *formatForm = new QFormLayout(formatGroup);
     m_target = new QComboBox(formatGroup);
     m_target->setObjectName(QStringLiteral("convertTargetCombo"));
     for (const QString &fmt : Converter::targetFormats())
         m_target->addItem(Converter::displayName(fmt), fmt);
-    formatForm->addRow(QStringLiteral("Convertir a:"), m_target);
-    auto *formatHint = new QLabel(QStringLiteral(
+    formatForm->addRow(I18n::t("Convertir a:"), m_target);
+    auto *formatHint = new QLabel(I18n::t(
         "Las pistas que ya están en el formato destino no se recomprimen."), formatGroup);
     formatHint->setWordWrap(true);
     formatHint->setProperty("muted", true);
@@ -65,13 +66,13 @@ ConverterDialog::ConverterDialog(const QList<Track> &tracks, const QList<int> &s
     layout->addWidget(formatGroup);
 
     // ---------------- Calidad ----------------
-    auto *qualityGroup = new QGroupBox(QStringLiteral("Calidad"), this);
+    auto *qualityGroup = new QGroupBox(I18n::t("Calidad"), this);
     auto *qualityLayout = new QVBoxLayout(qualityGroup);
     auto *modeGroup = new QButtonGroup(this);
 
-    m_simpleRadio = new QRadioButton(QStringLiteral("Simplificada (perfiles)"), qualityGroup);
+    m_simpleRadio = new QRadioButton(I18n::t("Simplificada (perfiles)"), qualityGroup);
     m_simpleRadio->setObjectName(QStringLiteral("convertSimpleRadio"));
-    m_advancedRadio = new QRadioButton(QStringLiteral("Avanzada (opciones por formato)"), qualityGroup);
+    m_advancedRadio = new QRadioButton(I18n::t("Avanzada (opciones por formato)"), qualityGroup);
     m_advancedRadio->setObjectName(QStringLiteral("convertAdvancedRadio"));
     modeGroup->addButton(m_simpleRadio);
     modeGroup->addButton(m_advancedRadio);
@@ -79,7 +80,7 @@ ConverterDialog::ConverterDialog(const QList<Track> &tracks, const QList<int> &s
 
     auto *profileRow = new QHBoxLayout;
     profileRow->setContentsMargins(24, 0, 0, 0);
-    profileRow->addWidget(new QLabel(QStringLiteral("Perfil:"), qualityGroup));
+    profileRow->addWidget(new QLabel(I18n::t("Perfil:"), qualityGroup));
     m_profile = new QComboBox(qualityGroup);
     m_profile->setObjectName(QStringLiteral("convertProfileCombo"));
     m_profile->addItems({ QString(), QString(), QString() });
@@ -115,8 +116,8 @@ ConverterDialog::ConverterDialog(const QList<Track> &tracks, const QList<int> &s
         if (fmt == QLatin1String("mp3")) {
             m_mp3Mode = new QComboBox(page);
             m_mp3Mode->setObjectName(QStringLiteral("convertMp3Mode"));
-            m_mp3Mode->addItem(QStringLiteral("CBR (bitrate fijo)"));
-            m_mp3Mode->addItem(QStringLiteral("VBR (calidad variable)"));
+            m_mp3Mode->addItem(I18n::t("CBR (bitrate fijo)"));
+            m_mp3Mode->addItem(I18n::t("VBR (calidad variable)"));
             m_mp3Bitrate = new QComboBox(page);
             m_mp3Bitrate->setObjectName(QStringLiteral("convertMp3Bitrate"));
             for (int kbps : { 64, 96, 128, 160, 192, 224, 256, 320 })
@@ -124,19 +125,19 @@ ConverterDialog::ConverterDialog(const QList<Track> &tracks, const QList<int> &s
             m_mp3VbrQuality = new QComboBox(page);
             m_mp3VbrQuality->setObjectName(QStringLiteral("convertMp3VbrQuality"));
             for (int q = 0; q <= 9; ++q)
-                m_mp3VbrQuality->addItem(QStringLiteral("V%1%2").arg(q).arg(q == 0 ? QStringLiteral(" (mejor)") : QString()), q);
-            h->addWidget(new QLabel(QStringLiteral("Modo:"), page));
+                m_mp3VbrQuality->addItem(QStringLiteral("V%1%2").arg(q).arg(q == 0 ? I18n::t(" (mejor)") : QString()), q);
+            h->addWidget(new QLabel(I18n::t("Modo:"), page));
             h->addWidget(m_mp3Mode);
             h->addWidget(new QLabel(QStringLiteral("Bitrate:"), page));
             h->addWidget(m_mp3Bitrate);
-            h->addWidget(new QLabel(QStringLiteral("Calidad:"), page));
+            h->addWidget(new QLabel(I18n::t("Calidad:"), page));
             h->addWidget(m_mp3VbrQuality);
         } else if (fmt == QLatin1String("ogg")) {
             m_oggQuality = new QSpinBox(page);
             m_oggQuality->setObjectName(QStringLiteral("convertOggQuality"));
             m_oggQuality->setRange(0, 10);
-            m_oggQuality->setSuffix(QStringLiteral(" (10 = máxima)"));
-            h->addWidget(new QLabel(QStringLiteral("Calidad Vorbis:"), page));
+            m_oggQuality->setSuffix(I18n::t(" (10 = máxima)"));
+            h->addWidget(new QLabel(I18n::t("Calidad Vorbis:"), page));
             h->addWidget(m_oggQuality);
             h->addStretch(1);
         } else if (fmt == QLatin1String("opus")) {
@@ -155,24 +156,24 @@ ConverterDialog::ConverterDialog(const QList<Track> &tracks, const QList<int> &s
             m_m4aBitrate->setRange(64, 320);
             m_m4aBitrate->setSingleStep(16);
             m_m4aBitrate->setSuffix(QStringLiteral(" kbps"));
-            h->addWidget(new QLabel(QStringLiteral("Bitrate AAC:"), page));
+            h->addWidget(new QLabel(I18n::t("Bitrate AAC:"), page));
             h->addWidget(m_m4aBitrate);
             h->addStretch(1);
         } else if (fmt == QLatin1String("flac")) {
             m_flacLevel = new QSpinBox(page);
             m_flacLevel->setObjectName(QStringLiteral("convertFlacLevel"));
             m_flacLevel->setRange(0, 8);
-            m_flacLevel->setToolTip(QStringLiteral("0 = más rápido y archivo más grande; 8 = máxima compresión (sin pérdida en todos los niveles)"));
-            h->addWidget(new QLabel(QStringLiteral("Nivel de compresión:"), page));
+            m_flacLevel->setToolTip(I18n::t("0 = más rápido y archivo más grande; 8 = máxima compresión (sin pérdida en todos los niveles)"));
+            h->addWidget(new QLabel(I18n::t("Nivel de compresión:"), page));
             h->addWidget(m_flacLevel);
-            h->addWidget(new QLabel(QStringLiteral("(sin pérdida)"), page));
+            h->addWidget(new QLabel(I18n::t("(sin pérdida)"), page));
             h->addStretch(1);
         } else if (fmt == QLatin1String("wav")) {
             m_wavBits = new QComboBox(page);
             m_wavBits->setObjectName(QStringLiteral("convertWavBits"));
-            m_wavBits->addItem(QStringLiteral("16 bits (PCM)"), 16);
-            m_wavBits->addItem(QStringLiteral("24 bits (PCM)"), 24);
-            h->addWidget(new QLabel(QStringLiteral("Profundidad:"), page));
+            m_wavBits->addItem(I18n::t("16 bits (PCM)"), 16);
+            m_wavBits->addItem(I18n::t("24 bits (PCM)"), 24);
+            h->addWidget(new QLabel(I18n::t("Profundidad:"), page));
             h->addWidget(m_wavBits);
             h->addStretch(1);
         } else {
@@ -180,21 +181,21 @@ ConverterDialog::ConverterDialog(const QList<Track> &tracks, const QList<int> &s
         }
         m_advStack->addWidget(page);
     }
-    advForm->addRow(QStringLiteral("Ajustes:"), m_advStack);
+    advForm->addRow(I18n::t("Ajustes:"), m_advStack);
 
     m_sampleRate = new QComboBox(m_advPanel);
     m_sampleRate->setObjectName(QStringLiteral("convertSampleRate"));
     m_sampleRate->addItem(QStringLiteral("Original"), 0);
-    m_sampleRate->addItem(QStringLiteral("44,1 kHz"), 44100);
+    m_sampleRate->addItem(I18n::t("44,1 kHz"), 44100);
     m_sampleRate->addItem(QStringLiteral("48 kHz"), 48000);
-    advForm->addRow(QStringLiteral("Frecuencia de muestreo:"), m_sampleRate);
+    advForm->addRow(I18n::t("Frecuencia de muestreo:"), m_sampleRate);
 
     m_channels = new QComboBox(m_advPanel);
     m_channels->setObjectName(QStringLiteral("convertChannels"));
     m_channels->addItem(QStringLiteral("Original"), 0);
-    m_channels->addItem(QStringLiteral("Estéreo"), 2);
+    m_channels->addItem(I18n::t("Estéreo"), 2);
     m_channels->addItem(QStringLiteral("Mono"), 1);
-    advForm->addRow(QStringLiteral("Canales:"), m_channels);
+    advForm->addRow(I18n::t("Canales:"), m_channels);
     qualityLayout->addWidget(m_advPanel);
 
     m_effectiveLabel = new QLabel(qualityGroup);
@@ -215,22 +216,22 @@ ConverterDialog::ConverterDialog(const QList<Track> &tracks, const QList<int> &s
     layout->addWidget(qualityGroup);
 
     // ---------------- Motor ----------------
-    auto *engineGroup = new QGroupBox(QStringLiteral("Motor de conversión (FFmpeg)"), this);
+    auto *engineGroup = new QGroupBox(I18n::t("Motor de conversión (FFmpeg)"), this);
     auto *engineRow = new QHBoxLayout(engineGroup);
     m_ffmpegStatus = new QLabel(engineGroup);
     m_ffmpegStatus->setObjectName(QStringLiteral("converterFfmpegStatus"));
     m_ffmpegStatus->setWordWrap(true);
     m_ffmpegStatus->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    m_browseFfmpeg = new QPushButton(QStringLiteral("Examinar…"), engineGroup);
-    m_browseFfmpeg->setToolTip(QStringLiteral("Elegir el ejecutable ffmpeg (se guarda en Ajustes → Conversión)"));
+    m_browseFfmpeg = new QPushButton(I18n::t("Examinar…"), engineGroup);
+    m_browseFfmpeg->setToolTip(I18n::t("Elegir el ejecutable ffmpeg (se guarda en Ajustes → Conversión)"));
     engineRow->addWidget(m_ffmpegStatus, 1);
     engineRow->addWidget(m_browseFfmpeg);
     layout->addWidget(engineGroup);
 
     m_buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, this);
-    m_continue = m_buttons->addButton(QStringLiteral("Continuar"), QDialogButtonBox::AcceptRole);
+    m_continue = m_buttons->addButton(I18n::t("Continuar"), QDialogButtonBox::AcceptRole);
     m_continue->setObjectName(QStringLiteral("convertAcceptButton"));
-    m_buttons->button(QDialogButtonBox::Cancel)->setText(QStringLiteral("Cancelar"));
+    m_buttons->button(QDialogButtonBox::Cancel)->setText(I18n::t("Cancelar"));
     m_continue->setDefault(true);
     UiTheme::markPrimary(m_continue);
     layout->addWidget(m_buttons);
@@ -385,8 +386,8 @@ void ConverterDialog::updateState()
     m_profile->setEnabled(simple);
     m_profileSummary->setText(Converter::profileSummary(t, profileIdx));
     m_modeHint->setText(Converter::isLosslessFormat(t)
-                            ? QStringLiteral("Sin pérdida: la calidad del audio no cambia; el perfil solo ajusta compresión y tamaño.")
-                            : QStringLiteral("Con pérdida: el perfil fija la calidad y el bitrate resultante."));
+                            ? I18n::t("Sin pérdida: la calidad del audio no cambia; el perfil solo ajusta compresión y tamaño.")
+                            : I18n::t("Con pérdida: el perfil fija la calidad y el bitrate resultante."));
     m_advPanel->setEnabled(!simple);
 
     const bool isOpus = (t == QLatin1String("opus"));
@@ -412,17 +413,17 @@ void ConverterDialog::updateState()
         }
     }
 
-    m_scopeLabel->setText(QStringLiteral("Pistas en el ámbito: %1 · se convertirán %2").arg(m_rows.size()).arg(eligible));
+    m_scopeLabel->setText(I18n::t("Pistas en el ámbito: %1 · se convertirán %2").arg(m_rows.size()).arg(eligible));
 
     if (eligible == 0) {
         m_excludedLabel->setVisible(true);
         m_excludedLabel->setStyleSheet(QStringLiteral("color: #b91c1c; font-weight: 600;"));
-        m_excludedLabel->setText(QStringLiteral("El formato de destino debe ser distinto del de origen: todas las pistas ya están en formato %1.")
+        m_excludedLabel->setText(I18n::t("El formato de destino debe ser distinto del de origen: todas las pistas ya están en formato %1.")
                                      .arg(Converter::displayName(t)));
     } else if (excluded > 0) {
         m_excludedLabel->setVisible(true);
         m_excludedLabel->setStyleSheet(QStringLiteral("color: #b45309;"));
-        m_excludedLabel->setText(QStringLiteral("%1 pista(s) ya están en formato %2: no se recomprimen y al continuar podrás copiarlas.")
+        m_excludedLabel->setText(I18n::t("%1 pista(s) ya están en formato %2: no se recomprimen y al continuar podrás copiarlas.")
                                      .arg(excluded).arg(Converter::displayName(t)));
     } else {
         m_excludedLabel->setVisible(false);
@@ -431,12 +432,12 @@ void ConverterDialog::updateState()
     const bool lossyWarning = eligible > 0 && Converter::isLosslessFormat(t) && hasLossy;
     m_lossyWarning->setVisible(lossyWarning);
     if (lossyWarning) {
-        m_lossyWarning->setText(QStringLiteral("Aviso: algunas pistas de origen ya tienen pérdida (MP3/OGG/Opus/M4A); convertirlas a %1 no recupera la calidad perdida.")
+        m_lossyWarning->setText(I18n::t("Aviso: algunas pistas de origen ya tienen pérdida (MP3/OGG/Opus/M4A); convertirlas a %1 no recupera la calidad perdida.")
                                     .arg(Converter::displayName(t)));
     }
 
     const ConvertOptions opt = options();
-    m_effectiveLabel->setText(QStringLiteral("Configuración efectiva: %1").arg(Converter::summary(opt)));
+    m_effectiveLabel->setText(I18n::t("Configuración efectiva: %1").arg(Converter::summary(opt)));
 
     const QString configured = m_settings ? m_settings->ffmpegPath : QString();
     const QString resolved = Converter::resolveFfmpeg(configured);
@@ -446,7 +447,7 @@ void ConverterDialog::updateState()
         m_ffmpegStatus->setStyleSheet(QStringLiteral("color: #15803d;"));
         m_ffmpegStatus->setToolTip(resolved);
     } else {
-        m_ffmpegStatus->setText(QStringLiteral("No se encontró FFmpeg. Instálalo o indica su ruta con «Examinar…»."));
+        m_ffmpegStatus->setText(I18n::t("No se encontró FFmpeg. Instálalo o indica su ruta con «Examinar…»."));
         m_ffmpegStatus->setStyleSheet(QStringLiteral("color: #b91c1c; font-weight: 600;"));
     }
 
@@ -462,18 +463,18 @@ void ConverterDialog::onBrowseFfmpeg()
     else
         start = QDir::homePath();
 #ifdef Q_OS_WIN
-    const QString filter = QStringLiteral("FFmpeg (ffmpeg.exe);;Ejecutables (*.exe);;Todos los archivos (*)");
+    const QString filter = I18n::t("FFmpeg (ffmpeg.exe);;Ejecutables (*.exe);;Todos los archivos (*)");
 #else
-    const QString filter = QStringLiteral("Todos los archivos (*)");
+    const QString filter = I18n::t("Todos los archivos (*)");
 #endif
     const QString path = QFileDialog::getOpenFileName(
-        this, QStringLiteral("Elegir el ejecutable de FFmpeg"), start, filter);
+        this, I18n::t("Elegir el ejecutable de FFmpeg"), start, filter);
     if (path.isEmpty())
         return;
     QString version;
     QString err;
     if (!Converter::checkFfmpeg(path, &version, &err)) {
-        QMessageBox::warning(this, QStringLiteral("FFmpeg no válido"), err);
+        QMessageBox::warning(this, I18n::t("FFmpeg no válido"), err);
         return;
     }
     if (m_settings) {
@@ -489,13 +490,13 @@ void ConverterDialog::accept()
 {
     if (eligibleRows().isEmpty()) {
         QMessageBox::warning(this, windowTitle(),
-                             QStringLiteral("El formato de destino debe ser distinto del de origen."));
+                             I18n::t("El formato de destino debe ser distinto del de origen."));
         return;
     }
     const QString configured = m_settings ? m_settings->ffmpegPath : QString();
     if (Converter::resolveFfmpeg(configured).isEmpty()) {
         QMessageBox::warning(this, windowTitle(),
-                             QStringLiteral("No se encontró FFmpeg. Instálalo o indica su ruta con «Examinar…»."));
+                             I18n::t("No se encontró FFmpeg. Instálalo o indica su ruta con «Examinar…»."));
         return;
     }
     if (m_settings) {

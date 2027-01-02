@@ -1,11 +1,17 @@
 #include "ui/UiTheme.h"
 
+#include <QHash>
+#include "app/I18n.h"
+#include <QMenu>
+#include <QTranslator>
 #include <QAbstractButton>
 #include <QApplication>
 #include <QComboBox>
 #include <QEvent>
 #include <QFontDatabase>
 #include <QFontInfo>
+#include <QGuiApplication>
+#include <QStyleHints>
 #include <QPalette>
 #include <QStyle>
 #include <QStyleFactory>
@@ -46,6 +52,17 @@ protected:
 
     bool eventFilter(QObject *obj, QEvent *event) override
     {
+        // Los menus (tambien el de clic derecho) llevan esquinas redondeadas,
+        // que piden fondo transparente, y la letra normal aunque salgan de un
+        // campo con letra grande.
+        if (event->type() == QEvent::Polish) {
+            if (auto *menu = qobject_cast<QMenu *>(obj)) {
+                menu->setWindowFlag(Qt::FramelessWindowHint);
+                menu->setWindowFlag(Qt::NoDropShadowWindowHint);
+                menu->setAttribute(Qt::WA_TranslucentBackground);
+                menu->setFont(QApplication::font());
+            }
+        }
         switch (event->type()) {
         case QEvent::Polish:
         case QEvent::EnabledChange:
@@ -119,8 +136,59 @@ QColor accentTextColor()
     return dark ? QColor(0x7D, 0xB3, 0xF5) : QColor(0x1D, 0x4E, 0xD8);
 }
 
+// Textos que pone el propio Qt (menu de copiar y pegar, botones de los
+// dialogos): pasan por los mismos CSV que el resto, sin depender de que el
+// equipo o el paquete traigan las traducciones de Qt.
+class QtStandardTexts : public QTranslator {
+public:
+    using QTranslator::QTranslator;
+    bool isEmpty() const override { return false; }
+    QString translate(const char *context, const char *source, const char *, int) const override
+    {
+        static const QHash<QByteArray, const char *> texts = {
+            { "&Undo", I18n::mark("&Deshacer") },
+            { "&Redo", I18n::mark("&Rehacer") },
+            { "Cu&t", I18n::mark("Cor&tar") },
+            { "&Copy", I18n::mark("&Copiar") },
+            { "&Paste", I18n::mark("&Pegar") },
+            { "Delete", I18n::mark("Eliminar") },
+            { "Select All", I18n::mark("Seleccionar todo") },
+            { "&Select All", I18n::mark("&Seleccionar todo") },
+            { "Copy &Link Location", I18n::mark("Copiar &enlace") },
+            { "&Step up", I18n::mark("&Aumentar") },
+            { "Step &down", I18n::mark("Dis&minuir") },
+            { "OK", I18n::mark("Aceptar") },
+            { "Cancel", I18n::mark("Cancelar") },
+            { "Close", I18n::mark("Cerrar") },
+            { "Save", I18n::mark("Guardar") },
+            { "Save All", I18n::mark("Guardar todo") },
+            { "Open", I18n::mark("Abrir") },
+            { "&Yes", I18n::mark("&Sí") },
+            { "Yes to &All", I18n::mark("Sí a &todo") },
+            { "&No", I18n::mark("&No") },
+            { "N&o to All", I18n::mark("N&o a todo") },
+            { "Abort", I18n::mark("Interrumpir") },
+            { "Retry", I18n::mark("Reintentar") },
+            { "Ignore", I18n::mark("Ignorar") },
+            { "Discard", I18n::mark("Descartar") },
+            { "Help", I18n::mark("Ayuda") },
+            { "Apply", I18n::mark("Aplicar") },
+            { "Reset", I18n::mark("Restablecer") },
+            { "Restore Defaults", I18n::mark("Restaurar valores") }
+        };
+        static const QList<QByteArray> contexts = { "QLineEdit", "QWidgetTextControl",
+                                                    "QAbstractSpinBox", "QPlatformTheme" };
+        const char *spanish = contexts.contains(context) ? texts.value(source) : nullptr;
+        return spanish ? I18n::t(spanish) : QString();
+    }
+};
+
 void install()
 {
+    static bool translated = false;
+    if (!translated) {
+        translated = QApplication::installTranslator(new QtStandardTexts(qApp));
+    }
     if (!qApp)
         return;
     if (!qApp->property("_mmThemeInstalled").toBool()) {
@@ -129,6 +197,15 @@ void install()
         qApp->setProperty("_mmThemeInstalled", true);
     }
     prepareBaseFont();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    // Al cambiar el sistema entre claro y oscuro se rehacen paleta y estilos.
+    // En cola, para que Qt ya haya cambiado su propia paleta.
+    if (!qApp->property("_mmSchemeConnected").toBool()) {
+        QObject::connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, qApp,
+                         [] { applyAppearance(g_fontScale, g_iconScale); }, Qt::QueuedConnection);
+        qApp->setProperty("_mmSchemeConnected", true);
+    }
+#endif
     if (!qApp->property("_mmHandCursorInstalled").toBool()) {
         qApp->installEventFilter(new HandCursorFilter(qApp));
         qApp->setProperty("_mmHandCursorInstalled", true);
@@ -182,10 +259,30 @@ void applyAppearance(int fontScale, int iconScale)
     const QString link = accentTextColor().name();
 
     const QString shapes = QStringLiteral(
-        "QToolButton[outlined=\"true\"] { border: 1px solid %1; border-radius: 8px; }"
-        "QToolButton[outlined=\"true\"]:hover { background-color: rgba(128,128,128,0.15); }"
+        // La barra usa la misma pildora que los filtros de la lista.
+        "QToolBar#mainToolBar QToolButton { border: 1px solid %1; border-radius: 13px;"
+        "  padding: 4px 3px; margin: 0 3px; background: transparent; }"
+        "QToolBar#mainToolBar QToolButton:hover { background-color: rgba(128,128,128,0.15); }"
+        "QToolBar#mainToolBar QToolButton:pressed { background-color: rgba(128,128,128,0.28); }"
+        "QToolBar#mainToolBar QToolButton[accent=\"true\"] { border-color: transparent;"
+        "  background-color: %3; padding-right: 20px; }"
+        // La flecha de «Romaji», separada del borde de la pildora.
+        "QToolBar#mainToolBar QToolButton[accent=\"true\"]::menu-button { border: none;"
+        "  background: transparent; width: 16px; subcontrol-origin: border;"
+        "  subcontrol-position: center right; right: 6px; }"
         "QToolButton#addButton::menu-indicator { image: none; }"
+        // Menus: misma caja redondeada y mismo tinte que la lista.
+        "QMenu { background-color: %4; border: 1px solid %1; border-radius: 10px; padding: 4px; }"
+        "QMenu::item { padding: 6px 24px 6px 26px; border-radius: 6px; background: transparent; }"
+        "QMenu::item:selected { background-color: rgba(59,130,246,0.22); }"
+        "QMenu::item:disabled { color: %5; background: transparent; }"
+        "QMenu::separator { height: 1px; background: %1; margin: 4px 8px; }"
+        "QMenu::icon, QMenu::indicator { left: 7px; }"
         "QToolButton[chip=\"true\"] { border: 1px solid %1; border-radius: 11px; padding: 3px 10px; }"
+        // «Ordenar» es una pildora mas, sin la flecha de menu.
+        "QToolButton#sortButton::menu-indicator { image: none; }"
+        "QToolButton#sortButton { padding: 3px 3px; }"
+        "QToolButton#sortButton:hover { background-color: rgba(128,128,128,0.15); }"
         "QToolButton[chip=\"true\"]:checked { background-color: rgba(128,128,128,0.22); border-color: transparent; }"
         "QLineEdit#trackSearch { border: 1px solid %1; border-radius: 8px; padding: 6px 4px; }"
         "QLineEdit#trackSearch:focus { border-color: #3B82F6; }"
@@ -194,6 +291,22 @@ void applyAppearance(int fontScale, int iconScale)
         "TrackEditorWidget QPlainTextEdit { border: 1px solid %1; border-radius: 8px; padding: 2px; }"
         "TrackEditorWidget QPlainTextEdit:focus { border-color: #3B82F6; }"
         "QFrame#numberBox { border: 1px solid %1; border-radius: 8px; }"
+        // Botones al pie de los dialogos: misma forma que el resto de la app.
+        "QDialogButtonBox QPushButton { border: 1px solid %1; border-radius: 8px;"
+        "  padding: 5px 14px; min-width: 76px; background: transparent; }"
+        "QDialogButtonBox QPushButton:hover { background-color: rgba(128,128,128,0.15); }"
+        "QDialogButtonBox QPushButton:focus { border-color: #3B82F6; }"
+        "QMessageBox#unsavedDialog QLabel#qt_msgbox_label { font-weight: 600; min-width: 340px; }"
+        "QFrame#numberDivider { background-color: %1; border: none; }"
+        "TrackEditorWidget QLineEdit[header=\"true\"] { border-color: transparent; background: transparent; padding: 1px 6px; }"
+        "TrackEditorWidget QLineEdit[header=\"true\"]:hover { border-color: %1; }"
+        "TrackEditorWidget QLineEdit[header=\"true\"]:focus { border-color: #3B82F6; }"
+        "QToolButton#coverEdit { background-color: rgba(0,0,0,0.6); border: none; border-radius: 8px; }"
+        "QToolButton#coverEdit:hover { background-color: #2563EB; }"
+        "QToolButton#coverEdit::menu-indicator { image: none; }"
+        "TrackEditorWidget QToolButton[stepper=\"true\"] { border: none; background: transparent;"
+        "  padding: 0; border-radius: 3px; }"
+        "TrackEditorWidget QToolButton[stepper=\"true\"]:hover { background-color: rgba(128,128,128,0.2); }"
         "TrackEditorWidget QFrame#numberBox QSpinBox { border: none; background: transparent; padding: 4px 0; }"
         "TrackEditorWidget QToolButton[objectName=\"convertButton\"] { color: %2; border: none; }"
         "TrackEditorWidget QPushButton[link=\"true\"] { border: none; background: transparent; color: %2; padding: 2px 0; }"
@@ -206,12 +319,12 @@ void applyAppearance(int fontScale, int iconScale)
         "QTabWidget#editorTabs QTabBar::tab { background: transparent; border: none;"
         "  border-bottom: 2px solid transparent; padding: 6px 2px; margin-right: 18px; }"
         "QTabWidget#editorTabs QTabBar::tab:selected { border-bottom-color: #3B82F6; font-weight: 600; }")
-        .arg(line, link);
+        .arg(line, link, tint, palette.color(QPalette::Base).name(),
+             palette.color(QPalette::Disabled, QPalette::Text).name());
 
     qApp->setStyleSheet(QStringLiteral(
         "QLabel[muted=\"true\"] { color: %1; }"
-        "QToolBar#mainToolBar { spacing: 2px; padding: 4px 6px; }"
-        "QToolBar#mainToolBar QToolButton { padding: 5px 7px; }"
+        "QToolBar#mainToolBar { spacing: 0; padding: 6px 7px; }"
         "QToolButton[accent=\"true\"] {"
         "  background-color: %2; color: %3; border: none; border-radius: 8px; font-weight: 600;"
         "  padding-right: 20px;"
@@ -220,7 +333,7 @@ void applyAppearance(int fontScale, int iconScale)
         "QToolButton[accent=\"true\"]:disabled { background-color: transparent; color: %1; }"
         "QPushButton[accent=\"true\"] {"
         "  background-color: #2563EB; color: #FFFFFF;"
-        "  border: 1px solid #1D4ED8; border-radius: 4px; padding: 5px 14px; font-weight: 600;"
+        "  border: 1px solid #1D4ED8; border-radius: 8px; padding: 5px 14px; font-weight: 600;"
         "}"
         "QPushButton[accent=\"true\"]:hover { background-color: #1D4ED8; }"
         "QPushButton[accent=\"true\"]:pressed { background-color: #1E40AF; }"
@@ -263,7 +376,7 @@ QString primaryFontFamily()
 
 QSize scaledCoverSize()
 {
-    const int side = qBound(72, qRound(84.0 * g_iconScale / 100.0), 140);
+    const int side = qBound(150, qRound(180.0 * g_iconScale / 100.0), 260);
     return QSize(side, side);
 }
 

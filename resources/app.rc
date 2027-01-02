@@ -16,7 +16,7 @@ BEGIN
         BLOCK "040a04b0"
         BEGIN
             VALUE "CompanyName", "MetaMusic Editor"
-            VALUE "FileDescription", "Editor de etiquetas de audio con conversion de kanji a romaji"
+            VALUE "FileDescription", "MetaMusic Editor"
             VALUE "FileVersion", "2.0.0"
             VALUE "InternalName", "MetaMusicEditor"
             VALUE "LegalCopyright", "GPL-3.0-or-later"

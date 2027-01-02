@@ -19,10 +19,10 @@
 #include <QPen>
 #include <QPixmap>
 #include <QPlainTextEdit>
-#include <QPushButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <QDate>
 #include <QTabWidget>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -30,6 +30,7 @@
 #include <memory>
 
 #include "translit/ArtistCredits.h"
+#include "app/I18n.h"
 #include "translit/JapaneseDetector.h"
 #include "ui/UiIcons.h"
 #include "ui/UiTheme.h"
@@ -71,15 +72,22 @@ QIcon makeUndoIcon(int px, const QColor &color)
     return QIcon(pm);
 }
 
+void releaseSpaceWhenHidden(QWidget *widget)
+{
+    QSizePolicy policy = widget->sizePolicy();
+    policy.setRetainSizeWhenHidden(false);
+    widget->setSizePolicy(policy);
+}
+
 QString fieldPlaceholder(Field field)
 {
     switch (field) {
-    case Field::Title:       return QStringLiteral("Título de la pista (texto libre Unicode)");
-    case Field::Artist:      return QStringLiteral("Artista (texto libre Unicode)");
-    case Field::Album:       return QStringLiteral("Álbum (texto libre Unicode)");
-    case Field::AlbumArtist: return QStringLiteral("Artista del álbum (texto libre Unicode)");
-    case Field::Composer:    return QStringLiteral("Compositor (texto libre Unicode)");
-    case Field::Genre:       return QStringLiteral("Género (texto libre Unicode)");
+    case Field::Title:       return I18n::t("Título de la pista (texto libre Unicode)");
+    case Field::Artist:      return I18n::t("Artista (texto libre Unicode)");
+    case Field::Album:       return I18n::t("Álbum (texto libre Unicode)");
+    case Field::AlbumArtist: return I18n::t("Artista del álbum (texto libre Unicode)");
+    case Field::Composer:    return I18n::t("Compositor (texto libre Unicode)");
+    case Field::Genre:       return I18n::t("Género (texto libre Unicode)");
     default:                 return QString();
     }
 }
@@ -95,20 +103,21 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
     auto *topRow = new QHBoxLayout;
     m_positionLabel = new QLabel(this);
     m_positionLabel->setProperty("muted", true);
-    m_positionLabel->setToolTip(QStringLiteral("Ctrl+Tab / Ctrl+Shift+Tab para cambiar de pista"));
+    m_positionLabel->setToolTip(I18n::t("Ctrl+Tab / Shift+Tab para cambiar de pista"));
     m_positionLabel->setVisible(false);
     m_helpButton = new QToolButton(this);
     m_helpButton->setObjectName(QStringLiteral("editorHelpButton"));
     m_helpButton->setText(QStringLiteral("?"));
-    m_helpButton->setToolTip(QStringLiteral("Formatos compatibles y ayuda sobre los campos"));
+    m_helpButton->setToolTip(I18n::t("Formatos compatibles y ayuda sobre los campos"));
     m_helpButton->setAutoRaise(true);
     m_helpButton->setCursor(Qt::PointingHandCursor);
-    m_helpButton->setAccessibleName(QStringLiteral("Ayuda de formatos y campos"));
+    m_helpButton->setAccessibleName(I18n::t("Ayuda de formatos y campos"));
     connect(m_helpButton, &QToolButton::clicked, this, &TrackEditorWidget::showHelp);
     topRow->addWidget(m_positionLabel, 1);
     topRow->addWidget(m_helpButton, 0, Qt::AlignRight | Qt::AlignTop);
+    outer->addLayout(topRow);
 
-    m_hint = new QLabel(QStringLiteral("Selecciona una pista de la lista para editar sus etiquetas."));
+    m_hint = new QLabel(I18n::t("Selecciona una pista de la lista para editar sus etiquetas."));
     m_hint->setAlignment(Qt::AlignCenter);
     m_hint->setWordWrap(true);
     m_hint->setProperty("muted", true);
@@ -122,58 +131,50 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
     contentLayout->setContentsMargins(0, 0, 0, 0);
 
     // ---------------- Portada y datos principales ----------------
-    auto *header = new QHBoxLayout;
-    header->setSpacing(12);
+    // Portada grande y centrada, con el titulo, el artista y los datos debajo.
     m_coverPreview = new QLabel;
     m_coverPreview->setObjectName(QStringLiteral("coverPreview"));
     m_coverPreview->setAlignment(Qt::AlignCenter);
     m_coverPreview->setWordWrap(true);
     m_coverPreview->setProperty("muted", true);
-    m_coverPreview->setStyleSheet(QStringLiteral("border: 1px dashed #808080; border-radius: 8px;"));
-    m_coverPreview->setAccessibleName(QStringLiteral("Portada"));
+    m_coverPreview->setAccessibleName(I18n::t("Portada"));
     m_coverPreview->setCursor(Qt::PointingHandCursor);
-    m_coverPreview->setToolTip(QStringLiteral("Pulsa para elegir otra portada (JPG o PNG, hasta 20 MB)"));
+    m_coverPreview->setToolTip(I18n::t("Pulsa para elegir otra portada (JPG o PNG, hasta 20 MB)"));
     m_coverPreview->installEventFilter(this);
-    header->addWidget(m_coverPreview, 0, Qt::AlignLeft | Qt::AlignTop);
+    contentLayout->addWidget(m_coverPreview, 0, Qt::AlignHCenter);
+    contentLayout->addSpacing(8);
 
-    // Los datos ocupan todo el ancho que deja la portada.
-    auto *infoBox = new QWidget;
-    infoBox->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    auto *info = new QVBoxLayout(infoBox);
-    info->setContentsMargins(0, 0, 0, 0);
-    info->setSpacing(2);
-    info->addLayout(topRow);
-    // Las etiquetas vienen de archivos de terceros: siempre como texto plano.
-    m_headerTitle = new QLabel;
-    m_headerTitle->setObjectName(QStringLiteral("headerTitle"));
-    m_headerTitle->setStyleSheet(QStringLiteral("font-weight: 600;"));
+    // Lapiz en la esquina superior derecha de la portada, con sus acciones.
+    m_coverEdit = new QToolButton(m_coverPreview);
+    m_coverEdit->setObjectName(QStringLiteral("coverEdit"));
+    m_coverEdit->setIcon(UiIcons::icon(UiIcons::Glyph::Edit, QColor(Qt::white)));
+    m_coverEdit->setToolTip(I18n::t("Editar la portada"));
+    m_coverEdit->setAccessibleName(I18n::t("Editar la portada"));
+    m_coverEdit->setCursor(Qt::PointingHandCursor);
+    m_coverEdit->setPopupMode(QToolButton::InstantPopup);
+    auto *coverMenu = new QMenu(m_coverEdit);
+    QAction *coverLoad = coverMenu->addAction(I18n::t("Cargar portada…"));
+    coverLoad->setObjectName(QStringLiteral("coverLoad"));
+    connect(coverLoad, &QAction::triggered, this, &TrackEditorWidget::chooseCover);
+    m_coverClear = coverMenu->addAction(I18n::t("Quitar portada"));
+    m_coverClear->setObjectName(QStringLiteral("coverClear"));
+    m_coverRevert = coverMenu->addAction(I18n::t("Restaurar portada original"));
+    m_coverRevert->setObjectName(QStringLiteral("coverRevert"));
+    m_coverEdit->setMenu(coverMenu);
+
+    // Titulo y artista se editan aqui mismo.
+    addLineRow(contentLayout, Field::Title, true);
+    addLineRow(contentLayout, Field::Artist, true);
+    // El nombre del archivo viene de terceros: siempre como texto plano.
     m_headerFile = new QLabel;
     m_headerFile->setObjectName(QStringLiteral("headerFile"));
     m_headerFile->setProperty("muted", true);
-    for (QLabel *label : { m_headerTitle, m_headerFile }) {
-        label->setTextFormat(Qt::PlainText);
-        label->setWordWrap(true);
-        label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-        info->addWidget(label);
-    }
-    info->addStretch(1);
-    m_coverLoad = new QPushButton(QStringLiteral("Cargar portada…"));
-    m_coverClear = new QPushButton(QStringLiteral("Quitar"));
-    m_coverClear->setToolTip(QStringLiteral("Quitar la portada"));
-    m_coverRevert = new QPushButton(QStringLiteral("Restaurar"));
-    m_coverRevert->setObjectName(QStringLiteral("coverRevert"));
-    m_coverRevert->setToolTip(QStringLiteral("Recuperar la portada del archivo original"));
-    auto *coverActions = new QHBoxLayout;
-    coverActions->setSpacing(14);
-    for (QPushButton *button : { m_coverLoad, m_coverClear, m_coverRevert }) {
-        button->setProperty("link", true);
-        button->setCursor(Qt::PointingHandCursor);
-        coverActions->addWidget(button);
-    }
-    coverActions->addStretch(1);
-    info->addLayout(coverActions);
-    header->addWidget(infoBox, 1);
-    contentLayout->addLayout(header);
+    m_headerFile->setTextFormat(Qt::PlainText);
+    m_headerFile->setWordWrap(true);
+    m_headerFile->setAlignment(Qt::AlignHCenter);
+    m_headerFile->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    contentLayout->addWidget(m_headerFile);
+    contentLayout->addSpacing(6);
 
     m_tabs = new QTabWidget(m_content);
     m_tabs->setObjectName(QStringLiteral("editorTabs"));
@@ -184,16 +185,18 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
     auto *tagsPage = new QWidget;
     auto *tagsLayout = new QVBoxLayout(tagsPage);
     tagsLayout->setContentsMargins(0, 8, 0, 0);
-    tagsPage->setToolTip(QStringLiteral(
+    tagsPage->setToolTip(I18n::t(
         "Todos los campos de texto admiten Unicode (kanji, kana, romaji u otros idiomas). "
         "Año: 4 dígitos, p. ej. 2020. Pista y disco: número; el total va en su propio campo."));
     auto *fields = new QVBoxLayout;
     fields->setSpacing(2);
     tagsLayout->addLayout(fields);
-    m_tabs->addTab(tagsPage, QStringLiteral("Etiquetas"));
+    m_tabs->addTab(tagsPage, I18n::t("Etiquetas"));
 
-    for (Field f : kLineFields)
-        addLineRow(fields, f);
+    for (Field f : kLineFields) {
+        if (f != Field::Title && f != Field::Artist) // estan en la cabecera
+            addLineRow(fields, f);
+    }
 
     // Año, pista y disco en una fila, cada uno con su boton de deshacer.
     auto *numbers = new QHBoxLayout;
@@ -214,30 +217,66 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
         label->setBuddy(value);
         head->addWidget(label);
         head->addStretch(1);
-        head->addWidget(revert);
         column->addLayout(head);
         auto *box = new QFrame;
         box->setObjectName(QStringLiteral("numberBox"));
         auto *spins = new QHBoxLayout(box);
-        spins->setContentsMargins(8, 0, 8, 0);
+        spins->setContentsMargins(8, 0, 4, 0);
+        box->setMinimumHeight(34);
         spins->setSpacing(4);
-        spins->addWidget(value, 1);
+        // Cada numero lleva sus flechas al lado, una encima de otra.
+        const auto addSpin = [spins](QSpinBox *spin) {
+            spins->addWidget(spin, 1);
+            auto *arrows = new QVBoxLayout;
+            arrows->setSpacing(0);
+            arrows->addStretch(1);
+            for (const bool up : { true, false }) {
+                auto *step = new QToolButton;
+                step->setObjectName(up ? QStringLiteral("stepUp") : QStringLiteral("stepDown"));
+                step->setProperty("stepper", true);
+                step->setIcon(UiIcons::icon(up ? UiIcons::Glyph::ChevronUp : UiIcons::Glyph::ChevronDown));
+                step->setToolTip(up ? I18n::t("Aumentar") : I18n::t("Disminuir"));
+                step->setAccessibleName(step->toolTip());
+                step->setFocusPolicy(Qt::NoFocus); // con teclado ya valen las flechas
+                step->setAutoRepeat(true);         // mantener pulsado avanza seguido
+                QObject::connect(step, &QToolButton::clicked, spin, [spin, up] {
+                    // Un año vacio empieza por el actual, no por el 1.
+                    if (up && spin->value() == 0 && spin->maximum() == 9999)
+                        spin->setValue(QDate::currentDate().year());
+                    else
+                        spin->stepBy(up ? 1 : -1);
+                });
+                arrows->addWidget(step);
+            }
+            arrows->addStretch(1);
+            spins->addLayout(arrows);
+        };
+        addSpin(value);
         if (total) {
-            spins->addWidget(new QLabel(QStringLiteral("/")));
-            spins->addWidget(total, 1);
+            // Una linea de arriba abajo: son dos campos, numero y total.
+            auto *divider = new QFrame;
+            divider->setObjectName(QStringLiteral("numberDivider"));
+            divider->setFixedWidth(1);
+            spins->addSpacing(2);
+            spins->addWidget(divider);
+            spins->addSpacing(4);
+            addSpin(total);
         }
+        releaseSpaceWhenHidden(revert);
+        revert->setProperty("inField", true);
+        spins->addWidget(revert);
         column->addWidget(box);
         numbers->addLayout(column, total ? 3 : 2);
     };
 
-    m_year = makeSpin(9999, QStringLiteral("Año de 4 dígitos, p. ej. 2020. Deja 0 («—») si no se conoce."));
-    m_year->setAccessibleName(QStringLiteral("Año (4 dígitos)"));
-    m_track = makeSpin(999, QStringLiteral("Número de pista (1–999). El total va en el segundo campo."));
-    m_trackTotal = makeSpin(999, QStringLiteral("Total de pistas del álbum (1–999)."));
-    m_trackTotal->setAccessibleName(QStringLiteral("Total de pistas"));
-    m_disc = makeSpin(99, QStringLiteral("Número de disco (1–99). El total va en el segundo campo."));
-    m_discTotal = makeSpin(99, QStringLiteral("Total de discos del álbum."));
-    m_discTotal->setAccessibleName(QStringLiteral("Total de discos"));
+    m_year = makeSpin(9999, I18n::t("Año de 4 dígitos, p. ej. 2020. Deja 0 («—») si no se conoce."));
+    m_year->setAccessibleName(I18n::t("Año (4 dígitos)"));
+    m_track = makeSpin(999, I18n::t("Número de pista (1–999). El total va en el segundo campo."));
+    m_trackTotal = makeSpin(999, I18n::t("Total de pistas del álbum (1–999)."));
+    m_trackTotal->setAccessibleName(I18n::t("Total de pistas"));
+    m_disc = makeSpin(99, I18n::t("Número de disco (1–99). El total va en el segundo campo."));
+    m_discTotal = makeSpin(99, I18n::t("Total de discos del álbum."));
+    m_discTotal->setAccessibleName(I18n::t("Total de discos"));
     m_yearRevert = makeRevertButton(Field::Year);
     m_trackRevert = makeRevertButton(Field::Track);
     m_discRevert = makeRevertButton(Field::Disc);
@@ -263,7 +302,7 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
     auto *textPage = new QWidget;
     auto *textLayout = new QVBoxLayout(textPage);
     textLayout->setContentsMargins(0, 8, 0, 0);
-    m_tabs->addTab(textPage, QStringLiteral("Letra y comentario"));
+    m_tabs->addTab(textPage, I18n::t("Letra y comentario"));
     {
         auto *lbl = new QLabel(Fields::label(Field::Comment));
         m_commentEdit = new QPlainTextEdit;
@@ -271,20 +310,22 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
         m_commentEdit->setFixedHeight(54);
         m_commentEdit->setTabChangesFocus(true);
         m_commentEdit->setPlaceholderText(
-            QStringLiteral("Texto libre Unicode: kanji, kana, romaji u otros idiomas"));
-        m_commentEdit->setToolTip(QStringLiteral(
+            I18n::t("Texto libre Unicode: kanji, kana, romaji u otros idiomas"));
+        m_commentEdit->setToolTip(I18n::t(
             "Comentario en texto libre Unicode. Se guarda como COMM (MP3/WAV), COMMENT (FLAC/OGG/Opus) o ©cmt (M4A/MP4)."));
         m_commentConvert = makeSmallButton(QStringLiteral("あ→A"), QStringLiteral("convertButton"),
-                                           QStringLiteral("Convertir este campo a romaji"));
+                                           I18n::t("Convertir este campo a romaji"));
         m_commentRevert = makeRevertButton(Field::Comment);
-        auto *btns = makeButtonBox(m_commentConvert, m_commentRevert);
         lbl->setBuddy(m_commentEdit);
-        textLayout->addWidget(lbl);
+        // Los botones van al final de la fila de la etiqueta.
+        auto *head = new QHBoxLayout;
+        head->setSpacing(2);
+        head->addWidget(lbl);
+        head->addStretch(1);
+        head->addWidget(m_commentConvert);
+        head->addWidget(m_commentRevert);
+        textLayout->addLayout(head);
         textLayout->addWidget(m_commentEdit);
-        auto *btnRow = new QHBoxLayout;
-        btnRow->addStretch(1);
-        btnRow->addWidget(btns);
-        textLayout->addLayout(btnRow);
         connect(m_commentEdit, &QPlainTextEdit::textChanged, this, [this]() {
             if (m_loading || !m_hasTrack)
                 return;
@@ -306,27 +347,29 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
         m_lyricsEdit->setMinimumHeight(76);
         m_lyricsEdit->setTabChangesFocus(true);
         m_lyricsEdit->setPlaceholderText(
-            QStringLiteral("Letra en texto plano UTF-8, una línea por verso (cualquier idioma)"));
-        m_lyricsEdit->setToolTip(QStringLiteral(
+            I18n::t("Letra en texto plano UTF-8, una línea por verso (cualquier idioma)"));
+        m_lyricsEdit->setToolTip(I18n::t(
             "Letra en texto plano UTF-8, una línea por verso, sin etiquetas de tiempo LRC. "
             "Se guarda como USLT (MP3/WAV), LYRICS (FLAC/OGG/Opus) o ©lyr (M4A/MP4)."));
         lbl->setBuddy(m_lyricsEdit);
-        textLayout->addWidget(lbl);
-        textLayout->addWidget(m_lyricsEdit, 1);
         m_lyricsRevert = makeRevertButton(Field::Lyrics);
-        textLayout->addWidget(m_lyricsRevert, 0, Qt::AlignRight);
+        auto *head = new QHBoxLayout;
+        head->addWidget(lbl);
+        head->addStretch(1);
+        head->addWidget(m_lyricsRevert);
+        textLayout->addLayout(head);
+        textLayout->addWidget(m_lyricsEdit, 1);
         connect(m_lyricsEdit, &QPlainTextEdit::textChanged, this, [this]() {
             if (m_loading || !m_hasTrack)
                 return;
             emit fieldEdited(Field::Lyrics, m_lyricsEdit->toPlainText());
         });
     }
-    connect(m_coverLoad, &QPushButton::clicked, this, &TrackEditorWidget::chooseCover);
-    connect(m_coverRevert, &QPushButton::clicked, this, [this]() {
+    connect(m_coverRevert, &QAction::triggered, this, [this]() {
         if (m_hasTrack)
             emit revertCoverRequested();
     });
-    connect(m_coverClear, &QPushButton::clicked, this, [this]() {
+    connect(m_coverClear, &QAction::triggered, this, [this]() {
         if (m_hasTrack)
             emit coverCleared();
     });
@@ -363,11 +406,11 @@ QToolButton *TrackEditorWidget::makeRevertButton(Field field)
     QString tip;
     QString name = Fields::label(field);
     if (field == Field::Track) {
-        tip = QStringLiteral("Restaurar el número de pista y el total originales");
+        tip = I18n::t("Restaurar el número de pista y el total originales");
     } else if (field == Field::Disc) {
-        tip = QStringLiteral("Restaurar el número de disco y el total originales");
+        tip = I18n::t("Restaurar el número de disco y el total originales");
     } else {
-        tip = QStringLiteral("Restaurar el valor original de «%1»").arg(name);
+        tip = I18n::t("Restaurar el valor original de «%1»").arg(name);
     }
     QToolButton *button = makeSmallButton(QString(), QStringLiteral("revertButton"), tip);
     connect(button, &QToolButton::clicked, this, [this, field]() {
@@ -376,42 +419,43 @@ QToolButton *TrackEditorWidget::makeRevertButton(Field field)
     return button;
 }
 
-QWidget *TrackEditorWidget::makeButtonBox(QToolButton *convert, QToolButton *revert)
-{
-    auto *box = new QWidget;
-    auto *h = new QHBoxLayout(box);
-    h->setContentsMargins(0, 0, 0, 0);
-    h->setSpacing(2);
-    h->addWidget(convert);
-    h->addWidget(revert);
-    return box;
-}
-
-QLineEdit *TrackEditorWidget::addLineRow(QVBoxLayout *layout, Field field)
+QLineEdit *TrackEditorWidget::addLineRow(QVBoxLayout *layout, Field field, bool header)
 {
     auto *lbl = new QLabel(Fields::label(field));
     auto *edit = new QLineEdit;
     edit->setObjectName(QStringLiteral("edit_") + Fields::key(field));
-    edit->setClearButtonEnabled(true);
-    edit->setPlaceholderText(fieldPlaceholder(field));
-    edit->setToolTip(QStringLiteral("%1 — texto libre Unicode (kanji, kana, romaji u otros idiomas).")
+    edit->setClearButtonEnabled(!header);
+    edit->setPlaceholderText(header ? Fields::label(field) : fieldPlaceholder(field));
+    if (header) {
+        edit->setProperty("header", true);
+        edit->setAlignment(Qt::AlignHCenter);
+        edit->setAccessibleName(Fields::label(field));
+    }
+    edit->setToolTip(I18n::t("%1 — texto libre Unicode (kanji, kana, romaji u otros idiomas).")
                          .arg(Fields::label(field)));
     auto *convert = makeSmallButton(QStringLiteral("あ→A"), QStringLiteral("convertButton"),
-                                    QStringLiteral("Convertir este campo a romaji"));
+                                    I18n::t("Convertir este campo a romaji"));
     auto *revert = makeRevertButton(field);
     lbl->setBuddy(edit);
 
-    auto *head = new QHBoxLayout;
-    head->addWidget(lbl);
-    head->addStretch(1);
-    head->addWidget(revert);
-    layout->addLayout(head);
+    if (header) {
+        lbl->setParent(edit); // sin etiqueta visible: la posicion ya dice que es
+        lbl->hide();
+    } else {
+        layout->addWidget(lbl);
+    }
 
-    // «あ→A» va dentro del campo, a la izquierda del boton de borrar.
+    // «あ→A» y deshacer van dentro del campo, a la izquierda del boton de borrar.
+    // Ocultos no reservan sitio, para que el otro quede junto a la «x».
+    for (QToolButton *button : { convert, revert })
+        releaseSpaceWhenHidden(button);
     auto *inside = new QHBoxLayout(edit);
-    inside->setContentsMargins(0, 0, 30, 0);
+    inside->setContentsMargins(0, 0, header ? 6 : 30, 0);
+    inside->setSpacing(2);
     inside->addStretch(1);
     inside->addWidget(convert);
+    inside->addWidget(revert);
+    revert->setProperty("inField", true);
     layout->addWidget(edit);
 
     auto *previous = new QLabel;
@@ -421,7 +465,10 @@ QLineEdit *TrackEditorWidget::addLineRow(QVBoxLayout *layout, Field field)
     previous->setWordWrap(true);
     previous->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     previous->setVisible(false);
+    if (header)
+        previous->setAlignment(Qt::AlignHCenter);
     layout->addWidget(previous);
+    layout->addSpacing(header ? 0 : 6);
 
     m_lines.insert(static_cast<int>(field), LineControls{ edit, convert, revert, previous });
 
@@ -463,7 +510,7 @@ QMenu *TrackEditorWidget::artistMenu(Field field, int position)
         return menu;
 
     menu->addSeparator();
-    QAction *addName = menu->addAction(QStringLiteral("Añadir «%1» a Nombres").arg(name));
+    QAction *addName = menu->addAction(I18n::t("Añadir «%1» a Nombres").arg(name));
     addName->setObjectName(QStringLiteral("addNameAction"));
     connect(addName, &QAction::triggered, this, [this, name]() { emit addNameRequested(name); });
 
@@ -479,8 +526,8 @@ QMenu *TrackEditorWidget::artistMenu(Field field, int position)
     const QString romaji = hasJapanese(whole) ? QString() : whole;
 
     QAction *addCorrection = menu->addAction(
-        japanese.isEmpty() ? QStringLiteral("Añadir corrección (no hay texto japonés de este artista)")
-                           : QStringLiteral("Añadir corrección de «%1»…").arg(japanese));
+        japanese.isEmpty() ? I18n::t("Añadir corrección (no hay texto japonés de este artista)")
+                           : I18n::t("Añadir corrección de «%1»…").arg(japanese));
     addCorrection->setObjectName(QStringLiteral("addCorrectionAction"));
     addCorrection->setEnabled(!japanese.isEmpty());
     connect(addCorrection, &QAction::triggered, this,
@@ -499,10 +546,14 @@ bool TrackEditorWidget::isConvertibleField(Field field) const
 
 void TrackEditorWidget::applyAppearance()
 {
-    // Portada: 84 px al 100 % de la escala de iconos (72..140).
+    // Portada: 180 px al 100 % de la escala de iconos (150..260).
     const QSize coverSize = UiTheme::scaledCoverSize();
     if (m_coverPreview->size() != coverSize)
         m_coverPreview->setFixedSize(coverSize);
+    const int pencil = qRound(30.0 * UiTheme::iconScale() / 100.0);
+    m_coverEdit->setFixedSize(pencil, pencil);
+    m_coverEdit->setIconSize(QSize(pencil * 6 / 10, pencil * 6 / 10));
+    m_coverEdit->move(coverSize.width() - pencil - 8, 8);
     renderCover();
 
     // Botones de icono (あ→A, deshacer, ?): escalan con fuente e iconos.
@@ -526,9 +577,14 @@ void TrackEditorWidget::applyAppearance()
         b->setFont(iconFont);
         b->setFixedHeight(buttonHeight);
         if (b->objectName() == QLatin1String("revertButton")) {
-            b->setIcon(makeUndoIcon(iconPx, iconColor));
-            b->setIconSize(QSize(iconPx, iconPx));
-            b->setMinimumWidth(buttonHeight);
+            // Dentro de un campo el boton va a la altura de la «x» de borrar.
+            const bool inside = b->property("inField").toBool();
+            const int size = inside ? qMax(12, qRound(13.0 * factor)) : iconPx;
+            const int side = inside ? size + 8 : buttonHeight;
+            b->setIcon(makeUndoIcon(size, iconColor));
+            b->setIconSize(QSize(size, size));
+            b->setFixedHeight(side);
+            b->setMinimumWidth(side);
         } else {
             b->setMinimumWidth(buttonHeight + 2);
         }
@@ -539,6 +595,13 @@ void TrackEditorWidget::applyAppearance()
     styleIconButton(m_yearRevert);
     styleIconButton(m_trackRevert);
     styleIconButton(m_discRevert);
+    const int stepSide = qRound(14.0 * factor);
+    for (QToolButton *step : findChildren<QToolButton *>()) {
+        if (step->property("stepper").toBool()) {
+            step->setFixedSize(stepSide + 6, stepSide);
+            step->setIconSize(QSize(stepSide - 2, stepSide - 2));
+        }
+    }
     for (auto it = m_lines.constBegin(); it != m_lines.constEnd(); ++it) {
         styleIconButton(it.value().convert);
         styleIconButton(it.value().revert);
@@ -547,6 +610,19 @@ void TrackEditorWidget::applyAppearance()
         m_helpButton->setFont(iconFont);
         m_helpButton->setFixedSize(buttonHeight, buttonHeight);
     }
+
+    QFont titleFont = QApplication::font();
+    titleFont.setBold(true);
+    if (titleFont.pointSizeF() > 0.0)
+        titleFont.setPointSizeF(titleFont.pointSizeF() * 1.5);
+    if (QLineEdit *title = m_lines.value(static_cast<int>(Field::Title)).edit)
+        title->setFont(titleFont);
+    // El artista, algo menor que el titulo pero mayor que el resto.
+    QFont artistFont = QApplication::font();
+    if (artistFont.pointSizeF() > 0.0)
+        artistFont.setPointSizeF(artistFont.pointSizeF() * 1.22);
+    if (QLineEdit *artist = m_lines.value(static_cast<int>(Field::Artist)).edit)
+        artist->setFont(artistFont);
 
     // Alturas de los textos multilinea proporcionales a la escala de fuente.
     const int lineH = QFontMetrics(QApplication::font()).lineSpacing();
@@ -564,21 +640,34 @@ void TrackEditorWidget::updateButtons(const Track &track)
     for (auto it = m_lines.constBegin(); it != m_lines.constEnd(); ++it) {
         const bool japanese = m_hasTrack && hasJapanese(it.value().edit->text());
         it.value().convert->setVisible(japanese);
-        it.value().edit->setTextMargins(0, 0, japanese ? it.value().convert->sizeHint().width() : 0, 0);
         const Field field = static_cast<Field>(it.key());
         const bool fieldChanged = changed(field);
         it.value().revert->setVisible(fieldChanged);
+        // El texto no pasa por debajo de los botones visibles.
+        int buttons = japanese ? it.value().convert->sizeHint().width() : 0;
+        if (fieldChanged)
+            buttons += qMax(it.value().revert->minimumWidth(), it.value().revert->sizeHint().width()) + 2;
+        // En la cabecera el margen es igual a ambos lados para no descentrar.
+        const bool centered = it.value().edit->property("header").toBool();
+        it.value().edit->setTextMargins(centered ? buttons : 0, 0, buttons, 0);
         const QString before = fieldChanged ? Fields::text(track.original, field) : QString();
-        it.value().previous->setText(before.isEmpty() ? QStringLiteral("Antes: (vacío)")
-                                                      : QStringLiteral("Antes: %1").arg(before));
+        it.value().previous->setText(before.isEmpty() ? I18n::t("Antes: (vacío)")
+                                                      : I18n::t("Antes: %1").arg(before));
         it.value().previous->setVisible(fieldChanged);
     }
-    m_headerTitle->setText(m_hasTrack ? track.current.title : QString());
-    m_headerFile->setText(m_hasTrack ? QFileInfo(track.filePath).fileName() : QString());
+    QStringList details;
+    if (m_hasTrack) {
+        if (track.durationMs > 0) {
+            const int seconds = (track.durationMs + 500) / 1000;
+            details << QStringLiteral("%1:%2").arg(seconds / 60).arg(seconds % 60, 2, 10, QLatin1Char('0'));
+        }
+        details << QFileInfo(track.filePath).fileName();
+    }
+    m_headerFile->setText(details.join(QStringLiteral(" · ")));
     // Un punto avisa de cambios en la pestaña que no se esta viendo.
     const bool textChanged = changed(Field::Comment) || changed(Field::Lyrics);
-    m_tabs->setTabText(1, textChanged ? QStringLiteral("Letra y comentario •")
-                                      : QStringLiteral("Letra y comentario"));
+    m_tabs->setTabText(1, textChanged ? I18n::t("Letra y comentario •")
+                                      : I18n::t("Letra y comentario"));
     m_commentConvert->setVisible(m_hasTrack && hasJapanese(m_commentEdit->toPlainText()));
     m_commentRevert->setVisible(changed(Field::Comment));
     m_lyricsRevert->setVisible(changed(Field::Lyrics));
@@ -596,7 +685,7 @@ void TrackEditorWidget::setTrack(const Track *track, int index, int total)
     m_content->setEnabled(m_hasTrack);
     m_hint->setVisible(!m_hasTrack);
     if (m_hasTrack && index >= 0 && total > 0) {
-        m_positionLabel->setText(QStringLiteral("Pista %1 de %2")
+        m_positionLabel->setText(I18n::t("Pista %1 de %2")
                                      .arg(index + 1).arg(total));
         m_positionLabel->setVisible(true);
     } else {
@@ -711,37 +800,51 @@ void TrackEditorWidget::setCoverLoading()
 
 void TrackEditorWidget::renderCover()
 {
+    // El borde discontinuo invita a elegir imagen; con portada sobra.
+    const bool picture = !m_coverLoading && m_coverHasCover && !m_coverImage.isNull();
+    m_coverPreview->setStyleSheet(picture ? QString()
+                                          : QStringLiteral("border: 1px dashed #808080; border-radius: 12px;"));
     if (m_coverLoading) {
         m_coverPreview->setPixmap(QPixmap());
-        m_coverPreview->setText(QStringLiteral("Cargando…"));
+        m_coverPreview->setText(I18n::t("Cargando…"));
         m_coverClear->setEnabled(false);
         return;
     }
     if (!m_coverHasCover) {
         m_coverPreview->setText(QString());
         const QColor color = QApplication::palette().color(QPalette::Disabled, QPalette::WindowText);
-        m_coverPreview->setPixmap(UiIcons::icon(UiIcons::Glyph::PhotoAdd, color).pixmap(30, 30));
+        m_coverPreview->setPixmap(UiIcons::icon(UiIcons::Glyph::PhotoAdd, color).pixmap(44, 44));
         m_coverClear->setEnabled(false);
         return;
     }
     if (m_coverImage.isNull()) {
         m_coverPreview->setPixmap(QPixmap());
-        m_coverPreview->setText(QStringLiteral("Portada\n(no previsualizable)"));
+        m_coverPreview->setText(I18n::t("Portada\n(no previsualizable)"));
         m_coverClear->setEnabled(m_hasTrack);
         return;
     }
     const QPixmap pm = QPixmap::fromImage(m_coverImage.scaled(
         m_coverPreview->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
     m_coverPreview->setText(QString());
-    m_coverPreview->setPixmap(pm);
+    QPixmap rounded(pm.size());
+    rounded.fill(Qt::transparent);
+    {
+        QPainter painter(&rounded);
+        painter.setRenderHint(QPainter::Antialiasing);
+        QPainterPath clip;
+        clip.addRoundedRect(QRectF(rounded.rect()), 12, 12);
+        painter.setClipPath(clip);
+        painter.drawPixmap(0, 0, pm);
+    }
+    m_coverPreview->setPixmap(rounded);
     m_coverClear->setEnabled(m_hasTrack);
 }
 
 void TrackEditorWidget::showHelp()
 {
     QMessageBox::information(
-        this, QStringLiteral("Formatos y ayuda de campos"),
-        QStringLiteral(
+        this, I18n::t("Formatos y ayuda de campos"),
+        I18n::t(
             "Formatos de audio compatibles:\n"
             "• MP3 (.mp3): etiquetas ID3v2.3 (UTF-16; se respeta 2.4 si el archivo ya lo usa)\n"
             "• FLAC (.flac): Vorbis comments\n"
@@ -775,25 +878,25 @@ bool TrackEditorWidget::eventFilter(QObject *watched, QEvent *event)
 void TrackEditorWidget::chooseCover()
 {
     const QString path = QFileDialog::getOpenFileName(
-        this, QStringLiteral("Elegir imagen de portada"), QString(),
-        QStringLiteral("Imágenes (*.jpg *.jpeg *.png)"));
+        this, I18n::t("Elegir imagen de portada"), QString(),
+        I18n::t("Imágenes (*.jpg *.jpeg *.png)"));
     if (path.isEmpty())
         return;
     QFile f(path);
     const QFileInfo fi(path);
     if (fi.size() > kMaxCoverBytes) {
-        QMessageBox::warning(this, QStringLiteral("Portada"),
-                             QStringLiteral("La imagen es demasiado grande (máximo 20 MB)."));
+        QMessageBox::warning(this, I18n::t("Portada"),
+                             I18n::t("La imagen es demasiado grande (máximo 20 MB)."));
         return;
     }
     if (!f.open(QIODevice::ReadOnly)) {
-        QMessageBox::warning(this, QStringLiteral("Portada"),
-                             QStringLiteral("No se pudo leer la imagen."));
+        QMessageBox::warning(this, I18n::t("Portada"),
+                             I18n::t("No se pudo leer la imagen."));
         return;
     }
     const QByteArray data = f.readAll();
     if (data.isEmpty()) {
-        QMessageBox::warning(this, QStringLiteral("Portada"), QStringLiteral("La imagen está vacía."));
+        QMessageBox::warning(this, I18n::t("Portada"), I18n::t("La imagen está vacía."));
         return;
     }
     const QString suffix = fi.suffix().toLower();

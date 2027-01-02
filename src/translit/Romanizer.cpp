@@ -11,6 +11,7 @@
 #include <algorithm>
 
 #include "translit/JapaneseDetector.h"
+#include "app/I18n.h"
 #include "translit/KanaToRomaji.h"
 
 namespace {
@@ -132,7 +133,7 @@ bool Romanizer::init(const QString &dictionaryDir, QString *error)
     const QDir dir(dictionaryDir);
     if (dictionaryDir.isEmpty() || !QFileInfo::exists(dir.filePath(QStringLiteral("sys.dic")))) {
         if (error)
-            *error = QStringLiteral("No se encontró el diccionario de MeCab en «%1» (falta sys.dic).")
+            *error = I18n::t("No se encontró el diccionario de MeCab en «%1» (falta sys.dic).")
                          .arg(dictionaryDir);
         return false;
     }
@@ -161,7 +162,7 @@ bool Romanizer::init(const QString &dictionaryDir, QString *error)
     m_tagger = MeCab::Tagger::create(5, argv);
     if (!m_tagger) {
         if (error)
-            *error = QStringLiteral("MeCab no pudo cargar el diccionario de «%1».").arg(dictionaryDir);
+            *error = I18n::t("MeCab no pudo cargar el diccionario de «%1».").arg(dictionaryDir);
         return false;
     }
     m_dictDir = QDir::cleanPath(dictionaryDir);

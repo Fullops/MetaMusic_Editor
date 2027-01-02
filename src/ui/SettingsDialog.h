@@ -95,6 +95,7 @@ private:
     int m_iconScale = 100;
 
     // General
+    QComboBox *m_language = nullptr;
     QCheckBox *m_confirmRemove = nullptr;
     QCheckBox *m_autoSave = nullptr;
 

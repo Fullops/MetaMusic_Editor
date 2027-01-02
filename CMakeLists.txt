@@ -66,6 +66,7 @@ set(MM_SOURCES
     src/translit/RomanizationChain.cpp
     src/app/AppPaths.cpp
     src/app/Settings.cpp
+    src/app/LanguageController.cpp
     src/app/ConfigTransfer.cpp
     src/musicbrainz/MusicBrainzTypes.cpp
     src/musicbrainz/MusicBrainzParser.cpp
@@ -114,6 +115,8 @@ set(MM_HEADERS
     src/translit/Pause.h
     src/app/AppPaths.h
     src/app/Settings.h
+    src/app/I18n.h
+    src/app/LanguageController.h
     src/app/ConfigTransfer.h
     src/musicbrainz/MusicBrainzTypes.h
     src/musicbrainz/MusicBrainzParser.h
@@ -145,6 +148,10 @@ set(MM_HEADERS
 )
 
 add_library(mm STATIC ${MM_SOURCES} ${MM_HEADERS})
+
+# Un CSV por idioma; basta con dejarlo en la carpeta para que se incluya.
+file(GLOB MM_LANGUAGES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/resources/i18n/*.csv")
+qt_add_resources(mm mm_i18n PREFIX "/i18n" BASE "resources/i18n" FILES ${MM_LANGUAGES})
 
 target_include_directories(mm PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(mm PUBLIC Qt6::Widgets Qt6::Network TagLib::TagLib MeCab::MeCab)
@@ -226,7 +233,8 @@ if(BUILD_TESTING)
             add_executable(mm_gui_tests tests/tst_gui.cpp)
             target_link_libraries(mm_gui_tests PRIVATE mm Qt6::Test)
             target_compile_definitions(mm_gui_tests PRIVATE
-                MM_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
+                MM_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data"
+                MM_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
             add_test(NAME mm_gui_tests COMMAND mm_gui_tests)
             set_tests_properties(mm_gui_tests PROPERTIES
                 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

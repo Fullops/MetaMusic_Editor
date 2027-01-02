@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <numeric>
 
+#include "app/I18n.h"
+
 TrackTableModel::TrackTableModel(QList<Track> *tracks, QObject *parent)
     : QAbstractTableModel(parent), m_tracks(tracks)
 {
@@ -29,17 +31,17 @@ QString TrackTableModel::statusText(const Track &t)
     const bool jp = t.hasJapaneseInConvertible();
     if (t.isModified()) {
         if (jp)
-            return QStringLiteral("あ Japonés");
+            return I18n::t("あ Japonés");
         if (t.converted)
-            return QStringLiteral("Convertido");
-        return QStringLiteral("Modificado");
+            return I18n::t("Convertido");
+        return I18n::t("Modificado");
     }
     if (t.savedOnce)
-        return QStringLiteral("Guardado");
+        return I18n::t("Guardado");
     if (jp)
-        return QStringLiteral("あ Japonés");
+        return I18n::t("あ Japonés");
     if (t.converted)
-        return QStringLiteral("Convertido");
+        return I18n::t("Convertido");
     return QStringLiteral("—");
 }
 
@@ -62,14 +64,14 @@ QVariant TrackTableModel::data(const QModelIndex &index, int role) const
 
     case Qt::ToolTipRole: {
         QString tip = t.filePath;
-        tip += QStringLiteral("\nEstado: ") + statusText(t);
+        tip += I18n::t("\nEstado: ") + statusText(t);
         if (!t.original.title.isEmpty() || !t.original.artist.isEmpty()) {
             const QStringList changed = changedFieldLabels(t.original, t.current, true, t.coverDirty);
             if (!changed.isEmpty())
-                tip += QStringLiteral("\nCambios sin guardar: ") + changed.join(QStringLiteral(", "));
+                tip += I18n::t("\nCambios sin guardar: ") + changed.join(QStringLiteral(", "));
         }
         if (!t.warnings.isEmpty())
-            tip += QStringLiteral("\nAvisos: ") + t.warnings.join(QStringLiteral(", "));
+            tip += I18n::t("\nAvisos: ") + t.warnings.join(QStringLiteral(", "));
         return tip;
     }
 
@@ -103,23 +105,24 @@ QVariant TrackTableModel::headerData(int section, Qt::Orientation orientation, i
     if (orientation != Qt::Horizontal || role != Qt::DisplayRole)
         return {};
     switch (section) {
-    case ColState:  return QStringLiteral("Estado");
-    case ColFile:   return QStringLiteral("Archivo");
-    case ColTitle:  return QStringLiteral("Título");
-    case ColArtist: return QStringLiteral("Artista");
-    case ColAlbum:  return QStringLiteral("Álbum");
+    case ColState:  return I18n::t("Estado");
+    case ColFile:   return I18n::t("Archivo");
+    case ColTitle:  return I18n::t("Título");
+    case ColArtist: return I18n::t("Artista");
+    case ColAlbum:  return I18n::t("Álbum");
     default:        return {};
     }
 }
 
 void TrackTableModel::sort(int column, Qt::SortOrder order)
 {
-    if (!m_tracks || column < 0 || column >= ColCount || m_tracks->size() < 2)
+    // La columna -1 devuelve la lista al orden en que se cargo.
+    if (!m_tracks || column < -1 || column >= ColCount || m_tracks->size() < 2)
         return;
 
     QStringList keys;
     keys.reserve(m_tracks->size());
-    for (int row = 0; row < m_tracks->size(); ++row)
+    for (int row = 0; column >= 0 && row < m_tracks->size(); ++row)
         keys << data(index(row, column), Qt::DisplayRole).toString();
 
     QCollator collator;
@@ -128,9 +131,13 @@ void TrackTableModel::sort(int column, Qt::SortOrder order)
     QList<int> source(m_tracks->size()); // source[fila nueva] = fila anterior
     std::iota(source.begin(), source.end(), 0);
     std::stable_sort(source.begin(), source.end(), [&](int a, int b) {
+        if (column < 0)
+            return m_tracks->at(a).loadOrder < m_tracks->at(b).loadOrder;
         const int cmp = collator.compare(keys.at(a), keys.at(b));
         return order == Qt::AscendingOrder ? cmp < 0 : cmp > 0;
     });
+    if (column < 0 && std::is_sorted(source.cbegin(), source.cend()))
+        return; // ya esta en el orden de carga
 
     emit layoutAboutToBeChanged({}, QAbstractItemModel::VerticalSortHint);
     QList<Track> sorted;
@@ -157,9 +164,20 @@ void TrackTableModel::refreshRow(int row)
     emit dataChanged(index(row, 0), index(row, ColCount - 1));
 }
 
+void TrackTableModel::stampLoadOrder()
+{
+    if (!m_tracks)
+        return;
+    for (Track &t : *m_tracks) {
+        if (t.loadOrder == 0)
+            t.loadOrder = ++m_lastLoadOrder;
+    }
+}
+
 void TrackTableModel::refreshAll()
 {
     beginResetModel();
+    stampLoadOrder();
     endResetModel();
 }
 
@@ -171,6 +189,7 @@ void TrackTableModel::beginAppendRows(int first, int count)
 
 void TrackTableModel::endAppendRows()
 {
+    stampLoadOrder();
     endInsertRows();
 }
 

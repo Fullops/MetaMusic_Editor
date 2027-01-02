@@ -1,4 +1,5 @@
 #include "app/Settings.h"
+#include "app/LanguageController.h"
 
 #include <QDir>
 #include <QFile>
@@ -26,6 +27,9 @@ Settings Settings::load()
     s.confirmRemoveFromList = in.value(QStringLiteral("confirmRemoveFromList"), true).toBool();
     s.tableView = in.value(QStringLiteral("tableView"), false).toBool();
     s.autoSaveRecovery = in.value(QStringLiteral("autoSaveRecovery"), true).toBool();
+    s.language = in.value(QStringLiteral("language")).toString();
+    if (!LanguageController::isValidCode(s.language))
+        s.language.clear();
     in.endGroup();
 
     in.beginGroup(QStringLiteral("artists"));
@@ -115,6 +119,7 @@ void Settings::save() const
     out.setValue(QStringLiteral("confirmRemoveFromList"), confirmRemoveFromList);
     out.setValue(QStringLiteral("tableView"), tableView);
     out.setValue(QStringLiteral("autoSaveRecovery"), autoSaveRecovery);
+    out.setValue(QStringLiteral("language"), language);
     out.endGroup();
 
     out.beginGroup(QStringLiteral("artists"));

@@ -108,6 +108,7 @@ private:
         int modified = 0;
         int converted = 0;
         int mbUndo = 0;
+        int modifiedNoJp = 0; // modificadas a las que ya no les queda japones
     };
     enum RowFlag : quint8 {
         FlagWithJp = 0x01,
@@ -182,7 +183,6 @@ private:
     QLineEdit *m_trackSearch = nullptr;
     TrackEditorWidget *m_editor = nullptr;
     AdaptiveLayout *m_layout = nullptr;
-    QLabel *m_summaryLabel = nullptr;
     QAction *m_omitReview = nullptr;
     QAction *m_actNewProject = nullptr;
     QAction *m_actOpenProject = nullptr;

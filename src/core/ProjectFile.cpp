@@ -7,6 +7,8 @@
 #include <QFileInfo>
 #include <QSaveFile>
 
+#include "app/I18n.h"
+
 namespace {
 
 constexpr quint32 kMaxTracks = 200000;
@@ -248,19 +250,19 @@ namespace ProjectFile {
 
 QString fileFilter()
 {
-    return QStringLiteral("Proyecto de MetaMusic Editor (*.mmproj);;Todos los archivos (*)");
+    return I18n::t("Proyecto de MetaMusic Editor (*.mmproj);;Todos los archivos (*)");
 }
 
 bool save(const QString &path, const QList<Track> &tracks, int selectedRow, QString *error)
 {
     if (tracks.size() > static_cast<qsizetype>(kMaxTracks))
-        return fail(error, QStringLiteral("Hay demasiadas pistas para guardarlas en un proyecto."));
+        return fail(error, I18n::t("Hay demasiadas pistas para guardarlas en un proyecto."));
     const QFileInfo fi(path);
     if (!fi.absolutePath().isEmpty())
         QDir().mkpath(fi.absolutePath());
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly))
-        return fail(error, QStringLiteral("No se pudo abrir «%1» para escribir.")
+        return fail(error, I18n::t("No se pudo abrir «%1» para escribir.")
                                .arg(QDir::toNativeSeparators(path)));
     QDataStream ds(&file);
     ds.setVersion(QDataStream::Qt_6_0);
@@ -270,10 +272,10 @@ bool save(const QString &path, const QList<Track> &tracks, int selectedRow, QStr
         writeTrack(ds, t);
     if (ds.status() != QDataStream::Ok) {
         file.cancelWriting();
-        return fail(error, QStringLiteral("No se pudo escribir el proyecto."));
+        return fail(error, I18n::t("No se pudo escribir el proyecto."));
     }
     if (!file.commit())
-        return fail(error, QStringLiteral("No se pudo guardar «%1».").arg(QDir::toNativeSeparators(path)));
+        return fail(error, I18n::t("No se pudo guardar «%1».").arg(QDir::toNativeSeparators(path)));
     return true;
 }
 
@@ -281,28 +283,28 @@ bool load(const QString &path, QList<Track> *tracks, int *selectedRow, QStringLi
           QString *error)
 {
     if (!tracks)
-        return fail(error, QStringLiteral("Destino de carga nulo."));
+        return fail(error, I18n::t("Destino de carga nulo."));
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
-        return fail(error, QStringLiteral("No se pudo abrir «%1».").arg(QDir::toNativeSeparators(path)));
+        return fail(error, I18n::t("No se pudo abrir «%1».").arg(QDir::toNativeSeparators(path)));
     QDataStream ds(&file);
     ds.setVersion(QDataStream::Qt_6_0);
     quint32 magic = 0, version = 0, count = 0;
     qint32 selected = -1;
     ds >> magic >> version >> count >> selected;
     if (ds.status() != QDataStream::Ok)
-        return fail(error, QStringLiteral("El archivo está dañado o incompleto."));
+        return fail(error, I18n::t("El archivo está dañado o incompleto."));
     if (magic != kMagic)
-        return fail(error, QStringLiteral("El archivo no es un proyecto de MetaMusic Editor."));
+        return fail(error, I18n::t("El archivo no es un proyecto de MetaMusic Editor."));
     if (version == 0 || version > kFormatVersion)
-        return fail(error, QStringLiteral("Versión de proyecto no compatible (%1; esta aplicación admite hasta %2).")
+        return fail(error, I18n::t("Versión de proyecto no compatible (%1; esta aplicación admite hasta %2).")
                                .arg(version).arg(kFormatVersion));
     if (count > kMaxTracks)
-        return fail(error, QStringLiteral("El proyecto indica demasiadas pistas (%1).").arg(count));
+        return fail(error, I18n::t("El proyecto indica demasiadas pistas (%1).").arg(count));
     // Cada pista ocupa bastante mas de 32 bytes; evita reservar memoria enorme
     // con un contador danado en un archivo diminuto.
     if (static_cast<qint64>(count) * 32 > remaining(ds))
-        return fail(error, QStringLiteral("El proyecto está dañado o incompleto."));
+        return fail(error, I18n::t("El proyecto está dañado o incompleto."));
 
     QList<Track> result;
     result.reserve(static_cast<qsizetype>(count));
@@ -310,14 +312,14 @@ bool load(const QString &path, QList<Track> *tracks, int *selectedRow, QStringLi
     for (quint32 i = 0; i < count; ++i) {
         Track t;
         if (!readTrack(ds, &t)) {
-            return fail(error, QStringLiteral("El proyecto está dañado o incompleto (pista %1).").arg(i + 1));
+            return fail(error, I18n::t("El proyecto está dañado o incompleto (pista %1).").arg(i + 1));
         }
         if (!QFileInfo::exists(t.filePath))
             missing << t.filePath;
         result.append(t);
     }
     if (ds.status() != QDataStream::Ok)
-        return fail(error, QStringLiteral("El proyecto está dañado o incompleto."));
+        return fail(error, I18n::t("El proyecto está dañado o incompleto."));
 
     *tracks = result;
     if (selectedRow)

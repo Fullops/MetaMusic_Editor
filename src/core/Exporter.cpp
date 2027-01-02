@@ -6,6 +6,7 @@
 #include <QRegularExpression>
 
 #include "core/TagIO.h"
+#include "app/I18n.h"
 #include "core/WinPath.h"
 
 #ifdef Q_OS_WIN
@@ -86,7 +87,7 @@ QStringList verifyFields(const TrackFields &want, const TrackFields &got)
     if (want.discTotal != got.discTotal) bad << Fields::label(Field::DiscTotal);
     if (want.cover != got.cover
         || (!want.cover.isEmpty() && !sameMime(want.coverMime, got.coverMime)))
-        bad << QStringLiteral("Portada");
+        bad << I18n::t("Portada");
     return bad;
 }
 
@@ -244,7 +245,7 @@ QString fileNameFor(const TrackFields &fields, const QString &sourcePath, const 
     if (ext.startsWith(QLatin1Char('.')))
         ext.remove(0, 1);
     const QString orig = src.completeBaseName();
-    const QString fallback = sanitizeComponent(orig, QStringLiteral("Sin nombre"));
+    const QString fallback = sanitizeComponent(orig, I18n::t("Sin nombre"));
     const QString titleText = fields.title.trimmed().isEmpty() ? orig : fields.title.trimmed();
     const QString artistText = !fields.artist.trimmed().isEmpty() ? fields.artist.trimmed()
                                                                   : fields.albumArtist.trimmed();
@@ -313,7 +314,7 @@ QString relativeFolderFor(const TrackFields &fields, const QString &sourcePath,
                                                                         : fields.artist.trimmed();
         parts << artist << fields.album.trimmed();
         if (naming.folderMode == ArtistAlbumDisc && (fields.discTotal > 1 || fields.disc > 1))
-            parts << QStringLiteral("Disco %1").arg(fields.disc > 0 ? fields.disc : 1);
+            parts << I18n::t("Disco %1").arg(fields.disc > 0 ? fields.disc : 1);
     } else {
         return {};
     }
@@ -403,24 +404,24 @@ bool exportOne(const ExportItem &item, ExportOutcome *outcome)
 
     if (item.destPath.isEmpty()) {
         res.status = ExportOutcome::Status::Skipped;
-        res.message = QStringLiteral("Omitido (ya existía un archivo con ese nombre).");
+        res.message = I18n::t("Omitido (ya existía un archivo con ese nombre).");
         return true;
     }
     if (!QFileInfo::exists(item.sourcePath)) {
         res.status = ExportOutcome::Status::Failed;
-        res.message = QStringLiteral("El archivo original ya no existe.");
+        res.message = I18n::t("El archivo original ya no existe.");
         return false;
     }
     if (samePath(item.sourcePath, item.destPath)) {
         res.status = ExportOutcome::Status::Failed;
-        res.message = QStringLiteral("El destino coincide con el original; no se sobrescribe.");
+        res.message = I18n::t("El destino coincide con el original; no se sobrescribe.");
         return false;
     }
 
     const QFileInfo destInfo(item.destPath);
     if (!QDir().mkpath(destInfo.absolutePath())) {
         res.status = ExportOutcome::Status::Failed;
-        res.message = QStringLiteral("No se pudo crear la carpeta de destino.");
+        res.message = I18n::t("No se pudo crear la carpeta de destino.");
         return false;
     }
 
@@ -429,7 +430,7 @@ bool exportOne(const ExportItem &item, ExportOutcome *outcome)
 
     if (!QFile::copy(item.sourcePath, temp)) {
         res.status = ExportOutcome::Status::Failed;
-        res.message = QStringLiteral("No se pudo copiar el original (¿permisos o espacio en disco?).");
+        res.message = I18n::t("No se pudo copiar el original (¿permisos o espacio en disco?).");
         return false;
     }
 
@@ -451,7 +452,7 @@ bool exportOne(const ExportItem &item, ExportOutcome *outcome)
     if (!TagIO::write(temp, item.suffix, fieldsToWrite, &err)) {
         QFile::remove(temp);
         res.status = ExportOutcome::Status::Failed;
-        res.message = err.isEmpty() ? QStringLiteral("No se pudieron escribir las etiquetas.") : err;
+        res.message = err.isEmpty() ? I18n::t("No se pudieron escribir las etiquetas.") : err;
         return false;
     }
 
@@ -459,21 +460,21 @@ bool exportOne(const ExportItem &item, ExportOutcome *outcome)
     if (!TagIO::read(temp, item.suffix, &check, &err)) {
         QFile::remove(temp);
         res.status = ExportOutcome::Status::Failed;
-        res.message = QStringLiteral("No se pudo verificar la copia: %1").arg(err);
+        res.message = I18n::t("No se pudo verificar la copia: %1").arg(err);
         return false;
     }
     const QStringList bad = Export::verifyFields(fieldsToWrite, check);
     if (!bad.isEmpty()) {
         QFile::remove(temp);
         res.status = ExportOutcome::Status::Failed;
-        res.message = QStringLiteral("La verificación falló en: %1").arg(bad.join(QStringLiteral(", ")));
+        res.message = I18n::t("La verificación falló en: %1").arg(bad.join(QStringLiteral(", ")));
         return false;
     }
 
     if (!Export::replaceFileAtomically(temp, item.destPath)) {
         QFile::remove(temp);
         res.status = ExportOutcome::Status::Failed;
-        res.message = QStringLiteral("No se pudo colocar el archivo final en su destino.");
+        res.message = I18n::t("No se pudo colocar el archivo final en su destino.");
         return false;
     }
 

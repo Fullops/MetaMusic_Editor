@@ -1,5 +1,7 @@
 #include "core/TrackFields.h"
 
+#include "app/I18n.h"
+
 bool TrackFields::hasAnyMbId() const
 {
     return !mbRecordingId.isEmpty() || !mbReleaseTrackId.isEmpty() || !mbReleaseId.isEmpty()
@@ -24,19 +26,19 @@ namespace Fields {
 QString label(Field field)
 {
     switch (field) {
-    case Field::Title:       return QStringLiteral("Título");
-    case Field::Artist:      return QStringLiteral("Artista");
-    case Field::Album:       return QStringLiteral("Álbum");
-    case Field::AlbumArtist: return QStringLiteral("Álbum artist");
-    case Field::Composer:    return QStringLiteral("Compositor");
-    case Field::Genre:       return QStringLiteral("Género");
-    case Field::Year:        return QStringLiteral("Año");
-    case Field::Track:       return QStringLiteral("Pista");
-    case Field::TrackTotal:  return QStringLiteral("Total pistas");
-    case Field::Disc:        return QStringLiteral("Disco");
-    case Field::DiscTotal:   return QStringLiteral("Total discos");
-    case Field::Comment:     return QStringLiteral("Comentario");
-    case Field::Lyrics:      return QStringLiteral("Letra");
+    case Field::Title:       return I18n::t("Título");
+    case Field::Artist:      return I18n::t("Artista");
+    case Field::Album:       return I18n::t("Álbum");
+    case Field::AlbumArtist: return I18n::t("Álbum artist");
+    case Field::Composer:    return I18n::t("Compositor");
+    case Field::Genre:       return I18n::t("Género");
+    case Field::Year:        return I18n::t("Año");
+    case Field::Track:       return I18n::t("Pista");
+    case Field::TrackTotal:  return I18n::t("Total pistas");
+    case Field::Disc:        return I18n::t("Disco");
+    case Field::DiscTotal:   return I18n::t("Total discos");
+    case Field::Comment:     return I18n::t("Comentario");
+    case Field::Lyrics:      return I18n::t("Letra");
     }
     return {};
 }
@@ -154,10 +156,10 @@ QStringList changedFieldLabels(const TrackFields &a, const TrackFields &b,
     if (a.disc != b.disc) out << Fields::label(Field::Disc);
     if (a.discTotal != b.discTotal) out << Fields::label(Field::DiscTotal);
     if (coverChanged || (!ignoreCover && (a.cover != b.cover || a.coverMime != b.coverMime)))
-        out << QStringLiteral("Portada");
+        out << I18n::t("Portada");
     if (a.mbRecordingId != b.mbRecordingId || a.mbReleaseTrackId != b.mbReleaseTrackId
         || a.mbReleaseId != b.mbReleaseId || a.mbArtistId != b.mbArtistId
         || a.mbAlbumArtistId != b.mbAlbumArtistId || a.mbReleaseGroupId != b.mbReleaseGroupId)
-        out << QStringLiteral("IDs de MusicBrainz");
+        out << I18n::t("IDs de MusicBrainz");
     return out;
 }

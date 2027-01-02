@@ -1,5 +1,6 @@
 // Parte de MainWindow (ver MainWindow.cpp).
 #include "ui/MainWindow.h"
+#include "app/I18n.h"
 
 #include <QAction>
 #include <QApplication>
@@ -127,7 +128,7 @@ bool MainWindow::applyMbCandidate(const MbGroup &group, const MbCandidate &candi
         return false;
 
     if (!coverErr.isEmpty() && m_mbOptions.downloadCover && candidate.release.coverFront)
-        showStatus(QStringLiteral("MusicBrainz: no se pudo descargar la portada (%1). Se conserva la actual.").arg(coverErr), 12000);
+        showStatus(I18n::t("MusicBrainz: no se pudo descargar la portada (%1). Se conserva la actual.").arg(coverErr), 12000);
     markProjectDirty();
     refreshEditor();
     updateActions();
@@ -152,7 +153,7 @@ void MainWindow::onMusicBrainz()
     // Fase 1: busqueda automatica (con barra de progreso y cancelacion).
     QList<MbGroupResult> results;
     if (!m_musicBrainz.searchGroups(groups, this, &results)) {
-        showStatus(QStringLiteral("Consulta a MusicBrainz cancelada."), 6000);
+        showStatus(I18n::t("Consulta a MusicBrainz cancelada."), 6000);
         return;
     }
 
@@ -185,7 +186,7 @@ void MainWindow::onMusicBrainz()
         }
         if (allErrors && autoTracks == 0) {
             QMessageBox::warning(this, QStringLiteral("MusicBrainz"),
-                                 QStringLiteral("No se pudo consultar MusicBrainz:\n\n%1\n\nComprueba la conexión a internet e inténtalo de nuevo.").arg(firstError));
+                                 I18n::t("No se pudo consultar MusicBrainz:\n\n%1\n\nComprueba la conexión a internet e inténtalo de nuevo.").arg(firstError));
             return;
         }
         MusicBrainzDialog dlg(pending, m_musicBrainz.client(), m_musicBrainz.service(), m_mbOptions,
@@ -205,16 +206,16 @@ void MainWindow::onMusicBrainz()
 
     QString msg;
     if (autoTracks > 0)
-        msg += QStringLiteral("%1 pista(s) actualizadas automáticamente desde MusicBrainz (%2 grupo(s))").arg(autoTracks).arg(autoGroups);
+        msg += I18n::t("%1 pista(s) actualizadas automáticamente desde MusicBrainz (%2 grupo(s))").arg(autoTracks).arg(autoGroups);
     if (dialogGroups > 0) {
         if (!msg.isEmpty())
             msg += QStringLiteral("; ");
-        msg += QStringLiteral("%1 grupo(s) aplicados desde el diálogo").arg(dialogGroups);
+        msg += I18n::t("%1 grupo(s) aplicados desde el diálogo").arg(dialogGroups);
     }
     if (msg.isEmpty())
-        msg = QStringLiteral("MusicBrainz: no se aplicó ningún cambio.");
+        msg = I18n::t("MusicBrainz: no se aplicó ningún cambio.");
     else
-        msg += QStringLiteral(". Revisa los campos y pulsa «Guardar como nuevos archivos».");
+        msg += I18n::t(". Revisa los campos y pulsa «Guardar como nuevos archivos».");
     showStatus(msg, 15000);
 }
 
@@ -236,11 +237,11 @@ void MainWindow::onUndoMusicBrainz()
         ++restored;
     }
     if (restored == 0) {
-        showStatus(QStringLiteral("No hay cambios de MusicBrainz que deshacer."));
+        showStatus(I18n::t("No hay cambios de MusicBrainz que deshacer."));
         return;
     }
     markProjectDirty();
     refreshEditor();
     updateActions();
-    showStatus(QStringLiteral("MusicBrainz deshecho en %1 pista(s).").arg(restored), 10000);
+    showStatus(I18n::t("MusicBrainz deshecho en %1 pista(s).").arg(restored), 10000);
 }

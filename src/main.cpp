@@ -5,6 +5,7 @@
 #include <QTextStream>
 
 #include "app/AppPaths.h"
+#include "app/LanguageController.h"
 #include "app/Settings.h"
 #include "translit/Romanizer.h"
 #include "ui/MainWindow.h"
@@ -25,6 +26,8 @@ int main(int argc, char *argv[])
 
     // Tema: estilo Fusion, tipografia por defecto del sistema (con respaldo CJK
     // para kanji/kana), cursor de mano y escala de fuente/iconos guardada.
+    // El idioma va antes que cualquier texto en pantalla.
+    LanguageController::instance().setLanguage(Settings::load().language);
     UiTheme::install();
     {
         const Settings s = Settings::load();

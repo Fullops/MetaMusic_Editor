@@ -12,6 +12,7 @@
 #include <cmath>
 
 #include "core/ArtistNormalizer.h"
+#include "app/I18n.h"
 #include "core/Converter.h"
 #include "translit/EngineList.h"
 
@@ -31,10 +32,10 @@ bool writeDocument(const QString &path, const QJsonDocument &doc, QString *error
         QDir().mkpath(fi.absolutePath());
     QSaveFile f(path);
     if (!f.open(QIODevice::WriteOnly))
-        return fail(error, QStringLiteral("No se pudo abrir «%1» para escribir.").arg(QDir::toNativeSeparators(path)));
+        return fail(error, I18n::t("No se pudo abrir «%1» para escribir.").arg(QDir::toNativeSeparators(path)));
     f.write(doc.toJson(QJsonDocument::Indented));
     if (!f.commit())
-        return fail(error, QStringLiteral("No se pudo guardar «%1».").arg(QDir::toNativeSeparators(path)));
+        return fail(error, I18n::t("No se pudo guardar «%1».").arg(QDir::toNativeSeparators(path)));
     return true;
 }
 
@@ -44,7 +45,7 @@ bool readBool(const QJsonObject &o, const QString &key, bool &dst, const QString
         return true;
     const QJsonValue v = o.value(key);
     if (!v.isBool())
-        return fail(error, QStringLiteral("«%1.%2» debe ser true o false.").arg(where, key));
+        return fail(error, I18n::t("«%1.%2» debe ser true o false.").arg(where, key));
     dst = v.toBool();
     return true;
 }
@@ -56,10 +57,10 @@ bool readInt(const QJsonObject &o, const QString &key, int minValue, int maxValu
         return true;
     const QJsonValue v = o.value(key);
     if (!v.isDouble())
-        return fail(error, QStringLiteral("«%1.%2» debe ser un número entero.").arg(where, key));
+        return fail(error, I18n::t("«%1.%2» debe ser un número entero.").arg(where, key));
     const double d = v.toDouble();
     if (std::floor(d) != d || d < minValue || d > maxValue)
-        return fail(error, QStringLiteral("«%1.%2» debe ser un entero entre %3 y %4.")
+        return fail(error, I18n::t("«%1.%2» debe ser un entero entre %3 y %4.")
                                .arg(where, key).arg(minValue).arg(maxValue));
     dst = static_cast<int>(d);
     return true;
@@ -71,7 +72,7 @@ bool readString(const QJsonObject &o, const QString &key, QString &dst, const QS
         return true;
     const QJsonValue v = o.value(key);
     if (!v.isString())
-        return fail(error, QStringLiteral("«%1.%2» debe ser texto.").arg(where, key));
+        return fail(error, I18n::t("«%1.%2» debe ser texto.").arg(where, key));
     dst = v.toString();
     return true;
 }
@@ -83,7 +84,7 @@ bool groupObject(const QJsonObject &parent, const QString &key, QJsonObject *out
         return true;
     const QJsonValue v = parent.value(key);
     if (!v.isObject())
-        return fail(error, QStringLiteral("«%1» debe ser un objeto.").arg(key));
+        return fail(error, I18n::t("«%1» debe ser un objeto.").arg(key));
     *out = v.toObject();
     return true;
 }
@@ -188,16 +189,16 @@ QJsonObject settingsDocument(const Settings &s)
 bool settingsFromJson(const QJsonObject &root, Settings *io, QString *error)
 {
     if (!io)
-        return fail(error, QStringLiteral("Destino de importación nulo."));
+        return fail(error, I18n::t("Destino de importación nulo."));
     if (root.value(QStringLiteral("app")).toString() != QLatin1String("MetaMusicEditor"))
-        return fail(error, QStringLiteral("El archivo no es una configuración de MetaMusic Editor."));
+        return fail(error, I18n::t("El archivo no es una configuración de MetaMusic Editor."));
     const QJsonValue format = root.value(QStringLiteral("format"));
     if (!format.isDouble() || format.toInt() != kFormat)
-        return fail(error, QStringLiteral("Versión de formato no compatible (se esperaba %1).").arg(kFormat));
+        return fail(error, I18n::t("Versión de formato no compatible (se esperaba %1).").arg(kFormat));
     if (root.contains(QStringLiteral("kind")) && root.value(QStringLiteral("kind")).toString() != QLatin1String("settings"))
-        return fail(error, QStringLiteral("El archivo no contiene una configuración."));
+        return fail(error, I18n::t("El archivo no contiene una configuración."));
     if (!root.value(QStringLiteral("settings")).isObject())
-        return fail(error, QStringLiteral("Falta el bloque «settings» en la configuración."));
+        return fail(error, I18n::t("Falta el bloque «settings» en la configuración."));
     const QJsonObject body = root.value(QStringLiteral("settings")).toObject();
 
     Settings c = *io;
@@ -240,12 +241,12 @@ bool settingsFromJson(const QJsonObject &root, Settings *io, QString *error)
         return false;
     if (present && o.contains(QStringLiteral("preferred"))) {
         if (!o.value(QStringLiteral("preferred")).isArray())
-            return fail(error, QStringLiteral("«artists.preferred» debe ser una lista de textos."));
+            return fail(error, I18n::t("«artists.preferred» debe ser una lista de textos."));
         QStringList names;
         const QJsonArray values = o.value(QStringLiteral("preferred")).toArray();
         for (const QJsonValue &v : values) {
             if (!v.isString())
-                return fail(error, QStringLiteral("«artists.preferred» debe ser una lista de textos."));
+                return fail(error, I18n::t("«artists.preferred» debe ser una lista de textos."));
             names << v.toString();
         }
         c.preferredNames = names;
@@ -264,7 +265,7 @@ bool settingsFromJson(const QJsonObject &root, Settings *io, QString *error)
         if (!readString(o, QStringLiteral("webUrl"), c.googleWebUrl, QStringLiteral("google"), error))
             return false;
         if (!c.googleWebUrl.isEmpty() && !GoogleRomanizer::isAllowedUrl(QUrl(c.googleWebUrl)))
-            return fail(error, QStringLiteral("«google.webUrl» debe ser una URL https."));
+            return fail(error, I18n::t("«google.webUrl» debe ser una URL https."));
         if (!readString(o, QStringLiteral("userAgent"), c.googleUserAgent, QStringLiteral("google"), error))
             return false;
     }
@@ -287,7 +288,7 @@ bool settingsFromJson(const QJsonObject &root, Settings *io, QString *error)
         QStringList order;
         QStringList enabled;
         if (!keys("order", &order) || !keys("enabled", &enabled))
-            return fail(error, QStringLiteral("«engines» debe tener las listas de textos «order» y «enabled»."));
+            return fail(error, I18n::t("«engines» debe tener las listas de textos «order» y «enabled»."));
         c.engines = EngineList::fromKeys(order, enabled);
     }
 
@@ -342,7 +343,7 @@ bool settingsFromJson(const QJsonObject &root, Settings *io, QString *error)
             return false;
         target = target.trimmed().toLower();
         if (!Converter::isTargetFormat(target))
-            return fail(error, QStringLiteral("«conversion.target» no es un formato de destino válido: «%1».").arg(target));
+            return fail(error, I18n::t("«conversion.target» no es un formato de destino válido: «%1».").arg(target));
         c.convTarget = target;
         if (!readInt(o, QStringLiteral("profile"), 0, 2, c.convProfile, QStringLiteral("conversion"), error))
             return false;
@@ -363,13 +364,13 @@ bool importSettings(const QString &path, Settings *io, QString *error)
 {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly))
-        return fail(error, QStringLiteral("No se pudo leer «%1».").arg(QDir::toNativeSeparators(path)));
+        return fail(error, I18n::t("No se pudo leer «%1».").arg(QDir::toNativeSeparators(path)));
     QJsonParseError pe;
     const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &pe);
     if (pe.error != QJsonParseError::NoError)
-        return fail(error, QStringLiteral("El archivo no es un JSON válido: %1").arg(pe.errorString()));
+        return fail(error, I18n::t("El archivo no es un JSON válido: %1").arg(pe.errorString()));
     if (!doc.isObject())
-        return fail(error, QStringLiteral("El archivo no contiene una configuración válida."));
+        return fail(error, I18n::t("El archivo no contiene una configuración válida."));
     return settingsFromJson(doc.object(), io, error);
 }
 
@@ -395,39 +396,39 @@ QJsonObject correctionsDocument(const QList<QPair<QString, QString>> &list)
 bool correctionsFromJson(const QJsonDocument &doc, QList<QPair<QString, QString>> *out, QString *error)
 {
     if (!out)
-        return fail(error, QStringLiteral("Destino de importación nulo."));
+        return fail(error, I18n::t("Destino de importación nulo."));
     QJsonArray arr;
     if (doc.isArray()) {
         arr = doc.array(); // formato antiguo (corrections.json)
     } else if (doc.isObject()) {
         const QJsonObject root = doc.object();
         if (root.value(QStringLiteral("app")).toString() != QLatin1String("MetaMusicEditor"))
-            return fail(error, QStringLiteral("El archivo no es una lista de correcciones de MetaMusic Editor."));
+            return fail(error, I18n::t("El archivo no es una lista de correcciones de MetaMusic Editor."));
         const QJsonValue format = root.value(QStringLiteral("format"));
         if (!format.isDouble() || format.toInt() != kFormat)
-            return fail(error, QStringLiteral("Versión de formato no compatible (se esperaba %1).").arg(kFormat));
+            return fail(error, I18n::t("Versión de formato no compatible (se esperaba %1).").arg(kFormat));
         if (root.contains(QStringLiteral("kind")) && root.value(QStringLiteral("kind")).toString() != QLatin1String("corrections"))
-            return fail(error, QStringLiteral("El archivo no contiene correcciones."));
+            return fail(error, I18n::t("El archivo no contiene correcciones."));
         if (!root.value(QStringLiteral("corrections")).isArray())
-            return fail(error, QStringLiteral("Falta la lista «corrections» en el archivo."));
+            return fail(error, I18n::t("Falta la lista «corrections» en el archivo."));
         arr = root.value(QStringLiteral("corrections")).toArray();
     } else {
-        return fail(error, QStringLiteral("El archivo no contiene una lista de correcciones válida."));
+        return fail(error, I18n::t("El archivo no contiene una lista de correcciones válida."));
     }
 
     QList<QPair<QString, QString>> result;
     for (int i = 0; i < arr.size(); ++i) {
         if (!arr.at(i).isObject())
-            return fail(error, QStringLiteral("Elemento %1: se esperaba un objeto «{from, to}».").arg(i + 1));
+            return fail(error, I18n::t("Elemento %1: se esperaba un objeto «{from, to}».").arg(i + 1));
         const QJsonObject o = arr.at(i).toObject();
         const QJsonValue from = o.value(QStringLiteral("from"));
         if (!from.isString())
-            return fail(error, QStringLiteral("Elemento %1: falta el texto «from».").arg(i + 1));
+            return fail(error, I18n::t("Elemento %1: falta el texto «from».").arg(i + 1));
         if (from.toString().trimmed().isEmpty())
-            return fail(error, QStringLiteral("Elemento %1: el texto original está vacío.").arg(i + 1));
+            return fail(error, I18n::t("Elemento %1: el texto original está vacío.").arg(i + 1));
         const QJsonValue to = o.value(QStringLiteral("to"));
         if (!to.isString() && !to.isUndefined())
-            return fail(error, QStringLiteral("Elemento %1: «to» debe ser texto.").arg(i + 1));
+            return fail(error, I18n::t("Elemento %1: «to» debe ser texto.").arg(i + 1));
         result.append({ from.toString(), to.toString() });
     }
     *out = result;
@@ -457,12 +458,12 @@ QByteArray correctionsToCsv(const QList<QPair<QString, QString>> &list)
 bool parseCorrectionsCsv(const QByteArray &data, QList<QPair<QString, QString>> *out, QString *error)
 {
     if (!out)
-        return fail(error, QStringLiteral("Destino de importación nulo."));
+        return fail(error, I18n::t("Destino de importación nulo."));
     QByteArray d = data;
     if (d.startsWith("\xEF\xBB\xBF"))
         d.remove(0, 3);
     if (d.trimmed().isEmpty())
-        return fail(error, QStringLiteral("El archivo CSV está vacío."));
+        return fail(error, I18n::t("El archivo CSV está vacío."));
 
     QList<QStringList> rows;
     QStringList row;
@@ -500,7 +501,7 @@ bool parseCorrectionsCsv(const QByteArray &data, QList<QPair<QString, QString>> 
         }
     }
     if (inQuotes)
-        return fail(error, QStringLiteral("El CSV tiene comillas sin cerrar."));
+        return fail(error, I18n::t("El CSV tiene comillas sin cerrar."));
     if (!field.isEmpty() || !row.isEmpty()) {
         row << QString::fromUtf8(field);
         rows << row;
@@ -519,7 +520,7 @@ bool parseCorrectionsCsv(const QByteArray &data, QList<QPair<QString, QString>> 
             rows.removeAt(i);
     }
     if (rows.isEmpty())
-        return fail(error, QStringLiteral("El archivo CSV está vacío."));
+        return fail(error, I18n::t("El archivo CSV está vacío."));
 
     QList<QPair<QString, QString>> result;
     bool first = true;
@@ -538,9 +539,9 @@ bool parseCorrectionsCsv(const QByteArray &data, QList<QPair<QString, QString>> 
             }
         }
         if (cells.size() != 2)
-            return fail(error, QStringLiteral("Fila %1 del CSV: se esperaban 2 columnas (from,to).").arg(r + 1));
+            return fail(error, I18n::t("Fila %1 del CSV: se esperaban 2 columnas (from,to).").arg(r + 1));
         if (cells.at(0).trimmed().isEmpty())
-            return fail(error, QStringLiteral("Fila %1 del CSV: falta el texto original.").arg(r + 1));
+            return fail(error, I18n::t("Fila %1 del CSV: falta el texto original.").arg(r + 1));
         result.append({ cells.at(0), cells.at(1) });
     }
     *out = result;
@@ -554,10 +555,10 @@ bool exportCorrectionsCsv(const QString &path, const QList<QPair<QString, QStrin
         QDir().mkpath(fi.absolutePath());
     QSaveFile f(path);
     if (!f.open(QIODevice::WriteOnly))
-        return fail(error, QStringLiteral("No se pudo abrir «%1» para escribir.").arg(QDir::toNativeSeparators(path)));
+        return fail(error, I18n::t("No se pudo abrir «%1» para escribir.").arg(QDir::toNativeSeparators(path)));
     f.write(correctionsToCsv(list));
     if (!f.commit())
-        return fail(error, QStringLiteral("No se pudo guardar «%1».").arg(QDir::toNativeSeparators(path)));
+        return fail(error, I18n::t("No se pudo guardar «%1».").arg(QDir::toNativeSeparators(path)));
     return true;
 }
 
@@ -565,11 +566,11 @@ bool importCorrections(const QString &path, QList<QPair<QString, QString>> *out,
 {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly))
-        return fail(error, QStringLiteral("No se pudo leer «%1».").arg(QDir::toNativeSeparators(path)));
+        return fail(error, I18n::t("No se pudo leer «%1».").arg(QDir::toNativeSeparators(path)));
     const QByteArray data = f.readAll();
     const QByteArray trimmed = data.startsWith("\xEF\xBB\xBF") ? data.mid(3).trimmed() : data.trimmed();
     if (trimmed.isEmpty())
-        return fail(error, QStringLiteral("El archivo está vacío."));
+        return fail(error, I18n::t("El archivo está vacío."));
 
     const QString suffix = QFileInfo(path).suffix().toLower();
     bool asJson;
@@ -586,7 +587,7 @@ bool importCorrections(const QString &path, QList<QPair<QString, QString>> *out,
     QJsonParseError pe;
     const QJsonDocument doc = QJsonDocument::fromJson(data, &pe);
     if (pe.error != QJsonParseError::NoError)
-        return fail(error, QStringLiteral("El archivo no es un JSON válido: %1").arg(pe.errorString()));
+        return fail(error, I18n::t("El archivo no es un JSON válido: %1").arg(pe.errorString()));
     return correctionsFromJson(doc, out, error);
 }
 
@@ -638,7 +639,7 @@ bool exportNames(const QString &path, const QStringList &names, QString *error)
         out += csvField(name).toUtf8() + "\r\n";
     QSaveFile f(path);
     if (!f.open(QIODevice::WriteOnly) || f.write(out) != out.size() || !f.commit())
-        return fail(error, QStringLiteral("No se pudo guardar «%1».").arg(QDir::toNativeSeparators(path)));
+        return fail(error, I18n::t("No se pudo guardar «%1».").arg(QDir::toNativeSeparators(path)));
     return true;
 }
 
@@ -646,7 +647,7 @@ bool importNames(const QString &path, QStringList *out, QString *error)
 {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly))
-        return fail(error, QStringLiteral("No se pudo leer «%1».").arg(QDir::toNativeSeparators(path)));
+        return fail(error, I18n::t("No se pudo leer «%1».").arg(QDir::toNativeSeparators(path)));
     QByteArray data = f.readAll();
     if (data.startsWith("\xEF\xBB\xBF"))
         data.remove(0, 3);
@@ -656,16 +657,16 @@ bool importNames(const QString &path, QStringList *out, QString *error)
         QJsonParseError pe;
         const QJsonObject root = QJsonDocument::fromJson(data, &pe).object();
         if (pe.error != QJsonParseError::NoError)
-            return fail(error, QStringLiteral("El archivo no es un JSON válido: %1").arg(pe.errorString()));
+            return fail(error, I18n::t("El archivo no es un JSON válido: %1").arg(pe.errorString()));
         if (root.value(QStringLiteral("app")).toString() != QLatin1String("MetaMusicEditor")
             || root.value(QStringLiteral("kind")).toString() != QLatin1String("names")
             || root.value(QStringLiteral("format")).toInt() != kFormat
             || !root.value(QStringLiteral("names")).isArray())
-            return fail(error, QStringLiteral("El archivo no es una lista de nombres de MetaMusic Editor."));
+            return fail(error, I18n::t("El archivo no es una lista de nombres de MetaMusic Editor."));
         const QJsonArray values = root.value(QStringLiteral("names")).toArray();
         for (const QJsonValue &v : values) {
             if (!v.isString())
-                return fail(error, QStringLiteral("La lista «names» solo puede contener textos."));
+                return fail(error, I18n::t("La lista «names» solo puede contener textos."));
             names << v.toString().trimmed();
         }
     } else {
@@ -679,7 +680,7 @@ bool importNames(const QString &path, QStringList *out, QString *error)
                 name = name.mid(1, name.size() - 2);
                 name.replace(QLatin1String("\"\""), QLatin1String("\""));
             } else if (name.contains(QLatin1Char(','))) {
-                return fail(error, QStringLiteral("El CSV de nombres debe tener una sola columna (name)."));
+                return fail(error, I18n::t("El CSV de nombres debe tener una sola columna (name)."));
             }
             const bool header = first && (name.compare(QLatin1String("name"), Qt::CaseInsensitive) == 0
                                           || name.compare(QLatin1String("nombre"), Qt::CaseInsensitive) == 0);
@@ -690,7 +691,7 @@ bool importNames(const QString &path, QStringList *out, QString *error)
     }
     names.removeAll(QString());
     if (names.isEmpty())
-        return fail(error, QStringLiteral("El archivo no contiene nombres."));
+        return fail(error, I18n::t("El archivo no contiene nombres."));
     *out = names;
     return true;
 }
