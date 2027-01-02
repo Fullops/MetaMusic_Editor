@@ -1,3 +1,6 @@
+#include <QHash>
+#include <QRegularExpression>
+#include <QDirIterator>
 #include <QDialogButtonBox>
 #include <QtTest>
 
@@ -59,6 +62,7 @@
 #include "ui/TrackEditorWidget.h"
 #include "ui/TrackTableModel.h"
 #include "app/I18n.h"
+#include "app/LanguageController.h"
 #include "ui/UiTheme.h"
 
 namespace {
@@ -601,6 +605,7 @@ private slots:
     void compactEditorPanel();
     void sortColumnsAndClickCover();
     void interfaceLanguage();
+    void translationFiles();
     void qtTextsInSpanish();
     void restoreFieldsAndAbout();
     void projectSaveLoadAndRecovery();
@@ -2156,15 +2161,79 @@ void TestGui::interfaceLanguage()
     s.language = previous;
     s.save();
 
-    I18n::setLanguage(QStringLiteral("en"));
+    LanguageController::instance().setLanguage(QStringLiteral("en"));
     {
         MainWindow w;
         QVERIFY(findActionByName(&w, QStringLiteral("actionTableView"))->text().contains(QStringLiteral("Detailed list")));
         QCOMPARE(w.findChild<QToolButton *>(QStringLiteral("filterChip0"))->text(), QStringLiteral("All 0"));
         QCOMPARE(I18n::t("Título"), QStringLiteral("Title"));
     }
-    I18n::setLanguage(QStringLiteral("es"));
+    LanguageController::instance().setLanguage(QStringLiteral("es"));
     QCOMPARE(I18n::t("Título"), QStringLiteral("Título"));
+}
+
+void TestGui::translationFiles()
+{
+    // Todos los textos marcados en el codigo, tal como quedan en memoria.
+    static const QRegularExpression call(
+        QStringLiteral("I18n::(?:t|mark)\\(\\s*((?:\"(?:[^\"\\\\]|\\\\.)*\"\\s*)+)\\)"));
+    static const QRegularExpression literal(QStringLiteral("\"((?:[^\"\\\\]|\\\\.)*)\""));
+    QStringList sources;
+    QDirIterator files(QStringLiteral(MM_SOURCE_DIR "/src"), { QStringLiteral("*.cpp"), QStringLiteral("*.h") },
+                       QDir::Files, QDirIterator::Subdirectories);
+    while (files.hasNext()) {
+        QFile file(files.next());
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QString code = QString::fromUtf8(file.readAll());
+        for (auto it = call.globalMatch(code); it.hasNext();) {
+            QString text;
+            for (auto part = literal.globalMatch(it.next().captured(1)); part.hasNext();)
+                text += part.next().captured(1);
+            text.replace(QLatin1String("\\n"), QLatin1String("\n"));
+            text.replace(QLatin1String("\\\""), QLatin1String("\""));
+            sources << text;
+        }
+    }
+    QVERIFY(sources.size() > 500);
+
+    const QStringList csvs = QDir(QStringLiteral(":/i18n")).entryList({ QStringLiteral("*.csv") });
+    QVERIFY(csvs.contains(QStringLiteral("en.csv")));
+    for (const QString &name : csvs) {
+        QFile file(QStringLiteral(":/i18n/") + name);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QHash<QString, QString> texts = LanguageController::parseCsv(file.readAll());
+        QStringList problems;
+        for (const QString &source : std::as_const(sources)) {
+            if (!texts.contains(source))
+                problems << QStringLiteral("falta: ") + source;
+            else if (LanguageController::placeholders(texts.value(source))
+                     != LanguageController::placeholders(source))
+                problems << QStringLiteral("huecos distintos: ") + source;
+        }
+        QVERIFY2(problems.isEmpty(), qPrintable(name + QLatin1Char('\n') + problems.join(QLatin1Char('\n'))));
+    }
+
+    // Un archivo del traductor en la carpeta de configuracion añade un idioma.
+    QDir config(AppPaths::configDir());
+    QVERIFY(config.mkpath(QStringLiteral("i18n")));
+    QFile custom(config.filePath(QStringLiteral("i18n/fr.csv")));
+    QVERIFY(custom.open(QIODevice::WriteOnly));
+    custom.write("español,traduccion\n_idioma,Français\nTítulo,Titre\nTodas %1,Toutes\n");
+    custom.close();
+    LanguageController &controller = LanguageController::instance();
+    bool listed = false;
+    for (const auto &language : controller.available())
+        listed = listed || (language.code == QLatin1String("fr") && language.name == QStringLiteral("Français"));
+    QVERIFY(listed);
+    controller.setLanguage(QStringLiteral("fr"));
+    QCOMPARE(I18n::t("Título"), QStringLiteral("Titre"));
+    QCOMPARE(I18n::t("Artista"), QStringLiteral("Artista"));  // sin traducir
+    QCOMPARE(I18n::t("Todas %1"), QStringLiteral("Todas %1")); // le falta el %1
+    controller.setLanguage(QStringLiteral("es"));
+    custom.remove();
+
+    QCOMPARE(LanguageController::match(QStringLiteral("es_CO"), { "es", "en" }), QStringLiteral("es"));
+    QCOMPARE(LanguageController::match(QStringLiteral("de_DE"), { "es", "en" }), QStringLiteral("en"));
 }
 
 void TestGui::sortColumnsAndClickCover()

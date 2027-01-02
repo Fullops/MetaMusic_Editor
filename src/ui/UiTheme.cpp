@@ -137,57 +137,57 @@ QColor accentTextColor()
 }
 
 // Textos que pone el propio Qt (menu de copiar y pegar, botones de los
-// dialogos). La aplicacion esta en español y no depende de que el equipo o el
-// paquete traigan las traducciones de Qt.
-class SpanishQtTexts : public QTranslator {
+// dialogos): pasan por los mismos CSV que el resto, sin depender de que el
+// equipo o el paquete traigan las traducciones de Qt.
+class QtStandardTexts : public QTranslator {
 public:
     using QTranslator::QTranslator;
     bool isEmpty() const override { return false; }
     QString translate(const char *context, const char *source, const char *, int) const override
     {
-        static const QHash<QByteArray, QString> texts = {
-            { "&Undo", QStringLiteral("&Deshacer") },
-            { "&Redo", QStringLiteral("&Rehacer") },
-            { "Cu&t", QStringLiteral("Cor&tar") },
-            { "&Copy", QStringLiteral("&Copiar") },
-            { "&Paste", QStringLiteral("&Pegar") },
-            { "Delete", QStringLiteral("Eliminar") },
-            { "Select All", QStringLiteral("Seleccionar todo") },
-            { "&Select All", QStringLiteral("&Seleccionar todo") },
-            { "Copy &Link Location", QStringLiteral("Copiar &enlace") },
-            { "&Step up", QStringLiteral("&Aumentar") },
-            { "Step &down", QStringLiteral("Dis&minuir") },
-            { "OK", QStringLiteral("Aceptar") },
-            { "Cancel", QStringLiteral("Cancelar") },
-            { "Close", QStringLiteral("Cerrar") },
-            { "Save", QStringLiteral("Guardar") },
-            { "Save All", QStringLiteral("Guardar todo") },
-            { "Open", QStringLiteral("Abrir") },
-            { "&Yes", QStringLiteral("&Sí") },
-            { "Yes to &All", QStringLiteral("Sí a &todo") },
-            { "&No", QStringLiteral("&No") },
-            { "N&o to All", QStringLiteral("N&o a todo") },
-            { "Abort", QStringLiteral("Interrumpir") },
-            { "Retry", QStringLiteral("Reintentar") },
-            { "Ignore", QStringLiteral("Ignorar") },
-            { "Discard", QStringLiteral("Descartar") },
-            { "Help", QStringLiteral("Ayuda") },
-            { "Apply", QStringLiteral("Aplicar") },
-            { "Reset", QStringLiteral("Restablecer") },
-            { "Restore Defaults", QStringLiteral("Restaurar valores") }
+        static const QHash<QByteArray, const char *> texts = {
+            { "&Undo", I18n::mark("&Deshacer") },
+            { "&Redo", I18n::mark("&Rehacer") },
+            { "Cu&t", I18n::mark("Cor&tar") },
+            { "&Copy", I18n::mark("&Copiar") },
+            { "&Paste", I18n::mark("&Pegar") },
+            { "Delete", I18n::mark("Eliminar") },
+            { "Select All", I18n::mark("Seleccionar todo") },
+            { "&Select All", I18n::mark("&Seleccionar todo") },
+            { "Copy &Link Location", I18n::mark("Copiar &enlace") },
+            { "&Step up", I18n::mark("&Aumentar") },
+            { "Step &down", I18n::mark("Dis&minuir") },
+            { "OK", I18n::mark("Aceptar") },
+            { "Cancel", I18n::mark("Cancelar") },
+            { "Close", I18n::mark("Cerrar") },
+            { "Save", I18n::mark("Guardar") },
+            { "Save All", I18n::mark("Guardar todo") },
+            { "Open", I18n::mark("Abrir") },
+            { "&Yes", I18n::mark("&Sí") },
+            { "Yes to &All", I18n::mark("Sí a &todo") },
+            { "&No", I18n::mark("&No") },
+            { "N&o to All", I18n::mark("N&o a todo") },
+            { "Abort", I18n::mark("Interrumpir") },
+            { "Retry", I18n::mark("Reintentar") },
+            { "Ignore", I18n::mark("Ignorar") },
+            { "Discard", I18n::mark("Descartar") },
+            { "Help", I18n::mark("Ayuda") },
+            { "Apply", I18n::mark("Aplicar") },
+            { "Reset", I18n::mark("Restablecer") },
+            { "Restore Defaults", I18n::mark("Restaurar valores") }
         };
         static const QList<QByteArray> contexts = { "QLineEdit", "QWidgetTextControl",
                                                     "QAbstractSpinBox", "QPlatformTheme" };
-        return contexts.contains(context) ? texts.value(source) : QString();
+        const char *spanish = contexts.contains(context) ? texts.value(source) : nullptr;
+        return spanish ? I18n::t(spanish) : QString();
     }
 };
 
 void install()
 {
     static bool translated = false;
-    // En ingles valen los textos propios de Qt.
-    if (!translated && I18n::isSpanish()) {
-        translated = QApplication::installTranslator(new SpanishQtTexts(qApp));
+    if (!translated) {
+        translated = QApplication::installTranslator(new QtStandardTexts(qApp));
     }
     if (!qApp)
         return;

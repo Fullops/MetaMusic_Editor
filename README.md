@@ -123,7 +123,7 @@ Los archivos originales **nunca se modifican**: al guardar se crea un archivo nu
   destino con el diálogo de guardado habitual (con la extensión destino), muestra el progreso con
   Cancelar y un informe final.
 - **Español e inglés**: por defecto se usa el idioma del sistema (inglés si no es español) y se
-  puede cambiar en Ajustes → General; se aplica al reiniciar.
+  puede cambiar en Ajustes → General; se aplica al reiniciar. Las traducciones son archivos CSV: ver [resources/i18n](resources/i18n/README.md).
 - **Añadir correcciones y nombres**: `Ctrl+N` o `Ctrl+T` en esas pestañas de Ajustes.
 - **Navegar entre pistas como pestañas**: `Ctrl+Tab` (siguiente) y `Shift+Tab` (anterior),
   con salto circular, funcionan con el foco en la tabla o en el editor; `Ctrl+RePág` /

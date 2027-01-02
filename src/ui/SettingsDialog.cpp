@@ -29,6 +29,7 @@
 
 #include "app/AppPaths.h"
 #include "app/I18n.h"
+#include "app/LanguageController.h"
 #include "app/ConfigTransfer.h"
 #include "core/Duplicates.h"
 #include "core/Converter.h"
@@ -321,8 +322,8 @@ QWidget *SettingsDialog::buildGeneralTab()
     m_language = new QComboBox;
     m_language->setObjectName(QStringLiteral("languageCombo"));
     m_language->addItem(I18n::t("Automático (el del sistema)"), QString());
-    m_language->addItem(QStringLiteral("Español"), QStringLiteral("es"));
-    m_language->addItem(QStringLiteral("English"), QStringLiteral("en"));
+    for (const LanguageController::Language &language : LanguageController::instance().available())
+        m_language->addItem(language.name, language.code);
     m_language->setCurrentIndex(qMax(0, m_language->findData(m_settings.language)));
     ll->addRow(I18n::t("Idioma de la aplicación:"), m_language);
     layout->addWidget(languageGroup);

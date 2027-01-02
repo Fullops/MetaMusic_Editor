@@ -1,4 +1,5 @@
 #include "app/Settings.h"
+#include "app/LanguageController.h"
 
 #include <QDir>
 #include <QFile>
@@ -27,7 +28,7 @@ Settings Settings::load()
     s.tableView = in.value(QStringLiteral("tableView"), false).toBool();
     s.autoSaveRecovery = in.value(QStringLiteral("autoSaveRecovery"), true).toBool();
     s.language = in.value(QStringLiteral("language")).toString();
-    if (s.language != QLatin1String("es") && s.language != QLatin1String("en"))
+    if (!LanguageController::isValidCode(s.language))
         s.language.clear();
     in.endGroup();
 
