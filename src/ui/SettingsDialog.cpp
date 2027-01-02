@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QGroupBox>
+#include <QHash>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -27,6 +28,7 @@
 
 #include "app/AppPaths.h"
 #include "app/ConfigTransfer.h"
+#include "core/Duplicates.h"
 #include "core/Converter.h"
 #include "translit/EngineList.h"
 #include "translit/GoogleRomanizer.h"
@@ -223,6 +225,13 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     m_corrIndex->setObjectName(QStringLiteral("correctionsIndex"));
     m_corrIndex->setDescending(m_corrOrder->currentIndex() == 1);
     connect(m_table, &QTableWidget::itemChanged, m_corrIndex, qOverload<>(&QWidget::update));
+    connect(m_table, &QTableWidget::itemChanged, this, &SettingsDialog::markDuplicateCorrections);
+    // Solo avisa lo que se escribe a mano, al terminar el texto original.
+    connect(m_table->itemDelegate(), &QAbstractItemDelegate::commitData, this, [this]() {
+        if (m_table->currentColumn() == 0)
+            warnIfDuplicateCorrection(m_table->currentRow());
+    }, Qt::QueuedConnection);
+    markDuplicateCorrections();
     auto *corrRow = new QHBoxLayout;
     corrRow->addWidget(m_table, 1);
     corrRow->addWidget(m_corrIndex);
@@ -670,6 +679,10 @@ QWidget *SettingsDialog::buildNamesTab()
     m_namesIndex->setObjectName(QStringLiteral("namesIndex"));
     m_namesIndex->setDescending(m_namesOrder->currentIndex() == 1);
     connect(m_names, &QListWidget::itemChanged, m_namesIndex, qOverload<>(&QWidget::update));
+    connect(m_names, &QListWidget::itemChanged, this, &SettingsDialog::markDuplicateNames);
+    connect(m_names->itemDelegate(), &QAbstractItemDelegate::commitData, this,
+            [this]() { warnIfDuplicateName(m_names->currentRow()); }, Qt::QueuedConnection);
+    markDuplicateNames();
     auto *namesRow = new QHBoxLayout;
     namesRow->addWidget(m_names, 1);
     namesRow->addWidget(m_namesIndex);
@@ -732,6 +745,92 @@ QHBoxLayout *SettingsDialog::buildSearchRow(const QString &prefix, const QString
     return row;
 }
 
+namespace {
+
+const QString kDuplicateTip = QStringLiteral("Repetido: ya está en la lista.");
+
+void markItem(QTableWidgetItem *item, bool duplicated)
+{
+    item->setData(Qt::ForegroundRole, duplicated ? QVariant(QBrush(QColor(0xef, 0x44, 0x44))) : QVariant());
+    item->setToolTip(duplicated ? kDuplicateTip : QString());
+}
+
+void markItem(QListWidgetItem *item, bool duplicated)
+{
+    item->setData(Qt::ForegroundRole, duplicated ? QVariant(QBrush(QColor(0xef, 0x44, 0x44))) : QVariant());
+    item->setToolTip(duplicated ? kDuplicateTip : QString());
+}
+
+} // namespace
+
+int SettingsDialog::markDuplicateCorrections()
+{
+    const QSignalBlocker blocker(m_table);
+    QHash<QString, int> count;
+    for (int r = 0; r < m_table->rowCount(); ++r)
+        ++count[Duplicates::correctionKey(m_table->item(r, 0)->text())];
+    int first = -1;
+    for (int r = 0; r < m_table->rowCount(); ++r) {
+        const QString key = Duplicates::correctionKey(m_table->item(r, 0)->text());
+        const bool duplicated = !key.isEmpty() && count.value(key) > 1;
+        markItem(m_table->item(r, 0), duplicated);
+        if (duplicated && first < 0)
+            first = r;
+    }
+    m_table->viewport()->update();
+    return first;
+}
+
+int SettingsDialog::markDuplicateNames()
+{
+    const QSignalBlocker blocker(m_names);
+    QHash<QString, int> count;
+    for (int i = 0; i < m_names->count(); ++i)
+        ++count[ArtistNormalizer::key(m_names->item(i)->text())];
+    int first = -1;
+    for (int i = 0; i < m_names->count(); ++i) {
+        const QString key = ArtistNormalizer::key(m_names->item(i)->text());
+        const bool duplicated = !key.isEmpty() && count.value(key) > 1;
+        markItem(m_names->item(i), duplicated);
+        if (duplicated && first < 0)
+            first = i;
+    }
+    m_names->viewport()->update();
+    return first;
+}
+
+void SettingsDialog::warnIfDuplicateCorrection(int row)
+{
+    if (row < 0 || row >= m_table->rowCount())
+        return;
+    QList<QPair<QString, QString>> others;
+    for (int r = 0; r < m_table->rowCount(); ++r) {
+        if (r != row)
+            others.append({ m_table->item(r, 0)->text(), m_table->item(r, 1)->text() });
+    }
+    const int found = Duplicates::findCorrection(others, m_table->item(row, 0)->text());
+    if (found < 0)
+        return;
+    QMessageBox::warning(this, windowTitle(),
+                         QStringLiteral("Ya hay una corrección para «%1» → «%2».")
+                             .arg(others.at(found).first, others.at(found).second));
+}
+
+void SettingsDialog::warnIfDuplicateName(int row)
+{
+    if (row < 0 || row >= m_names->count())
+        return;
+    QStringList others;
+    for (int i = 0; i < m_names->count(); ++i) {
+        if (i != row)
+            others << m_names->item(i)->text();
+    }
+    const int found = Duplicates::findName(others, m_names->item(row)->text());
+    if (found >= 0)
+        QMessageBox::warning(this, windowTitle(),
+                             QStringLiteral("Ese autor ya está en la lista como «%1».").arg(others.at(found)));
+}
+
 void SettingsDialog::sortNames()
 {
     QStringList names;
@@ -756,6 +855,7 @@ void SettingsDialog::filterNames()
     }
     if (m_namesIndex)
         m_namesIndex->setDescending(m_namesOrder->currentIndex() == 1);
+    markDuplicateNames();
 }
 
 void SettingsDialog::sortCorrections()
@@ -787,6 +887,7 @@ void SettingsDialog::filterCorrections()
     }
     if (m_corrIndex)
         m_corrIndex->setDescending(m_corrOrder->currentIndex() == 1);
+    markDuplicateCorrections();
 }
 
 QWidget *SettingsDialog::buildBackupTab()
@@ -1362,6 +1463,30 @@ void SettingsDialog::accept()
     if (!webUrl.isEmpty() && !GoogleRomanizer::isAllowedUrl(QUrl(webUrl))) {
         QMessageBox::warning(this, windowTitle(),
                              QStringLiteral("La URL de Google Translate debe empezar por https://. Corrígela."));
+        return;
+    }
+    const int correction = markDuplicateCorrections();
+    const int name = markDuplicateNames();
+    if (correction >= 0 || name >= 0) {
+        // Se lleva a la primera fila repetida para corregirla.
+        QTableWidget *table = m_table;
+        auto *tabs = findChild<QTabWidget *>();
+        for (int i = 0; i < tabs->count(); ++i) {
+            if (tabs->widget(i)->isAncestorOf(correction >= 0 ? static_cast<QWidget *>(table) : m_names))
+                tabs->setCurrentIndex(i);
+        }
+        if (correction >= 0) {
+            m_corrSearch->clear();
+            m_table->selectRow(correction);
+            m_table->scrollToItem(m_table->item(correction, 0));
+        } else {
+            m_namesSearch->clear();
+            m_names->setCurrentRow(name, QItemSelectionModel::ClearAndSelect);
+        }
+        QMessageBox::warning(this, windowTitle(),
+                             correction >= 0
+                                 ? QStringLiteral("Hay correcciones repetidas (en rojo). Deja una sola de cada texto antes de guardar.")
+                                 : QStringLiteral("Hay nombres repetidos (en rojo). Deja uno solo de cada autor antes de guardar."));
         return;
     }
     const bool usesWeb = m_engines && EngineList::enabled(engines()).contains(

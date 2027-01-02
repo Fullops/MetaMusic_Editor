@@ -69,6 +69,11 @@ private:
     Settings collectSettings() const;
     void applySettingsToUi(const Settings &s);
     void updateDictionaryStatus();
+    // Marca en rojo los repetidos y devuelve la fila del primero (o -1).
+    int markDuplicateCorrections();
+    int markDuplicateNames();
+    void warnIfDuplicateCorrection(int row);
+    void warnIfDuplicateName(int row);
     QList<QPair<QString, QString>> correctionsFromTable() const;
     QWidget *buildGeneralTab();
     QWidget *buildAppearanceTab();

@@ -1,9 +1,12 @@
 #include "ui/MainWindow.h"
 #include "core/ArtistNormalizer.h"
+#include "core/Duplicates.h"
 #include "ui/ListTools.h"
 #include "ui/NormalizeDialog.h"
 #include "ui/ProgressCount.h"
 
+#include <QDialogButtonBox>
+#include <QFormLayout>
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
@@ -232,6 +235,8 @@ void MainWindow::buildUi()
     connect(m_editor, &TrackEditorWidget::coverChanged, this, &MainWindow::onCoverChanged);
     connect(m_editor, &TrackEditorWidget::coverCleared, this, &MainWindow::onCoverCleared);
     connect(m_editor, &TrackEditorWidget::revertCoverRequested, this, &MainWindow::onCoverRevertRequested);
+    connect(m_editor, &TrackEditorWidget::addNameRequested, this, &MainWindow::addPreferredName);
+    connect(m_editor, &TrackEditorWidget::addCorrectionRequested, this, &MainWindow::addCorrectionFor);
 
     m_summaryLabel = new QLabel;
     m_summaryLabel->setStyleSheet(QStringLiteral("padding: 0 8px;"));
@@ -1259,6 +1264,67 @@ void MainWindow::onCoverCleared()
     refreshEditor();
     markProjectDirty();
     updateActions();
+}
+
+void MainWindow::addPreferredName(const QString &name)
+{
+    const int found = Duplicates::findName(m_settings.preferredNames, name);
+    if (found >= 0) {
+        QMessageBox::information(this, QStringLiteral("Nombres"),
+                                 QStringLiteral("Ese autor ya está en Nombres como «%1».")
+                                     .arg(m_settings.preferredNames.at(found)));
+        return;
+    }
+    m_settings.preferredNames << name;
+    m_settings.save();
+    showStatus(QStringLiteral("«%1» añadido a Nombres.").arg(name), 10000);
+}
+
+void MainWindow::addCorrectionFor(const QString &japanese, const QString &romaji)
+{
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("addCorrectionDialog"));
+    dialog.setWindowTitle(QStringLiteral("Añadir corrección"));
+    auto *form = new QFormLayout(&dialog);
+    auto *from = new QLineEdit(japanese);
+    from->setObjectName(QStringLiteral("correctionFromEdit"));
+    auto *to = new QLineEdit(romaji);
+    to->setObjectName(QStringLiteral("correctionToEdit"));
+    form->addRow(QStringLiteral("Japonés:"), from);
+    form->addRow(QStringLiteral("Romaji:"), to);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    buttons->button(QDialogButtonBox::Ok)->setText(QStringLiteral("Añadir"));
+    buttons->button(QDialogButtonBox::Cancel)->setText(QStringLiteral("Cancelar"));
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    // Si no se puede guardar, la ventana sigue abierta para corregirlo.
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&]() {
+        const QString source = from->text().trimmed();
+        const QString target = to->text().trimmed();
+        if (source.isEmpty() || target.isEmpty()) {
+            QMessageBox::warning(&dialog, dialog.windowTitle(), QStringLiteral("Escribe el texto japonés y su romaji."));
+            return;
+        }
+        QList<QPair<QString, QString>> list = Settings::loadCorrections();
+        const int found = Duplicates::findCorrection(list, source);
+        if (found >= 0) {
+            QMessageBox::warning(&dialog, dialog.windowTitle(),
+                                 QStringLiteral("Ya hay una corrección para «%1» → «%2». Se cambia en Ajustes → Correcciones.")
+                                     .arg(list.at(found).first, list.at(found).second));
+            return;
+        }
+        list.append({ source, target });
+        if (!Settings::saveCorrections(list)) {
+            QMessageBox::warning(&dialog, dialog.windowTitle(), QStringLiteral("No se pudieron guardar las correcciones."));
+            return;
+        }
+        m_romanOptions = m_settings.romanizerOptions();
+        showStatus(QStringLiteral("Corrección añadida: «%1» → «%2».").arg(source, target), 10000);
+        dialog.accept();
+    });
+    (romaji.isEmpty() ? to : from)->setFocus();
+    dialog.resize(420, dialog.sizeHint().height());
+    dialog.exec();
 }
 
 // Los motores que fallaron se omiten y se avisa al terminar.
