@@ -1,6 +1,7 @@
 #include "ui/UiTheme.h"
 
 #include <QHash>
+#include <QMenu>
 #include <QTranslator>
 #include <QAbstractButton>
 #include <QApplication>
@@ -50,6 +51,17 @@ protected:
 
     bool eventFilter(QObject *obj, QEvent *event) override
     {
+        // Los menus (tambien el de clic derecho) llevan esquinas redondeadas,
+        // que piden fondo transparente, y la letra normal aunque salgan de un
+        // campo con letra grande.
+        if (event->type() == QEvent::Polish) {
+            if (auto *menu = qobject_cast<QMenu *>(obj)) {
+                menu->setWindowFlag(Qt::FramelessWindowHint);
+                menu->setWindowFlag(Qt::NoDropShadowWindowHint);
+                menu->setAttribute(Qt::WA_TranslucentBackground);
+                menu->setFont(QApplication::font());
+            }
+        }
         switch (event->type()) {
         case QEvent::Polish:
         case QEvent::EnabledChange:
@@ -257,6 +269,13 @@ void applyAppearance(int fontScale, int iconScale)
         "  background: transparent; width: 16px; subcontrol-origin: border;"
         "  subcontrol-position: center right; right: 6px; }"
         "QToolButton#addButton::menu-indicator { image: none; }"
+        // Menus: misma caja redondeada y mismo tinte que la lista.
+        "QMenu { background-color: %4; border: 1px solid %1; border-radius: 10px; padding: 4px; }"
+        "QMenu::item { padding: 6px 24px 6px 26px; border-radius: 6px; background: transparent; }"
+        "QMenu::item:selected { background-color: rgba(59,130,246,0.22); }"
+        "QMenu::item:disabled { color: %5; background: transparent; }"
+        "QMenu::separator { height: 1px; background: %1; margin: 4px 8px; }"
+        "QMenu::icon, QMenu::indicator { left: 7px; }"
         "QToolButton[chip=\"true\"] { border: 1px solid %1; border-radius: 11px; padding: 3px 10px; }"
         // «Ordenar» es una pildora mas, sin la flecha de menu.
         "QToolButton#sortButton::menu-indicator { image: none; }"
@@ -288,7 +307,8 @@ void applyAppearance(int fontScale, int iconScale)
         "QTabWidget#editorTabs QTabBar::tab { background: transparent; border: none;"
         "  border-bottom: 2px solid transparent; padding: 6px 2px; margin-right: 18px; }"
         "QTabWidget#editorTabs QTabBar::tab:selected { border-bottom-color: #3B82F6; font-weight: 600; }")
-        .arg(line, link, tint);
+        .arg(line, link, tint, palette.color(QPalette::Base).name(),
+             palette.color(QPalette::Disabled, QPalette::Text).name());
 
     qApp->setStyleSheet(QStringLiteral(
         "QLabel[muted=\"true\"] { color: %1; }"
