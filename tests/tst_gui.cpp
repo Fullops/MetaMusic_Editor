@@ -611,6 +611,7 @@ private slots:
     void listCoversFollowTheView();
     void emptyCoverOutline();
     void repeatedUseKeepsObjectCount();
+    void deleteKeyInSettingsLists();
     void qtTextsInSpanish();
     void restoreFieldsAndAbout();
     void projectSaveLoadAndRecovery();
@@ -2356,6 +2357,76 @@ void TestGui::repeatedUseKeepsObjectCount()
     for (int i = 0; i < 20; ++i)
         cycle();
     QVERIFY2(count() <= before + 5, qPrintable(QStringLiteral("%1 -> %2").arg(before).arg(count())));
+}
+
+void TestGui::deleteKeyInSettingsLists()
+{
+    Settings s = Settings::load();
+    s.confirmRemoveFromList = true;
+    s.preferredNames = { QStringLiteral("Aimer"), QStringLiteral("LiSA"), QStringLiteral("Yorushika") };
+    SettingsDialog dlg(s);
+    dlg.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+    auto *tabs = dlg.findChild<QTabWidget *>();
+    auto *names = dlg.findChild<QListWidget *>(QStringLiteral("preferredNamesList"));
+    auto *table = dlg.findChild<QTableWidget *>(QStringLiteral("correctionsTable"));
+    auto *ask = dlg.findChild<QCheckBox *>(QStringLiteral("confirmRemoveCheck"));
+    QVERIFY(tabs && names && table && ask);
+    QVERIFY(dlg.findChild<QPushButton *>(QStringLiteral("addNameButton"))->property("accent").toBool());
+
+    for (int i = 0; i < tabs->count(); ++i) {
+        if (tabs->widget(i)->isAncestorOf(names))
+            tabs->setCurrentIndex(i);
+    }
+    names->setFocus();
+    names->setCurrentRow(0, QItemSelectionModel::ClearAndSelect);
+    RemoveDialogAuto answer;
+    // Sin gestor de ventanas, el foco no vuelve solo al cerrar el aviso.
+    const auto press = [&dlg](QWidget *list) {
+        dlg.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&dlg));
+        list->setFocus();
+        QTest::keyClick(list, Qt::Key_Delete);
+    };
+    // Al cancelar no se quita nada.
+    answer.rejectMode = true;
+    press(names);
+    QCOMPARE(answer.count, 1);
+    QCOMPARE(names->count(), 3);
+    QTest::qWait(100);
+    // Al aceptar se quita y, con la casilla, no vuelve a preguntar.
+    answer.rejectMode = false;
+    answer.checkDontAsk = true;
+    press(names);
+    QCOMPARE(answer.count, 2);
+    QCOMPARE(names->count(), 2);
+    QVERIFY(!ask->isChecked());
+    names->setCurrentRow(0, QItemSelectionModel::ClearAndSelect);
+    press(names);
+    QCOMPARE(answer.count, 2);
+    QCOMPARE(names->count(), 1);
+
+    // Correcciones: lo mismo, con la pregunta activada otra vez.
+    ask->setChecked(true);
+    answer.checkDontAsk = false;
+    for (int i = 0; i < tabs->count(); ++i) {
+        if (tabs->widget(i)->isAncestorOf(table))
+            tabs->setCurrentIndex(i);
+    }
+    dlg.findChild<QPushButton *>(QStringLiteral("addCorrectionButton"))->click();
+    QTest::keyClick(QApplication::focusWidget(), Qt::Key_Escape); // cierra el editor
+    const int rows = table->rowCount();
+    table->setFocus();
+    table->selectRow(0);
+    QTest::qWait(100);
+    press(table);
+    QCOMPARE(answer.count, 3);
+    QCOMPARE(table->rowCount(), rows - 1);
+
+    // Un aviso de un solo boton lo muestra como principal.
+    QMessageBox box(QMessageBox::Information, QStringLiteral("t"), QStringLiteral("x"), QMessageBox::Ok);
+    box.show();
+    QVERIFY(box.button(QMessageBox::Ok)->property("accent").toBool());
 }
 
 void TestGui::sortColumnsAndClickCover()

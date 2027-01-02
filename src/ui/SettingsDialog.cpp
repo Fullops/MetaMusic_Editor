@@ -1,4 +1,5 @@
 #include "ui/SettingsDialog.h"
+#include "ui/RemoveConfirmDialog.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -259,6 +260,9 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     corrButtons->addWidget(removeBtn);
     corrButtons->addStretch(1);
     corrLayout->addLayout(corrButtons);
+    auto *deleteKey = new QShortcut(QKeySequence(Qt::Key_Delete), m_table);
+    deleteKey->setContext(Qt::WidgetShortcut);
+    connect(deleteKey, &QShortcut::activated, this, &SettingsDialog::removeCorrections);
     tabs->addTab(corrTab, I18n::t("Correcciones"));
 
     tabs->addTab(buildNamesTab(), I18n::t("Nombres"));
@@ -328,17 +332,17 @@ QWidget *SettingsDialog::buildGeneralTab()
     ll->addRow(I18n::t("Idioma de la aplicación:"), m_language);
     layout->addWidget(languageGroup);
 
-    auto *group = new QGroupBox(I18n::t("Lista de pistas"));
+    auto *group = new QGroupBox(I18n::t("Quitar de las listas"));
     auto *gl = new QVBoxLayout(group);
 
-    m_confirmRemove = new QCheckBox(I18n::t("Preguntar antes de quitar pistas de la lista (Supr)"));
+    m_confirmRemove = new QCheckBox(I18n::t("Preguntar antes de quitar elementos de las listas (Supr)"));
     m_confirmRemove->setObjectName(QStringLiteral("confirmRemoveCheck"));
     m_confirmRemove->setChecked(m_settings.confirmRemoveFromList);
-    m_confirmRemove->setToolTip(I18n::t("Si lo desmarcas, «Supr» y «Quitar de la lista» quitarán las pistas sin preguntar."));
+    m_confirmRemove->setToolTip(I18n::t("Si lo desmarcas, «Supr» y los botones de quitar no preguntarán."));
     gl->addWidget(m_confirmRemove);
 
     auto *hint = new QLabel(I18n::t(
-        "Al quitar una pista solo se saca de la lista de la sesión: los archivos del disco no se borran ni se modifican. "
+        "Vale para las canciones, las correcciones y los nombres. Quitar una canción solo la saca de la lista: el archivo no se borra ni se modifica. "
         "Si desmarcas esta casilla (o eliges «No volver a preguntar» en el aviso), podrás reactivar la pregunta aquí."));
     hint->setWordWrap(true);
     hint->setProperty("muted", true);
@@ -746,6 +750,7 @@ QWidget *SettingsDialog::buildNamesTab()
     auto *row = new QHBoxLayout;
     auto *add = new QPushButton(I18n::t("Añadir"));
     add->setObjectName(QStringLiteral("addNameButton"));
+    UiTheme::markPrimary(add);
     auto *remove = new QPushButton(I18n::t("Quitar seleccionados"));
     remove->setObjectName(QStringLiteral("removeNameButton"));
     row->addWidget(add);
@@ -761,14 +766,11 @@ QWidget *SettingsDialog::buildNamesTab()
         m_names->scrollToBottom();
         m_names->editItem(item);
     });
-    connect(remove, &QPushButton::clicked, this, [this]() {
-        // Lo que el buscador oculta no se quita aunque siga seleccionado.
-        const auto selected = m_names->selectedItems();
-        for (QListWidgetItem *item : selected) {
-            if (!item->isHidden())
-                delete item;
-        }
-    });
+    connect(remove, &QPushButton::clicked, this, &SettingsDialog::removeNames);
+    // Supr hace lo mismo. Mientras se escribe, sigue borrando texto.
+    auto *deleteKey = new QShortcut(QKeySequence(Qt::Key_Delete), m_names);
+    deleteKey->setContext(Qt::WidgetShortcut);
+    connect(deleteKey, &QShortcut::activated, this, &SettingsDialog::removeNames);
     return tab;
 }
 
@@ -1162,11 +1164,40 @@ void SettingsDialog::removeCorrections()
     }
     std::sort(rows.begin(), rows.end(), std::greater<int>());
     rows.erase(std::unique(rows.begin(), rows.end()), rows.end());
-    for (int r : rows) {
-        // Lo que el buscador oculta no se quita aunque siga seleccionado.
-        if (r >= 0 && r < m_table->rowCount() && !m_table->isRowHidden(r))
-            m_table->removeRow(r);
-    }
+    // Lo que el buscador oculta no se quita aunque siga seleccionado.
+    rows.removeIf([this](int r) {
+        return r < 0 || r >= m_table->rowCount() || m_table->isRowHidden(r);
+    });
+    if (rows.isEmpty() || !confirmRemoval(static_cast<int>(rows.size()), false))
+        return;
+    for (int r : std::as_const(rows))
+        m_table->removeRow(r);
+    markDuplicateCorrections();
+}
+
+void SettingsDialog::removeNames()
+{
+    // Lo que el buscador oculta no se quita aunque siga seleccionado.
+    QList<QListWidgetItem *> items = m_names->selectedItems();
+    items.removeIf([](const QListWidgetItem *item) { return item->isHidden(); });
+    if (items.isEmpty() || !confirmRemoval(static_cast<int>(items.size()), true))
+        return;
+    qDeleteAll(items);
+    markDuplicateNames();
+}
+
+bool SettingsDialog::confirmRemoval(int count, bool names)
+{
+    if (!m_confirmRemove->isChecked())
+        return true;
+    RemoveConfirmDialog dlg(count, false, this,
+                            names ? RemoveConfirmDialog::Kind::Names
+                                  : RemoveConfirmDialog::Kind::Corrections);
+    if (dlg.exec() != QDialog::Accepted)
+        return false;
+    if (dlg.dontAskAgain())
+        m_confirmRemove->setChecked(false); // se guarda con el resto de Ajustes
+    return true;
 }
 
 QList<QPair<QString, QString>> SettingsDialog::correctionsFromTable() const

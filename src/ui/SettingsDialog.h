@@ -44,6 +44,9 @@ private slots:
     void resetDictionary();
     void addCorrection();
     void removeCorrections();
+    void removeNames();
+    // Pregunta antes de quitar, segun la casilla de Ajustes > General.
+    bool confirmRemoval(int count, bool names);
     void accept() override;
 
     void adjustFontScale(int delta);

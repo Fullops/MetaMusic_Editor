@@ -2099,7 +2099,7 @@ void MainWindow::removeSelectedFromList()
         if (dlg.dontAskAgain()) {
             m_settings.confirmRemoveFromList = false;
             saveSettings();
-            showStatus(I18n::t("No se volverá a preguntar al quitar pistas. Puedes reactivarlo en Ajustes → General."), 10000);
+            showStatus(I18n::t("No se volverá a preguntar al quitar elementos. Puedes reactivarlo en Ajustes → General."), 10000);
         }
     }
 

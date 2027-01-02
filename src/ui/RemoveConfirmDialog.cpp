@@ -9,7 +9,7 @@
 #include "ui/UiTheme.h"
 #include "app/I18n.h"
 
-RemoveConfirmDialog::RemoveConfirmDialog(int count, bool anyModified, QWidget *parent)
+RemoveConfirmDialog::RemoveConfirmDialog(int count, bool anyModified, QWidget *parent, Kind kind)
     : QDialog(parent)
 {
     setObjectName(QStringLiteral("removeConfirmDialog"));
@@ -18,19 +18,33 @@ RemoveConfirmDialog::RemoveConfirmDialog(int count, bool anyModified, QWidget *p
     setMinimumWidth(440);
 
     auto *layout = new QVBoxLayout(this);
-    auto *title = new QLabel(count == 1
-                                 ? I18n::t("¿Quitar 1 pista de la lista?")
-                                 : I18n::t("¿Quitar %1 pistas de la lista?").arg(count),
-                             this);
+    QString question;
+    QString explanation;
+    switch (kind) {
+    case Kind::Tracks:
+        question = count == 1 ? I18n::t("¿Quitar 1 pista de la lista?")
+                              : I18n::t("¿Quitar %1 pistas de la lista?").arg(count);
+        explanation = I18n::t("Las pistas se quitan solo de la lista; los archivos del disco no se eliminan ni se modifican.");
+        break;
+    case Kind::Corrections:
+        question = count == 1 ? I18n::t("¿Quitar 1 corrección?")
+                              : I18n::t("¿Quitar %1 correcciones?").arg(count);
+        explanation = I18n::t("El cambio queda guardado al pulsar Guardar en Ajustes.");
+        break;
+    case Kind::Names:
+        question = count == 1 ? I18n::t("¿Quitar 1 nombre?")
+                              : I18n::t("¿Quitar %1 nombres?").arg(count);
+        explanation = I18n::t("El cambio queda guardado al pulsar Guardar en Ajustes.");
+        break;
+    }
+    auto *title = new QLabel(question, this);
     QFont titleFont = title->font();
     titleFont.setBold(true);
     title->setFont(titleFont);
     title->setWordWrap(true);
     layout->addWidget(title);
 
-    auto *detail = new QLabel(
-        I18n::t("Las pistas se quitan solo de la lista; los archivos del disco no se eliminan ni se modifican."),
-        this);
+    auto *detail = new QLabel(explanation, this);
     detail->setWordWrap(true);
     layout->addWidget(detail);
 
