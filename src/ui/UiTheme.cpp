@@ -8,6 +8,8 @@
 #include <QEvent>
 #include <QFontDatabase>
 #include <QFontInfo>
+#include <QGuiApplication>
+#include <QStyleHints>
 #include <QPalette>
 #include <QStyle>
 #include <QStyleFactory>
@@ -181,6 +183,15 @@ void install()
         qApp->setProperty("_mmThemeInstalled", true);
     }
     prepareBaseFont();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    // Al cambiar el sistema entre claro y oscuro se rehacen paleta y estilos.
+    // En cola, para que Qt ya haya cambiado su propia paleta.
+    if (!qApp->property("_mmSchemeConnected").toBool()) {
+        QObject::connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, qApp,
+                         [] { applyAppearance(g_fontScale, g_iconScale); }, Qt::QueuedConnection);
+        qApp->setProperty("_mmSchemeConnected", true);
+    }
+#endif
     if (!qApp->property("_mmHandCursorInstalled").toBool()) {
         qApp->installEventFilter(new HandCursorFilter(qApp));
         qApp->setProperty("_mmHandCursorInstalled", true);

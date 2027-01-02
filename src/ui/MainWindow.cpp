@@ -1252,6 +1252,9 @@ void MainWindow::onAppearanceChanged()
     }
     if (m_editor)
         m_editor->applyAppearance();
+    // Este icono lleva el color de acento fijo, que cambia con el tema.
+    if (m_actConvert)
+        m_actConvert->setIcon(UiIcons::icon(UiIcons::Glyph::Romaji, UiTheme::accentTextColor()));
     if (auto *toolbar = findChild<QToolBar *>(QStringLiteral("mainToolBar"))) {
         const int side = qRound(18.0 * UiTheme::iconScale() / 100.0);
         toolbar->setIconSize(QSize(side, side));
