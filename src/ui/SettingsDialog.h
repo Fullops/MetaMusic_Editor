@@ -44,6 +44,9 @@ private slots:
     void resetDictionary();
     void addCorrection();
     void removeCorrections();
+    void removeNames();
+    // Pregunta antes de quitar, segun la casilla de Ajustes > General.
+    bool confirmRemoval(int count, bool names);
     void accept() override;
 
     void adjustFontScale(int delta);
@@ -144,5 +147,6 @@ private:
     QLineEdit *m_mbContact = nullptr;
     QCheckBox *m_mbAutoApply = nullptr;
     QCheckBox *m_mbDownloadCover = nullptr;
+    QCheckBox *m_listCovers = nullptr;
     QCheckBox *m_mbWriteIds = nullptr;
 };

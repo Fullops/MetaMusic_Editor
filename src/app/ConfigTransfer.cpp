@@ -116,6 +116,7 @@ QJsonObject settingsDocument(const Settings &s)
         QJsonObject o;
         o.insert(QStringLiteral("fontScale"), s.fontScale);
         o.insert(QStringLiteral("iconScale"), s.iconScale);
+        o.insert(QStringLiteral("listCovers"), s.listCovers);
         body.insert(QStringLiteral("appearance"), o);
     }
     {
@@ -211,6 +212,8 @@ bool settingsFromJson(const QJsonObject &root, Settings *io, QString *error)
         if (!readInt(o, QStringLiteral("fontScale"), 80, 180, c.fontScale, QStringLiteral("appearance"), error))
             return false;
         if (!readInt(o, QStringLiteral("iconScale"), 80, 160, c.iconScale, QStringLiteral("appearance"), error))
+            return false;
+        if (!readBool(o, QStringLiteral("listCovers"), c.listCovers, QStringLiteral("appearance"), error))
             return false;
     }
 

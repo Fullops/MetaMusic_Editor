@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(MetaMusicEditor VERSION 2.0.0 LANGUAGES CXX)
+project(MetaMusicEditor VERSION 2.1.0 LANGUAGES CXX)
 
 if(WIN32)
     enable_language(RC)
@@ -23,6 +23,14 @@ include(CTest)
 # Dependencias
 # ---------------------------------------------------------------------------
 find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets Network)
+
+# Busqueda de fugas y errores de memoria (GCC/Clang en Linux):
+#   cmake -S . -B build-asan -DMM_SANITIZE=ON
+option(MM_SANITIZE "Compilar con AddressSanitizer y LeakSanitizer" OFF)
+if(MM_SANITIZE)
+    add_compile_options(-fsanitize=address -fno-omit-frame-pointer -g)
+    add_link_options(-fsanitize=address)
+endif()
 
 # TagLib: primero el paquete CMake (TagLib 2.x), si no pkg-config / find manual.
 find_package(TagLib CONFIG QUIET)
@@ -143,6 +151,7 @@ set(MM_HEADERS
     src/ui/ConverterDialog.h
     src/ui/MainWindow.h
     src/ui/ControllerHost.h
+    src/ui/CoverLabel.h
     src/ui/ProjectController.h
     src/ui/ExportController.h
 )

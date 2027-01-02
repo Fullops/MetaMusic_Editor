@@ -29,6 +29,19 @@
     <binary>MetaMusicEditor</binary>
   </provides>
   <releases>
+    <release version="2.1.0" date="2027-01-02">
+      <description>
+        <ul>
+          <li>Interfaz en español e inglés; las traducciones son archivos CSV.</li>
+          <li>Opción para ocultar las portadas de la lista de canciones.</li>
+          <li>La lista carga primero las portadas que están a la vista.</li>
+          <li>Ctrl+N o Ctrl+T añaden correcciones y nombres.</li>
+          <li>Corregido el borde de la portada vacía.</li>
+          <li>Índice de letras en la lista de canciones, con la posición actual marcada.</li>
+          <li>Supr quita correcciones y nombres, con confirmación.</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.0.0" date="2027-01-01">
       <description>
         <p>Nueva interfaz: lista con portadas y filtros, panel de edición con pestañas y el valor anterior de cada campo cambiado, barra de herramientas simplificada y ajustes con menú lateral. La tabla con columnas sigue disponible en el menú Ver. En las correcciones y los nombres se avisa de los repetidos, y se pueden añadir con el botón derecho sobre un artista o compositor.</p>
