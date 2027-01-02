@@ -189,7 +189,7 @@ void MainWindow::buildUi()
     m_table->setToolTip(QStringLiteral("Arrastra archivos o carpetas de audio aquí, o usa «Añadir archivos…».\n"
                                        "Selecciona una pista para editarla; selecciona varias (Ctrl/Mayús) para convertir solo la selección.\n"
                                        "Suprimir: quita las pistas seleccionadas de la lista (no borra archivos).\n"
-                                       "Ctrl+Tab / Ctrl+Shift+Tab: pista siguiente / anterior."));
+                                       "Ctrl+Tab / Shift+Tab: pista siguiente / anterior."));
     m_table->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_table, &QWidget::customContextMenuRequested, this, &MainWindow::onTableContextMenu);
     // Suprimir solo actúa cuando el foco está en la tabla (no mientras se
@@ -506,7 +506,8 @@ void MainWindow::buildActions()
     m_actPrevTrack = new QAction(QStringLiteral("Pista anterior"), this);
     {
         QList<QKeySequence> seqs;
-        for (const QString &s : { QStringLiteral("Ctrl+Shift+Tab"), QStringLiteral("Ctrl+Backtab"),
+        // Shift+Tab llega como Backtab con Shift pulsado.
+        for (const QString &s : { QStringLiteral("Shift+Tab"), QStringLiteral("Shift+Backtab"),
                                   QStringLiteral("Ctrl+PgUp") }) {
             const QKeySequence seq(s);
             if (!seq.isEmpty() && !seqs.contains(seq))
@@ -2035,14 +2036,14 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
             removeSelectedFromList();
             return true;
         }
-        // Respaldo por si el atajo de ventana no se resuelve (p. ej. Ctrl+Shift+Tab
+        // Respaldo por si el atajo de ventana no se resuelve (p. ej. Shift+Tab
         // llega como Key_Backtab).
         if (ke->key() == Qt::Key_Tab && ke->modifiers() == Qt::ControlModifier) {
             selectRelativeTrack(1);
             return true;
         }
-        if ((ke->key() == Qt::Key_Backtab && ke->modifiers() == (Qt::ControlModifier | Qt::ShiftModifier))
-            || (ke->key() == Qt::Key_Tab && ke->modifiers() == (Qt::ControlModifier | Qt::ShiftModifier))) {
+        if ((ke->key() == Qt::Key_Backtab || ke->key() == Qt::Key_Tab)
+            && ke->modifiers() == Qt::ShiftModifier) {
             selectRelativeTrack(-1);
             return true;
         }

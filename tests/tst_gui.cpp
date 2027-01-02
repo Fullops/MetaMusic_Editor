@@ -673,10 +673,10 @@ void TestGui::navigationAndDelete()
     QTest::keyClick(table, Qt::Key_Tab, Qt::ControlModifier);
     QCOMPARE(currentRow(), 0);
 
-    // Ctrl+Shift+Tab: anterior (con salto circular). Llega como Key_Backtab.
-    QTest::keyClick(table, Qt::Key_Backtab, Qt::ControlModifier | Qt::ShiftModifier);
+    // Shift+Tab: anterior (con salto circular). Llega como Key_Backtab.
+    QTest::keyClick(table, Qt::Key_Backtab, Qt::ShiftModifier);
     QCOMPARE(currentRow(), 2);
-    QTest::keyClick(table, Qt::Key_Backtab, Qt::ControlModifier | Qt::ShiftModifier);
+    QTest::keyClick(table, Qt::Key_Backtab, Qt::ShiftModifier);
     QCOMPARE(currentRow(), 1);
 
     // Ctrl+PgDown / Ctrl+PgUp como atajos equivalentes.
@@ -690,6 +690,10 @@ void TestGui::navigationAndDelete()
     QVERIFY(titleEdit);
     titleEdit->setFocus();
     QCoreApplication::processEvents();
+    QTest::keyClick(titleEdit, Qt::Key_Tab, Qt::ControlModifier);
+    QCOMPARE(currentRow(), 2);
+    QTest::keyClick(titleEdit, Qt::Key_Backtab, Qt::ShiftModifier);
+    QCOMPARE(currentRow(), 1);
     QTest::keyClick(titleEdit, Qt::Key_Tab, Qt::ControlModifier);
     QCOMPARE(currentRow(), 2);
 

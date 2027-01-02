@@ -122,7 +122,7 @@ Los archivos originales **nunca se modifican**: al guardar se crea un archivo nu
   y canales). Avisa si se convierte de formato con pérdida a uno sin pérdida. Después elige el
   destino con el diálogo de guardado habitual (con la extensión destino), muestra el progreso con
   Cancelar y un informe final.
-- **Navegar entre pistas como pestañas**: `Ctrl+Tab` (siguiente) y `Ctrl+Shift+Tab` (anterior),
+- **Navegar entre pistas como pestañas**: `Ctrl+Tab` (siguiente) y `Shift+Tab` (anterior),
   con salto circular, funcionan con el foco en la tabla o en el editor; `Ctrl+RePág` /
   `Ctrl+AvPág` hacen lo mismo. El editor muestra «Pista X de Y».
 - **Escritura segura**: copia → archivo temporal `.part` → TagLib escribe → se relee para
@@ -423,7 +423,7 @@ cmake --build build
 - La prueba en vivo contra MusicBrainz (búsqueda, lookup, búsqueda automática de un álbum y
   descarga de portada) está desactivada por defecto: `MM_LIVE_MB=1 ./build/mm_tests mbLive`.
 - `mm_gui_tests` (Qt Test con la plataforma `offscreen`) prueba la interfaz: `Ctrl+Tab` /
-  `Ctrl+Shift+Tab` / `Ctrl+PgDn` / `Ctrl+PgUp`, `Supr` en la tabla y en el editor, selección
+  `Shift+Tab` / `Ctrl+PgDn` / `Ctrl+PgUp`, `Supr` en la tabla y en el editor, selección
   múltiple, la confirmación al quitar pistas (incluida «No volver a preguntar» y su reactivación
   en Ajustes → General), la tipografía del sistema, los atajos y límites de fuente/iconos, el
   color de acento, el cursor de mano, la portada de 220 px, el mismo ancho de Comentario y Letra,

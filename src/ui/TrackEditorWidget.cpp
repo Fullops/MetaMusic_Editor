@@ -102,7 +102,7 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
     auto *topRow = new QHBoxLayout;
     m_positionLabel = new QLabel(this);
     m_positionLabel->setProperty("muted", true);
-    m_positionLabel->setToolTip(QStringLiteral("Ctrl+Tab / Ctrl+Shift+Tab para cambiar de pista"));
+    m_positionLabel->setToolTip(QStringLiteral("Ctrl+Tab / Shift+Tab para cambiar de pista"));
     m_positionLabel->setVisible(false);
     m_helpButton = new QToolButton(this);
     m_helpButton->setObjectName(QStringLiteral("editorHelpButton"));
