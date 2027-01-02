@@ -75,7 +75,6 @@ private:
     };
 
     QToolButton *makeSmallButton(const QString &text, const QString &objectName, const QString &tip);
-    QWidget *makeButtonBox(QToolButton *convert, QToolButton *revert);
     QToolButton *makeRevertButton(Field field);
     QLineEdit *addLineRow(QVBoxLayout *layout, Field field);
     void chooseCover();

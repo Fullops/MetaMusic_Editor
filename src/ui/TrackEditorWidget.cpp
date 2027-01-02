@@ -286,14 +286,16 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
         m_commentConvert = makeSmallButton(QStringLiteral("あ→A"), QStringLiteral("convertButton"),
                                            QStringLiteral("Convertir este campo a romaji"));
         m_commentRevert = makeRevertButton(Field::Comment);
-        auto *btns = makeButtonBox(m_commentConvert, m_commentRevert);
         lbl->setBuddy(m_commentEdit);
-        textLayout->addWidget(lbl);
+        // Los botones van al final de la fila de la etiqueta.
+        auto *head = new QHBoxLayout;
+        head->setSpacing(2);
+        head->addWidget(lbl);
+        head->addStretch(1);
+        head->addWidget(m_commentConvert);
+        head->addWidget(m_commentRevert);
+        textLayout->addLayout(head);
         textLayout->addWidget(m_commentEdit);
-        auto *btnRow = new QHBoxLayout;
-        btnRow->addStretch(1);
-        btnRow->addWidget(btns);
-        textLayout->addLayout(btnRow);
         connect(m_commentEdit, &QPlainTextEdit::textChanged, this, [this]() {
             if (m_loading || !m_hasTrack)
                 return;
@@ -320,10 +322,13 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
             "Letra en texto plano UTF-8, una línea por verso, sin etiquetas de tiempo LRC. "
             "Se guarda como USLT (MP3/WAV), LYRICS (FLAC/OGG/Opus) o ©lyr (M4A/MP4)."));
         lbl->setBuddy(m_lyricsEdit);
-        textLayout->addWidget(lbl);
-        textLayout->addWidget(m_lyricsEdit, 1);
         m_lyricsRevert = makeRevertButton(Field::Lyrics);
-        textLayout->addWidget(m_lyricsRevert, 0, Qt::AlignRight);
+        auto *head = new QHBoxLayout;
+        head->addWidget(lbl);
+        head->addStretch(1);
+        head->addWidget(m_lyricsRevert);
+        textLayout->addLayout(head);
+        textLayout->addWidget(m_lyricsEdit, 1);
         connect(m_lyricsEdit, &QPlainTextEdit::textChanged, this, [this]() {
             if (m_loading || !m_hasTrack)
                 return;
@@ -383,17 +388,6 @@ QToolButton *TrackEditorWidget::makeRevertButton(Field field)
         emit revertFieldRequested(field);
     });
     return button;
-}
-
-QWidget *TrackEditorWidget::makeButtonBox(QToolButton *convert, QToolButton *revert)
-{
-    auto *box = new QWidget;
-    auto *h = new QHBoxLayout(box);
-    h->setContentsMargins(0, 0, 0, 0);
-    h->setSpacing(2);
-    h->addWidget(convert);
-    h->addWidget(revert);
-    return box;
 }
 
 QLineEdit *TrackEditorWidget::addLineRow(QVBoxLayout *layout, Field field)
