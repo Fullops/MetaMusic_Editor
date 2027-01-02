@@ -29,6 +29,11 @@
     <binary>MetaMusicEditor</binary>
   </provides>
   <releases>
+    <release version="1.9.0" date="2027-01-01">
+      <description>
+        <p>Varios motores de conversión que se activan y ordenan: cada uno deja al siguiente lo que no puede convertir. En los créditos con personajes se conservan los nombres de quienes interpretan.</p>
+      </description>
+    </release>
     <release version="1.8.0" date="2026-12-31">
       <description>
         <p>Buscadores (Ctrl+F) en las listas de canciones, correcciones y nombres. Las correcciones y los nombres se ordenan de A a Z o de Z a A. Al guardar se pregunta si incluir las canciones sin cambios, y la ventana de guardado se ajusta a la pantalla. Al convertir, las canciones que ya tienen el formato elegido se pueden copiar al destino.</p>

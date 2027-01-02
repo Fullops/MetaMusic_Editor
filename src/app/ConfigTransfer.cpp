@@ -13,7 +13,7 @@
 
 #include "core/ArtistNormalizer.h"
 #include "core/Converter.h"
-#include "translit/GoogleRomanizer.h"
+#include "translit/EngineList.h"
 
 namespace {
 
@@ -135,10 +135,15 @@ QJsonObject settingsDocument(const Settings &s)
     {
         // El proyecto de Google Cloud es de cada usuario y no se exporta.
         QJsonObject o;
-        o.insert(QStringLiteral("engine"), static_cast<int>(s.engine));
         o.insert(QStringLiteral("webUrl"), s.googleWebUrl);
         o.insert(QStringLiteral("userAgent"), s.googleUserAgent);
         body.insert(QStringLiteral("google"), o);
+    }
+    {
+        QJsonObject o;
+        o.insert(QStringLiteral("order"), QJsonArray::fromStringList(EngineList::order(s.engines)));
+        o.insert(QStringLiteral("enabled"), QJsonArray::fromStringList(EngineList::enabled(s.engines)));
+        body.insert(QStringLiteral("engines"), o);
     }
     {
         QJsonObject o;
@@ -249,19 +254,41 @@ bool settingsFromJson(const QJsonObject &root, Settings *io, QString *error)
     if (!groupObject(body, QStringLiteral("google"), &o, &present, error))
         return false;
     if (present) {
-        int engine = static_cast<int>(c.engine);
-        if (!readInt(o, QStringLiteral("engine"), 0, 2, engine, QStringLiteral("google"), error))
-            return false;
-        c.engine = static_cast<RomanizationEngine>(engine);
-        // Configuracion hecha en Windows e importada en otro sistema.
-        if (c.engine == RomanizationEngine::GoogleCloud && !GoogleRomanizer::cloudAvailable())
-            c.engine = RomanizationEngine::Local;
+        // Archivos de versiones anteriores a la 1.9: un solo motor.
+        if (o.contains(QStringLiteral("engine"))) {
+            int engine = 0;
+            if (!readInt(o, QStringLiteral("engine"), 0, 2, engine, QStringLiteral("google"), error))
+                return false;
+            c.engines = EngineList::fromSingle(static_cast<RomanizationEngine>(engine));
+        }
         if (!readString(o, QStringLiteral("webUrl"), c.googleWebUrl, QStringLiteral("google"), error))
             return false;
         if (!c.googleWebUrl.isEmpty() && !GoogleRomanizer::isAllowedUrl(QUrl(c.googleWebUrl)))
             return fail(error, QStringLiteral("«google.webUrl» debe ser una URL https."));
         if (!readString(o, QStringLiteral("userAgent"), c.googleUserAgent, QStringLiteral("google"), error))
             return false;
+    }
+
+    if (!groupObject(body, QStringLiteral("engines"), &o, &present, error))
+        return false;
+    if (present) {
+        const auto keys = [&o](const char *name, QStringList *out) {
+            const QJsonValue value = o.value(QLatin1String(name));
+            if (!value.isArray())
+                return false;
+            const QJsonArray array = value.toArray();
+            for (const QJsonValue &v : array) {
+                if (!v.isString())
+                    return false;
+                *out << v.toString();
+            }
+            return true;
+        };
+        QStringList order;
+        QStringList enabled;
+        if (!keys("order", &order) || !keys("enabled", &enabled))
+            return fail(error, QStringLiteral("«engines» debe tener las listas de textos «order» y «enabled»."));
+        c.engines = EngineList::fromKeys(order, enabled);
     }
 
     if (!groupObject(body, QStringLiteral("convert"), &o, &present, error))

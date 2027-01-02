@@ -18,6 +18,8 @@
 
 #include <memory>
 
+#include "translit/Pause.h"
+
 namespace {
 
 constexpr int kRequestTimeoutMs = 15000;
@@ -93,16 +95,6 @@ bool GoogleRomanizer::cloudAvailable()
 #endif
 }
 
-QString GoogleRomanizer::defaultWebUrl()
-{
-    return QStringLiteral("https://translate.google.com");
-}
-
-QString GoogleRomanizer::defaultUserAgent()
-{
-    return QStringLiteral("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
-}
-
 bool GoogleRomanizer::isAllowedUrl(const QUrl &url)
 {
     if (!url.isValid() || url.host().isEmpty())
@@ -160,7 +152,14 @@ bool GoogleRomanizer::romanize(const QString &text, QString *out)
 
 bool GoogleRomanizer::romanizeWeb(const QString &text, QString *out)
 {
-    QUrl url(m_config.webUrl.trimmed().isEmpty() ? defaultWebUrl() : m_config.webUrl.trimmed());
+    // Sin valores por defecto: si todos usaran los mismos, seria mas facil que
+    // Google los bloqueara.
+    const QString userAgent = m_config.userAgent.trimmed();
+    if (m_config.webUrl.trimmed().isEmpty() || userAgent.isEmpty()) {
+        m_error = QStringLiteral("Indica la URL y el User-Agent de Google Translate en Ajustes → Motor.");
+        return false;
+    }
+    QUrl url(m_config.webUrl.trimmed());
     if (!isAllowedUrl(url)) {
         m_error = QStringLiteral("La URL de Google Translate no es válida (debe empezar por https://).");
         return false;
@@ -185,8 +184,7 @@ bool GoogleRomanizer::romanizeWeb(const QString &text, QString *out)
     url.setQuery(query);
 
     QNetworkRequest request(url);
-    request.setHeader(QNetworkRequest::UserAgentHeader,
-                      m_config.userAgent.trimmed().isEmpty() ? defaultUserAgent() : m_config.userAgent.trimmed());
+    request.setHeader(QNetworkRequest::UserAgentHeader, userAgent);
     if (!waitBeforeWebRequest())
         return false;
     QByteArray reply;
@@ -225,18 +223,7 @@ bool GoogleRomanizer::waitBeforeWebRequest()
                 - m_lastWebRequest.elapsed();
     }
     m_pauseDue = false;
-    if (pause > 0) {
-        QEventLoop loop;
-        QTimer::singleShot(static_cast<int>(pause), &loop, &QEventLoop::quit);
-        QTimer poll;
-        QObject::connect(&poll, &QTimer::timeout, &loop, [this, &loop]() {
-            if (m_cancelCheck && m_cancelCheck())
-                loop.quit();
-        });
-        poll.start(50);
-        loop.exec(m_cancelCheck ? QEventLoop::AllEvents : QEventLoop::ExcludeUserInputEvents);
-    }
-    if (m_cancelCheck && m_cancelCheck()) {
+    if (!pauseUnlessCanceled(pause, m_cancelCheck)) {
         m_canceled = true;
         return false;
     }

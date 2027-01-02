@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(MetaMusicEditor VERSION 1.8.0 LANGUAGES CXX)
+project(MetaMusicEditor VERSION 1.9.0 LANGUAGES CXX)
 
 if(WIN32)
     enable_language(RC)
@@ -62,6 +62,8 @@ set(MM_SOURCES
     src/translit/KanaToRomaji.cpp
     src/translit/Romanizer.cpp
     src/translit/GoogleRomanizer.cpp
+    src/translit/ArtistCredits.cpp
+    src/translit/RomanizationChain.cpp
     src/app/AppPaths.cpp
     src/app/Settings.cpp
     src/app/ConfigTransfer.cpp
@@ -103,6 +105,10 @@ set(MM_HEADERS
     src/translit/KanaToRomaji.h
     src/translit/Romanizer.h
     src/translit/GoogleRomanizer.h
+    src/translit/ArtistCredits.h
+    src/translit/RomanizationChain.h
+    src/translit/EngineList.h
+    src/translit/Pause.h
     src/app/AppPaths.h
     src/app/Settings.h
     src/app/ConfigTransfer.h

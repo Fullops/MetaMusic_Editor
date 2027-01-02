@@ -16,6 +16,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QShortcut>
+#include <QSignalBlocker>
 #include <QStandardPaths>
 #include <QTableWidget>
 #include <QTabWidget>
@@ -27,7 +28,9 @@
 #include "app/AppPaths.h"
 #include "app/ConfigTransfer.h"
 #include "core/Converter.h"
+#include "translit/EngineList.h"
 #include "translit/GoogleRomanizer.h"
+#include "translit/RomanizationChain.h"
 #include "ui/ListTools.h"
 #include "ui/UiTheme.h"
 
@@ -448,33 +451,38 @@ QWidget *SettingsDialog::buildEngineTab()
         return label;
     };
 
-    auto *engineForm = new QFormLayout;
-    m_engine = new QComboBox;
-    m_engine->setObjectName(QStringLiteral("romanEngineCombo"));
-    // El indice coincide con RomanizationEngine; Cloud va el ultimo porque
-    // fuera de Windows no se ofrece.
-    m_engine->addItem(QStringLiteral("MeCab (en este equipo, sin conexión)"));
-    m_engine->addItem(QStringLiteral("Google Translate (web, no oficial)"));
-    if (GoogleRomanizer::cloudAvailable())
-        m_engine->addItem(QStringLiteral("Google Cloud Translation (API oficial)"));
-    m_engine->setCurrentIndex(static_cast<int>(m_settings.engine));
-    engineForm->addRow(QStringLiteral("Convertir con:"), m_engine);
-    layout->addLayout(engineForm);
+    layout->addWidget(new QLabel(QStringLiteral("Motores activos, del que se usa primero al último:")));
+    auto *listRow = new QHBoxLayout;
+    m_engines = new QListWidget;
+    m_engines->setObjectName(QStringLiteral("engineList"));
+    m_engines->setDragDropMode(QAbstractItemView::InternalMove);
+    listRow->addWidget(m_engines, 1);
+    auto *moveColumn = new QVBoxLayout;
+    m_engineUp = new QPushButton(QStringLiteral("Subir"));
+    m_engineUp->setObjectName(QStringLiteral("engineUpButton"));
+    m_engineDown = new QPushButton(QStringLiteral("Bajar"));
+    m_engineDown->setObjectName(QStringLiteral("engineDownButton"));
+    moveColumn->addWidget(m_engineUp);
+    moveColumn->addWidget(m_engineDown);
+    moveColumn->addStretch(1);
+    listRow->addLayout(moveColumn);
+    layout->addLayout(listRow);
     layout->addWidget(hint(QStringLiteral(
-        "Con cualquiera de los motores de Google, el texto japonés de los campos que conviertas se envía a Google. "
-        "El estilo Kunrei-shiki solo existe en MeCab.")));
+        "Cada motor convierte lo que puede y deja el resto al siguiente. Con los motores en línea, el texto japonés "
+        "se envía a ese servicio. Tus correcciones mandan sobre todos. El estilo Kunrei-shiki solo existe en MeCab.")));
 
     m_webGroup = new QGroupBox(QStringLiteral("Google Translate (web)"));
     auto *webForm = new QFormLayout(m_webGroup);
     m_webUrl = new QLineEdit(m_settings.googleWebUrl);
     m_webUrl->setObjectName(QStringLiteral("googleWebUrlEdit"));
-    m_webUrl->setPlaceholderText(GoogleRomanizer::defaultWebUrl());
+    m_webUrl->setPlaceholderText(QStringLiteral("Obligatoria, p. ej. https://translate.google.com"));
     m_userAgent = new QLineEdit(m_settings.googleUserAgent);
     m_userAgent->setObjectName(QStringLiteral("googleUserAgentEdit"));
-    m_userAgent->setPlaceholderText(GoogleRomanizer::defaultUserAgent());
+    m_userAgent->setPlaceholderText(QStringLiteral("Obligatorio: el de tu navegador"));
     webForm->addRow(QStringLiteral("URL:"), m_webUrl);
     webForm->addRow(QStringLiteral("User-Agent:"), m_userAgent);
     webForm->addRow(hint(QStringLiteral(
+        "Los dos campos son obligatorios. Para saber tu User-Agent, busca «my user agent» en tu navegador. "
         "Al convertir una lista se espera de 1 a 5 segundos al azar entre canciones. "
         "No es un servicio pensado para programas: Google puede rechazar las peticiones (HTTP 429) o cambiarlo "
         "sin avisar, y sus condiciones no permiten el uso automatizado.")));
@@ -504,37 +512,103 @@ QWidget *SettingsDialog::buildEngineTab()
     layout->addLayout(testRow);
     layout->addStretch(1);
 
-    connect(m_engine, &QComboBox::currentIndexChanged, this, &SettingsDialog::updateEngineUi);
+    connect(m_engines, &QListWidget::currentRowChanged, this, &SettingsDialog::updateEngineUi);
+    connect(m_engines, &QListWidget::itemChanged, this, &SettingsDialog::updateEngineUi);
+    connect(m_engines->model(), &QAbstractItemModel::rowsMoved, this, &SettingsDialog::updateEngineUi);
+    connect(m_engineUp, &QPushButton::clicked, this, [this]() { moveEngine(-1); });
+    connect(m_engineDown, &QPushButton::clicked, this, [this]() { moveEngine(1); });
     connect(m_engineTest, &QPushButton::clicked, this, &SettingsDialog::testEngine);
-    updateEngineUi();
+    setEngines(m_settings.engines);
     return tab;
+}
+
+void SettingsDialog::setEngines(const QList<EngineSetting> &engines)
+{
+    {
+        const QSignalBlocker blocker(m_engines);
+        m_engines->clear();
+        for (const EngineSetting &e : engines) {
+            // Fuera de Windows no se ofrece Google Cloud.
+            if (e.engine == RomanizationEngine::GoogleCloud && !GoogleRomanizer::cloudAvailable())
+                continue;
+            auto *item = new QListWidgetItem(RomanizationChain::engineName(e.engine), m_engines);
+            item->setData(Qt::UserRole, static_cast<int>(e.engine));
+            item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+            item->setCheckState(e.enabled ? Qt::Checked : Qt::Unchecked);
+        }
+        m_engines->setCurrentRow(0);
+    }
+    // La misma letra que el resto y que quepan todos sin desplazarse.
+    m_engines->setFont(font());
+    m_engines->setFixedHeight(m_engines->sizeHintForRow(0) * m_engines->count() + 2 * m_engines->frameWidth() + 4);
+    updateEngineUi();
+}
+
+QList<EngineSetting> SettingsDialog::engines() const
+{
+    QList<EngineSetting> list;
+    for (int i = 0; i < m_engines->count(); ++i) {
+        const QListWidgetItem *item = m_engines->item(i);
+        list.append({ static_cast<RomanizationEngine>(item->data(Qt::UserRole).toInt()),
+                      item->checkState() == Qt::Checked });
+    }
+    // Conserva los que aqui no se muestran y garantiza que haya uno activo.
+    return EngineList::fromKeys(EngineList::order(list), EngineList::enabled(list));
+}
+
+void SettingsDialog::moveEngine(int step)
+{
+    const int row = m_engines->currentRow();
+    const int to = row + step;
+    if (row < 0 || to < 0 || to >= m_engines->count())
+        return;
+    m_engines->insertItem(to, m_engines->takeItem(row));
+    m_engines->setCurrentRow(to);
+    updateEngineUi();
 }
 
 void SettingsDialog::updateEngineUi()
 {
-    const auto engine = static_cast<RomanizationEngine>(m_engine->currentIndex());
-    m_webGroup->setEnabled(engine == RomanizationEngine::GoogleWeb);
-    m_cloudGroup->setEnabled(engine == RomanizationEngine::GoogleCloud);
-    m_engineTest->setEnabled(engine != RomanizationEngine::Local);
+    const auto checked = [this](RomanizationEngine engine) {
+        for (int i = 0; i < m_engines->count(); ++i) {
+            if (m_engines->item(i)->data(Qt::UserRole).toInt() == static_cast<int>(engine))
+                return m_engines->item(i)->checkState() == Qt::Checked;
+        }
+        return false;
+    };
+    m_webGroup->setEnabled(checked(RomanizationEngine::GoogleWeb));
+    m_cloudGroup->setEnabled(checked(RomanizationEngine::GoogleCloud));
+
+    const int row = m_engines->currentRow();
+    m_engineUp->setEnabled(row > 0);
+    m_engineDown->setEnabled(row >= 0 && row < m_engines->count() - 1);
+    // «Probar» actua sobre el motor seleccionado; MeCab no necesita conexion.
+    const bool online = row >= 0
+                        && RomanizationChain::isOnline(static_cast<RomanizationEngine>(
+                            m_engines->item(row)->data(Qt::UserRole).toInt()));
+    m_engineTest->setEnabled(online);
     m_engineStatus->clear();
 }
 
 void SettingsDialog::testEngine()
 {
+    if (m_engines->currentRow() < 0)
+        return;
+    const auto engine = static_cast<RomanizationEngine>(
+        m_engines->currentItem()->data(Qt::UserRole).toInt());
     const Settings s = collectSettings();
-    GoogleRomanizer google;
-    google.configure({ s.engine, s.style, s.googleWebUrl, s.googleUserAgent, s.googleCloudProject });
     m_engineTest->setEnabled(false);
     m_engineStatus->setStyleSheet(QString());
     m_engineStatus->setText(QStringLiteral("Probando…"));
+
+    const QString from = QStringLiteral("東京の空");
+    GoogleRomanizer google;
+    google.configure({ engine, s.style, s.googleWebUrl, s.googleUserAgent, s.googleCloudProject });
     QString romaji;
-    if (google.romanize(QStringLiteral("東京の空"), &romaji)) {
-        m_engineStatus->setStyleSheet(QStringLiteral("color: #15803d;"));
-        m_engineStatus->setText(QStringLiteral("✓ 東京の空 → %1").arg(romaji));
-    } else {
-        m_engineStatus->setStyleSheet(QStringLiteral("color: #b91c1c;"));
-        m_engineStatus->setText(QStringLiteral("✗ %1").arg(google.lastError()));
-    }
+    const bool ok = google.romanize(from, &romaji);
+    m_engineStatus->setStyleSheet(ok ? QStringLiteral("color: #15803d;") : QStringLiteral("color: #b91c1c;"));
+    m_engineStatus->setText(ok ? QStringLiteral("✓ %1 → %2").arg(from, romaji)
+                               : QStringLiteral("✗ %1").arg(google.lastError()));
     m_engineTest->setEnabled(true);
 }
 
@@ -943,8 +1017,8 @@ Settings SettingsDialog::collectSettings() const
                 s.preferredNames << name;
         }
     }
-    if (m_engine) {
-        s.engine = static_cast<RomanizationEngine>(m_engine->currentIndex());
+    if (m_engines) {
+        s.engines = engines();
         s.googleWebUrl = m_webUrl->text().trimmed();
         s.googleUserAgent = m_userAgent->text().trimmed();
         s.googleCloudProject = m_cloudProject->text().trimmed();
@@ -993,8 +1067,8 @@ void SettingsDialog::applySettingsToUi(const Settings &imported)
         m_dictEdit->setText(s.dictDir);
     if (m_names)
         setPreferredNames(s.preferredNames);
-    if (m_engine) {
-        m_engine->setCurrentIndex(static_cast<int>(s.engine));
+    if (m_engines) {
+        setEngines(s.engines);
         m_webUrl->setText(s.googleWebUrl);
         m_userAgent->setText(s.googleUserAgent);
         m_cloudProject->setText(s.googleCloudProject);
@@ -1242,7 +1316,15 @@ void SettingsDialog::accept()
     const QString webUrl = m_webUrl ? m_webUrl->text().trimmed() : QString();
     if (!webUrl.isEmpty() && !GoogleRomanizer::isAllowedUrl(QUrl(webUrl))) {
         QMessageBox::warning(this, windowTitle(),
-                             QStringLiteral("La URL de Google Translate debe empezar por https://. Corrígela o déjala vacía."));
+                             QStringLiteral("La URL de Google Translate debe empezar por https://. Corrígela."));
+        return;
+    }
+    const bool usesWeb = m_engines && EngineList::enabled(engines()).contains(
+                             EngineList::key(RomanizationEngine::GoogleWeb));
+    if (usesWeb && (webUrl.isEmpty() || m_userAgent->text().trimmed().isEmpty())) {
+        QMessageBox::warning(this, windowTitle(),
+                             QStringLiteral("Para usar Google Translate (web) indica su URL y tu User-Agent en la pestaña Motor, "
+                                            "o desactiva ese motor."));
         return;
     }
     const QString ffmpeg = m_ffmpegEdit ? m_ffmpegEdit->text().trimmed() : QString();

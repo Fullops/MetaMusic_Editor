@@ -27,10 +27,12 @@ public:
     bool omitReview = false;
     QString dictDir; // vacio = automatico
 
-    // Motor de romanizacion (ver translit/GoogleRomanizer.h)
-    RomanizationEngine engine = RomanizationEngine::Local;
-    QString googleWebUrl;       // vacio = URL por defecto
-    QString googleUserAgent;    // vacio = identificacion de la aplicacion
+    // Motores de conversion, en orden de prioridad (ver translit/RomanizationChain.h)
+    QList<EngineSetting> engines = { { RomanizationEngine::Local, true },
+                                     { RomanizationEngine::GoogleWeb, false },
+                                     { RomanizationEngine::GoogleCloud, false } };
+    QString googleWebUrl;       // obligatoria para usar Google web
+    QString googleUserAgent;    // obligatorio para usar Google web
     QString googleCloudProject; // ID del proyecto; el token lo da gcloud
 
     // Apariencia (porcentajes sobre la fuente/iconos del sistema)
