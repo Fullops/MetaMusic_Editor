@@ -44,6 +44,8 @@ Los filtros de la parte superior permiten organizar la revisión de tu bibliotec
 - **Modificadas:** muestra las canciones que tienen cambios pendientes.
 - **Sin cambios:** muestra las canciones que no han sido modificadas.
 
+Si ordenas la lista por archivo, título, artista o álbum, aparece a su lado un índice de letras: pulsa una para saltar a ella. La letra marcada indica en qué parte de la lista estás.
+
 Si prefieres una lista más ligera, puedes ocultar las portadas en **Ajustes → Apariencia**.
 
 ## Atajos de teclado

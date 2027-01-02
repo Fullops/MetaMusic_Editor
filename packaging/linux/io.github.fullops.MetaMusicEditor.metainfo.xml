@@ -37,6 +37,8 @@
           <li>La lista carga primero las portadas que están a la vista.</li>
           <li>Ctrl+N o Ctrl+T añaden correcciones y nombres.</li>
           <li>Corregido el borde de la portada vacía.</li>
+          <li>Índice de letras en la lista de canciones, con la posición actual marcada.</li>
+          <li>Supr quita correcciones y nombres, con confirmación.</li>
         </ul>
       </description>
     </release>

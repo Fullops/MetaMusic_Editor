@@ -358,13 +358,14 @@ private slots:
         QCOMPARE(current(), QString::fromUtf8("Ōtsuka"));
         press(QLatin1Char('#'));
         QCOMPARE(current(), QStringLiteral("9mm"));
-        press(QChar(0x3042));
+        press(QChar(0x6F22)); // los kanjis van aparte
         QCOMPARE(current(), QString::fromUtf8("米津"));
+        QCOMPARE(index->currentLetter(), QChar(0x6F22)); // marcada donde se esta
         press(QLatin1Char('B')); // no hay ninguna: no se mueve
         QCOMPARE(current(), QString::fromUtf8("米津"));
         // En Z-A el indice tambien se invierte.
         dlg.findChild<QComboBox *>(QStringLiteral("correctionsOrder"))->setCurrentIndex(1);
-        QCOMPARE(index->letters().at(0), QChar(0x3042));
+        QCOMPARE(index->letters().at(0), QChar(0x6F22));
         QVERIFY(index->letterRect(QLatin1Char('Z')).top() < index->letterRect(QLatin1Char('A')).top());
         press(QLatin1Char('A'));
         QCOMPARE(current(), QStringLiteral("Airi"));
@@ -612,6 +613,7 @@ private slots:
     void emptyCoverOutline();
     void repeatedUseKeepsObjectCount();
     void deleteKeyInSettingsLists();
+    void trackLetterIndex();
     void qtTextsInSpanish();
     void restoreFieldsAndAbout();
     void projectSaveLoadAndRecovery();
@@ -2427,6 +2429,80 @@ void TestGui::deleteKeyInSettingsLists()
     QMessageBox box(QMessageBox::Information, QStringLiteral("t"), QStringLiteral("x"), QMessageBox::Ok);
     box.show();
     QVERIFY(box.button(QMessageBox::Ok)->property("accent").toBool());
+}
+
+void TestGui::trackLetterIndex()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString source = copyFixture(QStringLiteral("Lemon.flac"), dir.path());
+    const QStringList titles { QStringLiteral("Álbum"), QStringLiteral("Zeta"), QStringLiteral("99"),
+                               QStringLiteral("ひかり"), QStringLiteral("夜"), QStringLiteral("Ночь"),
+                               QStringLiteral("봄"), QStringLiteral("Øre") };
+    QStringList paths;
+    for (int i = 0; i < 64; ++i) {
+        const QString path = dir.filePath(QStringLiteral("%1.flac").arg(i, 2, 10, QLatin1Char('0')));
+        QVERIFY(QFile::copy(source, path));
+        TrackFields fields;
+        QString err;
+        QVERIFY(TagIO::read(path, QStringLiteral("flac"), &fields, &err));
+        fields.title = titles.at(i % titles.size());
+        QVERIFY(TagIO::write(path, QStringLiteral("flac"), fields, &err));
+        paths << path;
+    }
+
+    MainWindow w;
+    w.resize(1280, 780);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    w.appendPaths(paths);
+    QTRY_COMPARE_WITH_TIMEOUT(w.tracks().size(), 64, 10000);
+    auto *table = w.findChild<QTableView *>();
+    auto *index = static_cast<LetterIndex *>(w.findChild<QWidget *>(QStringLiteral("trackIndex")));
+    QVERIFY(table && index);
+    QTest::qWait(20);
+    QVERIFY(!index->isVisible()); // en orden de carga no hay letras
+
+    table->sortByColumn(TrackTableModel::ColTitle, Qt::AscendingOrder);
+    QTRY_VERIFY(index->isVisible());
+    const QString letters = index->letters();
+    for (QChar letter : { QChar(0x3042), QChar(0x6F22), QChar(0x042F), QChar(0xD55C) })
+        QVERIFY2(letters.contains(letter), qPrintable(letters));
+    QVERIFY(letters.startsWith(QStringLiteral("#AB")));
+
+    const auto titleAt = [table](int row) {
+        return table->model()->index(row, TrackTableModel::ColTitle).data().toString();
+    };
+    const auto click = [index](QChar letter) {
+        QTest::mouseClick(index, Qt::LeftButton, {}, index->letterRect(letter).center());
+    };
+    for (QChar letter : { QChar(0x6F22), QChar(u'A'), QChar(0x042F), QChar(u'O') }) {
+        click(letter);
+        const int row = table->currentIndex().row();
+        QCOMPARE(LetterIndex::letterOf(titleAt(row)), letter);
+        QCOMPARE(index->currentLetter(), letter);
+    }
+    // La letra sigue al desplazamiento, no a la seleccion.
+    table->scrollToTop();
+    table->selectRow(0);
+    for (int row : { 20, 40, 10 }) {
+        table->scrollTo(table->model()->index(row, TrackTableModel::ColFile),
+                        QAbstractItemView::PositionAtTop);
+        QCOMPARE(index->currentLetter(), LetterIndex::letterOf(titleAt(row)));
+    }
+    const QChar shown = index->currentLetter();
+    table->selectionModel()->setCurrentIndex(table->model()->index(12, TrackTableModel::ColFile),
+                                             QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    QCOMPARE(index->currentLetter(), shown);
+    // Al llegar al final, la de la ultima fila.
+    table->scrollToBottom();
+    QCOMPARE(index->currentLetter(), LetterIndex::letterOf(titleAt(63)));
+
+    table->sortByColumn(TrackTableModel::ColTitle, Qt::DescendingOrder);
+    QTRY_VERIFY(index->letters().endsWith(QStringLiteral("BA#")));
+
+    table->sortByColumn(-1, Qt::AscendingOrder);
+    QTRY_VERIFY(!index->isVisible());
 }
 
 void TestGui::sortColumnsAndClickCover()

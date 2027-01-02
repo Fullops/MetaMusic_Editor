@@ -236,6 +236,7 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
             m_table->selectRow(row);
             m_table->scrollToItem(m_table->item(row, 1), QAbstractItemView::PositionAtTop);
         });
+    m_corrIndex->follow(m_table, []() { return 1; }); // ordena por el romaji
     m_corrIndex->setObjectName(QStringLiteral("correctionsIndex"));
     m_corrIndex->setDescending(m_corrOrder->currentIndex() == 1);
     connect(m_table, &QTableWidget::itemChanged, m_corrIndex, qOverload<>(&QWidget::update));
@@ -735,6 +736,7 @@ QWidget *SettingsDialog::buildNamesTab()
             m_names->setCurrentRow(row, QItemSelectionModel::ClearAndSelect);
             m_names->scrollToItem(m_names->item(row), QAbstractItemView::PositionAtTop);
         });
+    m_namesIndex->follow(m_names, []() { return 0; });
     m_namesIndex->setObjectName(QStringLiteral("namesIndex"));
     m_namesIndex->setDescending(m_namesOrder->currentIndex() == 1);
     connect(m_names, &QListWidget::itemChanged, m_namesIndex, qOverload<>(&QWidget::update));

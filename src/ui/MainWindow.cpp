@@ -1,4 +1,5 @@
 #include "ui/MainWindow.h"
+#include "ui/LetterIndex.h"
 #include "core/ArtistNormalizer.h"
 #include "app/I18n.h"
 #include "core/Duplicates.h"
@@ -293,7 +294,22 @@ void MainWindow::buildUi()
     m_sortButton = sort;
     chips->addWidget(sort);
     listLayout->addLayout(chips);
-    listLayout->addWidget(m_table, 1);
+    m_letterIndex = new LetterIndex(
+        [this]() { return m_letterRows; },
+        [this](int row) {
+            selectRow(row);
+            m_table->scrollTo(m_model->index(row, TrackTableModel::ColFile),
+                              QAbstractItemView::PositionAtTop);
+            m_letterIndex->update();
+        });
+    m_letterIndex->setObjectName(QStringLiteral("trackIndex"));
+    m_letterIndex->follow(m_table, [this]() { return m_table->horizontalHeader()->sortIndicatorSection(); });
+    m_letterIndex->hide();
+    auto *listRow = new QHBoxLayout;
+    listRow->setSpacing(2);
+    listRow->addWidget(m_table, 1);
+    listRow->addWidget(m_letterIndex);
+    listLayout->addLayout(listRow, 1);
     // Se crea con la lista ya montada: asi el foco y el tabulador la recorren
     // antes que el editor.
     m_layout = new AdaptiveLayout(listPane, m_table, m_editor, this);
@@ -307,6 +323,12 @@ void MainWindow::buildUi()
     connect(m_model, &QAbstractItemModel::rowsRemoved, this, &MainWindow::filterTracks);
     connect(m_model, &QAbstractItemModel::modelReset, this, &MainWindow::filterTracks);
     connect(m_model, &QAbstractItemModel::layoutChanged, this, &MainWindow::filterTracks);
+    m_letterTimer = new QTimer(this);
+    m_letterTimer->setSingleShot(true);
+    connect(m_letterTimer, &QTimer::timeout, this, &MainWindow::refreshLetterIndex);
+    connect(m_model, &QAbstractItemModel::dataChanged, m_letterTimer, qOverload<>(&QTimer::start));
+    connect(m_table->horizontalHeader(), &QHeaderView::sortIndicatorChanged, m_letterTimer,
+            qOverload<>(&QTimer::start));
 
     // En ventanas estrechas el editor se abre al pulsar (o Intro en) una pista;
     // con Ctrl o Mayus se esta seleccionando varias y no se abre.
@@ -1016,6 +1038,25 @@ void MainWindow::setTableView(bool table)
     m_layout->updateMode();
 }
 
+void MainWindow::refreshLetterIndex()
+{
+    const QHeaderView *header = m_table->horizontalHeader();
+    const int column = header->sortIndicatorSection();
+    // Con el orden de carga o por estado no hay letras que seguir.
+    const bool alphabetical = column >= TrackTableModel::ColFile && column < TrackTableModel::ColCount;
+    m_letterRows.clear();
+    for (int row = 0; alphabetical && row < m_model->rowCount(); ++row) {
+        if (m_table->isRowHidden(row))
+            continue;
+        const QChar letter = LetterIndex::letterOf(m_model->index(row, column).data().toString());
+        if (!letter.isNull() && !m_letterRows.contains(letter))
+            m_letterRows.insert(letter, row);
+    }
+    m_letterIndex->setDescending(header->sortIndicatorOrder() == Qt::DescendingOrder);
+    m_letterIndex->setVisible(!m_letterRows.isEmpty());
+    m_letterIndex->update();
+}
+
 void MainWindow::filterTracks()
 {
     const QString query = m_trackSearch->text();
@@ -1043,6 +1084,7 @@ void MainWindow::filterTracks()
         selection->clearCurrentIndex();
         refreshEditor();
     }
+    m_letterTimer->start();
 }
 
 void MainWindow::selectRow(int row)

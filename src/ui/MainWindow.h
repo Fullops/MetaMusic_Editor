@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QString>
+#include <QHash>
 #include <QList>
 #include <QMainWindow>
 #include <QPoint>
@@ -24,6 +26,7 @@ class QDropEvent;
 class QLabel;
 class QMenu;
 class QLineEdit;
+class LetterIndex;
 class QTableView;
 class QThread;
 class QTimer;
@@ -74,6 +77,8 @@ private slots:
     void removeSelectedFromList();
     void onTableContextMenu(const QPoint &pos);
     void selectRelativeTrack(int delta);
+    // Indice alfabetico de la lista, segun el criterio de «Ordenar».
+    void refreshLetterIndex();
     void filterTracks(); // oculta las pistas que no coinciden con el buscador
     void onDetectClicked();
     void onMusicBrainz();
@@ -227,6 +232,9 @@ private:
     void setTableView(bool table);
     void updateChips();
     TrackListDelegate *m_cards = nullptr;
+    LetterIndex *m_letterIndex = nullptr;
+    QTimer *m_letterTimer = nullptr; // junta varios cambios en un solo repaso
+    QHash<QChar, int> m_letterRows;  // primera fila visible de cada letra
     QAbstractItemDelegate *m_cells = nullptr;
     QButtonGroup *m_filters = nullptr;
     QWidget *m_sortButton = nullptr;
