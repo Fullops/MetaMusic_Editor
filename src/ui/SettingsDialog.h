@@ -8,6 +8,7 @@
 #include "app/Settings.h"
 
 class QCheckBox;
+class LetterIndex;
 class QComboBox;
 class QGroupBox;
 class QHBoxLayout;
@@ -52,6 +53,9 @@ private slots:
     void resetFfmpeg();
     void updateFfmpegStatus();
     void updateEngineUi();
+    void setEngines(const QList<EngineSetting> &engines);
+    QList<EngineSetting> engines() const;
+    void moveEngine(int step);
     void testEngine();
 
     void onExportSettings();
@@ -106,9 +110,13 @@ private:
     QComboBox *m_namesOrder = nullptr;
     QLineEdit *m_corrSearch = nullptr;
     QComboBox *m_corrOrder = nullptr;
+    LetterIndex *m_corrIndex = nullptr;
+    LetterIndex *m_namesIndex = nullptr;
 
     // Motor de romanizacion
-    QComboBox *m_engine = nullptr;
+    QListWidget *m_engines = nullptr;
+    QPushButton *m_engineUp = nullptr;
+    QPushButton *m_engineDown = nullptr;
     QGroupBox *m_webGroup = nullptr;
     QGroupBox *m_cloudGroup = nullptr;
     QLineEdit *m_webUrl = nullptr;

@@ -27,8 +27,6 @@ class GoogleRomanizer {
 public:
     // La via de Google Cloud depende de Google Cloud CLI y solo se ofrece en Windows.
     static bool cloudAvailable();
-    static QString defaultWebUrl();
-    static QString defaultUserAgent();
     // https siempre; http solo hacia el propio equipo.
     static bool isAllowedUrl(const QUrl &url);
 

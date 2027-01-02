@@ -42,6 +42,9 @@
 #include "translit/Romanizer.h"
 #include "translit/GoogleRomanizer.h"
 #include "core/ArtistNormalizer.h"
+#include "translit/ArtistCredits.h"
+#include "translit/EngineList.h"
+#include "translit/RomanizationChain.h"
 
 #include <QElapsedTimer>
 #include <QTcpServer>
@@ -145,6 +148,10 @@ private slots:
     void capitalization();
     void romanizer();
     void googleRomanizer();
+    void artistCredits_data();
+    void artistCredits();
+    void engineChain();
+    void engineList();
     void artistNormalizer();
     void longPaths();
     void destinations();
@@ -257,6 +264,134 @@ void TestCore::capitalization()
              QStringLiteral("«Yoru» ni"));
 }
 
+void TestCore::artistCredits_data()
+{
+    QTest::addColumn<QString>("in");
+    QTest::addColumn<QString>("out");
+    const auto row = [](const char *name, const char *in, const char *out) {
+        QTest::newRow(name) << QString::fromUtf8(in) << QString::fromUtf8(out);
+    };
+    row("sin cv", "ZINGS(仁淀ユウヤ)", "ZINGS(仁淀ユウヤ)");
+    row("un personaje", "結愛せるふ(CV.稲垣 好)", "稲垣 好");
+    row("varios personajes", "結愛せるふ(CV:稲垣 好)、須理出未来（CV：市ノ瀬加那）", "稲垣 好、市ノ瀬加那");
+    row("grupo y personajes", "ZINGS(仁淀ユウヤ、吉野カズキ/CV.今井文也、堀江 瞬)", "ZINGS (今井文也、堀江 瞬)");
+    row("grupo y voces", "結束バンド(CV.青山吉能、鈴代紗弓)", "結束バンド (青山吉能、鈴代紗弓)");
+    row("dentro del grupo", "DIY部[せるふ(CV.稲垣好)、ぷりん(CV.佐倉綾音)]", "DIY部[稲垣好、佐倉綾音]");
+    row("sin parentesis", "後藤ひとり CV:青山吉能、喜多郁代 CV 長谷川育美", "青山吉能、長谷川育美");
+    row("latino", "Self Yua (CV. Konomi Inagaki) & Miku (cv Ayane Sakura)", "Konomi Inagaki & Ayane Sakura");
+    row("cv dentro de palabra", "MCVeigh", "MCVeigh");
+}
+
+void TestCore::artistCredits()
+{
+    QFETCH(QString, in);
+    QFETCH(QString, out);
+    QCOMPARE(ArtistCredits::performers(in), out);
+}
+
+// Contra un servidor local que imita a Google.
+void TestCore::engineChain()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    int status = 200;
+    QByteArray body = R"([[[null,null,null,"google"]]])";
+    int requests = 0;
+    connect(&server, &QTcpServer::newConnection, this, [&]() {
+        QTcpSocket *socket = server.nextPendingConnection();
+        connect(socket, &QTcpSocket::readyRead, socket, [&, socket]() {
+            if (!socket->readAll().contains("\r\n\r\n"))
+                return;
+            ++requests;
+            socket->write("HTTP/1.1 " + QByteArray::number(status) + " X\r\nConnection: close\r\nContent-Length: "
+                          + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+            socket->disconnectFromHost();
+        });
+    });
+    const QString base = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+    const auto configure = [&base](RomanizationChain &chain, const QStringList &engines) {
+        return chain.configure({ EngineList::fromKeys(engines, engines), RomanizationStyle::HepburnAscii, base,
+                                 QStringLiteral("Agente"), {}, QStringLiteral(MM_TEST_DICT_DIR) });
+    };
+
+    RomanizerOptions options;
+    options.capitalization = Capitalization::EachWord;
+    TrackFields t;
+    t.title = QStringLiteral("東京の空");
+    t.artist = QStringLiteral("結愛せるふ(CV.稲垣 好)");
+    QString out;
+
+    // El primer motor de la lista manda.
+    RomanizationChain chain;
+    QVERIFY(configure(chain, { QStringLiteral("googleWeb"), QStringLiteral("mecab") }));
+    QVERIFY(chain.usesOnline());
+    chain.beginOperation();
+    QVERIFY(chain.convert(t, Field::Title, options, &out));
+    QCOMPARE(out, QStringLiteral("Google"));
+
+    // Si falla se omite y sigue el siguiente, sin volver a consultarlo.
+    status = 429;
+    QVERIFY(configure(chain, { QStringLiteral("googleWeb"), QStringLiteral("mecab") }));
+    chain.beginOperation();
+    requests = 0;
+    QVERIFY(chain.convert(t, Field::Title, options, &out));
+    QVERIFY2(out.startsWith(QStringLiteral("Tokyo")), qPrintable(out));
+    // Del personaje con interprete solo queda quien interpreta.
+    QVERIFY(chain.convert(t, Field::Artist, options, &out));
+    QVERIFY2(out.startsWith(QStringLiteral("Inagaki")), qPrintable(out));
+    QCOMPARE(requests, 1);
+    QVERIFY(!chain.exhausted());
+    QCOMPARE(chain.errors().size(), 1);
+    QVERIFY(chain.errors().first().contains(QStringLiteral("429")));
+
+    // Sin ningun otro motor, la operacion se da por agotada.
+    QVERIFY(configure(chain, { QStringLiteral("googleWeb") }));
+    chain.beginOperation();
+    QVERIFY(!chain.convert(t, Field::Title, options, &out));
+    QVERIFY(chain.exhausted());
+
+    // MeCab primero: no hace falta consultar a Google.
+    QVERIFY(configure(chain, { QStringLiteral("mecab"), QStringLiteral("googleWeb") }));
+    chain.beginOperation();
+    requests = 0;
+    QVERIFY(chain.convert(t, Field::Title, options, &out));
+    QCOMPARE(requests, 0);
+}
+
+void TestCore::engineList()
+{
+    const QList<EngineSetting> fresh = Settings().engines;
+    QCOMPARE(EngineList::enabled(fresh), QStringList{ QStringLiteral("mecab") });
+
+    const QList<EngineSetting> legacy = EngineList::fromSingle(RomanizationEngine::GoogleWeb);
+    QCOMPARE(EngineList::enabled(legacy), QStringList{ QStringLiteral("googleWeb") });
+    QCOMPARE(legacy.first().engine, RomanizationEngine::Local);
+
+    const QList<EngineSetting> mixed = EngineList::fromKeys(
+        { QStringLiteral("googleWeb"), QStringLiteral("nada"), QStringLiteral("googleWeb"), QStringLiteral("mecab") },
+        {});
+    QCOMPARE(mixed.first().engine, RomanizationEngine::GoogleWeb);
+    QCOMPARE(mixed.at(1).engine, RomanizationEngine::Local);
+    QCOMPARE(EngineList::enabled(mixed), QStringList{ QStringLiteral("mecab") });
+
+    // Se guarda en la configuracion exportada y se leen las de antes.
+    Settings s;
+    s.engines = EngineList::fromKeys({ QStringLiteral("googleWeb"), QStringLiteral("mecab") },
+                                     { QStringLiteral("googleWeb"), QStringLiteral("mecab") });
+    QJsonObject doc = ConfigTransfer::settingsDocument(s);
+    Settings read;
+    QString error;
+    QVERIFY2(ConfigTransfer::settingsFromJson(doc, &read, &error), qPrintable(error));
+    QVERIFY(read.engines == s.engines);
+
+    QJsonObject body = doc.value(QStringLiteral("settings")).toObject();
+    body.remove(QStringLiteral("engines"));
+    body.insert(QStringLiteral("google"), QJsonObject{ { QStringLiteral("engine"), 1 } });
+    doc.insert(QStringLiteral("settings"), body);
+    QVERIFY2(ConfigTransfer::settingsFromJson(doc, &read, &error), qPrintable(error));
+    QCOMPARE(EngineList::enabled(read.engines), QStringList{ QStringLiteral("googleWeb") });
+}
+
 // Contra un servidor local que imita las respuestas: no se llama a Google.
 void TestCore::googleRomanizer()
 {
@@ -336,9 +471,19 @@ void TestCore::googleRomanizer()
     r.romanize(QStringLiteral("朝"), options);
     QCOMPARE(requests, 2);
 
+    // Sin URL o sin User-Agent no se consulta.
+    for (const auto &missing : { qMakePair(QString(), QStringLiteral("Agente")), qMakePair(base, QString()) }) {
+        GoogleRomanizer incomplete;
+        incomplete.configure({ RomanizationEngine::GoogleWeb, RomanizationStyle::HepburnAscii,
+                               missing.first, missing.second, QString() });
+        QVERIFY(!incomplete.romanize(QStringLiteral("夜"), &out));
+        QVERIFY(incomplete.lastError().contains(QStringLiteral("User-Agent")));
+    }
+    QCOMPARE(requests, 2);
+
     // Pausa entre canciones: no dentro de la misma, y se puede cancelar.
     GoogleRomanizer paced;
-    paced.configure({ RomanizationEngine::GoogleWeb, RomanizationStyle::HepburnAscii, base, QString(), QString() });
+    paced.configure({ RomanizationEngine::GoogleWeb, RomanizationStyle::HepburnAscii, base, QStringLiteral("Agente"), QString() });
     paced.setWebDelayRange(300, 400);
     status = 200;
     body = R"([[[null,null,null,"a"]]])";
