@@ -167,14 +167,30 @@ void applyAppearance(int fontScale, int iconScale)
     palette.setColor(QPalette::Link, accent);
     QApplication::setPalette(palette);
 
+    // Texto secundario (ayudas y notas): legible en tema claro y oscuro.
+    const bool dark = palette.color(QPalette::Window).lightness() < 128;
+    const QString muted = dark ? QStringLiteral("#A8AFBA") : QStringLiteral("#4B5563");
+
     qApp->setStyleSheet(QStringLiteral(
+        "QLabel[muted=\"true\"] { color: %1; }"
+        "QToolBar#mainToolBar { spacing: 2px; padding: 4px 6px; }"
+        "QToolBar#mainToolBar QToolButton { padding: 5px 7px; }"
+        "QToolButton[accent=\"true\"] {"
+        "  background-color: #2563EB; color: #FFFFFF;"
+        "  border: 1px solid #1D4ED8; border-radius: 4px; font-weight: 600;"
+        "}"
+        "QToolButton[accent=\"true\"]:hover { background-color: #1D4ED8; }"
+        "QToolButton[accent=\"true\"]:pressed { background-color: #1E40AF; }"
+        "QToolButton[accent=\"true\"]:disabled {"
+        "  background-color: transparent; border-color: palette(mid); color: %1;"
+        "}"
         "QPushButton[accent=\"true\"] {"
         "  background-color: #2563EB; color: #FFFFFF;"
         "  border: 1px solid #1D4ED8; border-radius: 4px; padding: 5px 14px; font-weight: 600;"
         "}"
         "QPushButton[accent=\"true\"]:hover { background-color: #1D4ED8; }"
         "QPushButton[accent=\"true\"]:pressed { background-color: #1E40AF; }"
-        "QPushButton[accent=\"true\"]:disabled { background-color: #93C5FD; border-color: #93C5FD; color: #F8FAFC; }"));
+        "QPushButton[accent=\"true\"]:disabled { background-color: #93C5FD; border-color: #93C5FD; color: #F8FAFC; }").arg(muted));
 
     emit notifier()->appearanceChanged();
 }

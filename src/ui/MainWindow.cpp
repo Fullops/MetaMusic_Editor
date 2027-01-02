@@ -68,6 +68,7 @@
 #include "ui/TaskProgressDialog.h"
 #include "ui/TrackEditorWidget.h"
 #include "ui/TrackTableModel.h"
+#include "ui/UiIcons.h"
 #include "ui/UiTheme.h"
 
 using Export::pathKey;
@@ -194,13 +195,12 @@ void MainWindow::buildUi()
     m_layout = new AdaptiveLayout(m_table, m_editor, this);
     auto *central = new QWidget;
     auto *centralLayout = new QVBoxLayout(central);
-    centralLayout->setContentsMargins(0, 0, 0, 0);
-    centralLayout->setSpacing(4);
+    centralLayout->setContentsMargins(6, 6, 6, 0);
+    centralLayout->setSpacing(6);
     m_trackSearch = new QLineEdit;
     m_trackSearch->setObjectName(QStringLiteral("trackSearch"));
     m_trackSearch->setPlaceholderText(QStringLiteral("Buscar canciones por archivo, título, artista o álbum… (Ctrl+F)"));
     m_trackSearch->setClearButtonEnabled(true);
-    m_trackSearch->setMaximumWidth(460);
     centralLayout->addWidget(m_trackSearch);
     centralLayout->addWidget(m_layout, 1);
     setCentralWidget(central);
@@ -250,7 +250,7 @@ void MainWindow::buildActions()
     toolbar->setObjectName(QStringLiteral("mainToolBar"));
     toolbar->setMovable(false);
     toolbar->setFloatable(false);
-    toolbar->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
 
     // Proyectos: guardar/reabrir la sesion completa (pistas, ediciones, estado).
     m_actNewProject = new QAction(QStringLiteral("Nuevo proyecto"), this);
@@ -423,14 +423,34 @@ void MainWindow::buildActions()
     connect(m_actPrevTrack, &QAction::triggered, this, [this]() { selectRelativeTrack(-1); });
     addAction(m_actPrevTrack);
 
+    // En la barra, texto corto junto a su icono; los menus conservan el nombre
+    // completo y la descripcion emergente explica cada accion.
+    const auto decorate = [](QAction *action, UiIcons::Glyph glyph, const QString &shortText) {
+        action->setIcon(UiIcons::icon(glyph));
+        action->setIconText(shortText);
+        action->setIconVisibleInMenu(false);
+    };
+    decorate(m_actAddFiles, UiIcons::Glyph::AddFiles, QStringLiteral("Archivos"));
+    decorate(m_actAddFolder, UiIcons::Glyph::AddFolder, QStringLiteral("Carpeta"));
+    decorate(m_actDetect, UiIcons::Glyph::Detect, QStringLiteral("Detectar"));
+    decorate(m_actConvert, UiIcons::Glyph::Romaji, QStringLiteral("Romaji"));
+    decorate(m_actNormalize, UiIcons::Glyph::Normalize, QStringLiteral("Normalizar"));
+    decorate(m_actMusicBrainz, UiIcons::Glyph::MusicBrainz, QStringLiteral("MusicBrainz"));
+    decorate(m_actConvertFormat, UiIcons::Glyph::ConvertFormat, QStringLiteral("Formato"));
+    decorate(m_actUndo, UiIcons::Glyph::Undo, QStringLiteral("Deshacer"));
+    decorate(m_actUndoMb, UiIcons::Glyph::Undo, QStringLiteral("Deshacer MusicBrainz"));
+    decorate(m_actSave, UiIcons::Glyph::Save, QStringLiteral("Guardar"));
+    decorate(m_actSettings, UiIcons::Glyph::Settings, QStringLiteral("Ajustes"));
+    // El boton principal es azul: su icono va en blanco.
+    m_actConvert->setIcon(UiIcons::icon(UiIcons::Glyph::Romaji, QColor(Qt::white)));
+    m_actSettings->setToolTip(QStringLiteral("Ajustes — Ctrl+,"));
+
+    // Grupos: cargar | japones | datos y formato ... deshacer y guardar | ajustes.
     toolbar->addAction(m_actAddFiles);
     toolbar->addAction(m_actAddFolder);
     toolbar->addSeparator();
     toolbar->addAction(m_actDetect);
-    toolbar->addAction(m_actMusicBrainz);
     toolbar->addAction(m_actConvert);
-    toolbar->addAction(m_actNormalize);
-    toolbar->addAction(m_actConvertFormat);
     m_omitReview = new QCheckBox(QStringLiteral("Omitir revisión"));
     m_omitReview->setChecked(m_settings.omitReview);
     m_omitReview->setToolTip(QStringLiteral(
@@ -438,16 +458,26 @@ void MainWindow::buildActions()
         "sin revisar antes cada campo."));
     connect(m_omitReview, &QCheckBox::toggled, this, &MainWindow::onOmitReviewToggled);
     toolbar->addWidget(m_omitReview);
+    toolbar->addAction(m_actNormalize);
     toolbar->addSeparator();
-    toolbar->addAction(m_actUndo);
-    toolbar->addAction(m_actUndoMb);
-    toolbar->addAction(m_actSave);
-    toolbar->addSeparator();
+    toolbar->addAction(m_actMusicBrainz);
+    toolbar->addAction(m_actConvertFormat);
 
     auto *spacer = new QWidget;
     spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     toolbar->addWidget(spacer);
+    toolbar->addAction(m_actUndo);
+    toolbar->addAction(m_actUndoMb);
+    toolbar->addAction(m_actSave);
+    toolbar->addSeparator();
     toolbar->addAction(m_actSettings);
+
+    if (QWidget *convert = toolbar->widgetForAction(m_actConvert))
+        UiTheme::markPrimary(convert);
+    if (auto *settings = qobject_cast<QToolButton *>(toolbar->widgetForAction(m_actSettings))) {
+        settings->setToolButtonStyle(Qt::ToolButtonIconOnly);
+        settings->setAccessibleName(QStringLiteral("Ajustes"));
+    }
 
     // En ventanas estrechas los botones que no caben pasan a un desplegable. Su
     // flecha estandar es oscura y no se ve con tema oscuro: se dibuja otra.
@@ -1058,6 +1088,10 @@ void MainWindow::onAppearanceChanged()
     }
     if (m_editor)
         m_editor->applyAppearance();
+    if (auto *toolbar = findChild<QToolBar *>(QStringLiteral("mainToolBar"))) {
+        const int side = qRound(18.0 * UiTheme::iconScale() / 100.0);
+        toolbar->setIconSize(QSize(side, side));
+    }
 }
 
 void MainWindow::applyScaleChange()
@@ -1129,9 +1163,11 @@ void MainWindow::updateActions()
     m_actConvert->setVisible(eligibleAll > 0 || (scopeSelection && eligibleScope > 0));
     if (scopeSelection) {
         m_actConvert->setText(QStringLiteral("Convertir a romaji (selección, %1)").arg(eligibleScope));
+        m_actConvert->setIconText(QStringLiteral("Romaji (selección, %1)").arg(eligibleScope));
         m_actConvert->setEnabled(eligibleScope > 0 && m_romanizerReady && !busy);
     } else {
         m_actConvert->setText(QStringLiteral("Convertir a romaji (todas, %1)").arg(eligibleAll));
+        m_actConvert->setIconText(QStringLiteral("Romaji (%1)").arg(eligibleAll));
         m_actConvert->setEnabled(eligibleAll > 0 && m_romanizerReady && !busy);
     }
 

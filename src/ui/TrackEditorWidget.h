@@ -101,7 +101,6 @@ private:
     QPushButton *m_coverLoad = nullptr;
     QPushButton *m_coverClear = nullptr;
     QPushButton *m_coverRevert = nullptr;
-    QLabel *m_coverHint = nullptr;
     QLabel *m_positionLabel = nullptr;
     QToolButton *m_helpButton = nullptr;
     QLabel *m_hint = nullptr;
