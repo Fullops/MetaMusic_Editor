@@ -12,6 +12,7 @@
 #include <QImage>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QMessageBox>
 #include <QPainter>
@@ -26,6 +27,9 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include <memory>
+
+#include "translit/ArtistCredits.h"
 #include "translit/JapaneseDetector.h"
 #include "ui/UiTheme.h"
 
@@ -437,7 +441,57 @@ QLineEdit *TrackEditorWidget::addLineRow(QGridLayout *grid, int row, Field field
     connect(convert, &QToolButton::clicked, this, [this, field]() {
         emit convertFieldRequested(field);
     });
+    // Campos con autores.
+    if (field == Field::Artist || field == Field::AlbumArtist || field == Field::Composer) {
+        edit->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(edit, &QWidget::customContextMenuRequested, this, [this, edit, field](const QPoint &pos) {
+            std::unique_ptr<QMenu> menu(artistMenu(field, edit->cursorPositionAt(pos)));
+            menu->exec(edit->mapToGlobal(pos));
+        });
+    }
     return edit;
+}
+
+QMenu *TrackEditorWidget::artistMenu(Field field, int position)
+{
+    QLineEdit *edit = m_lines.value(static_cast<int>(field)).edit;
+    QMenu *menu = edit->createStandardContextMenu();
+    if (!m_hasTrack)
+        return menu;
+
+    // Con texto seleccionado manda la seleccion.
+    const QString text = edit->text();
+    const QString selected = edit->selectedText().trimmed();
+    if (!selected.isEmpty())
+        position = edit->selectionStart();
+    const QString name = selected.isEmpty() ? ArtistCredits::nameAt(text, position) : selected;
+    if (name.isEmpty())
+        return menu;
+
+    menu->addSeparator();
+    QAction *addName = menu->addAction(QStringLiteral("Añadir «%1» a Nombres").arg(name));
+    addName->setObjectName(QStringLiteral("addNameAction"));
+    connect(addName, &QAction::triggered, this, [this, name]() { emit addNameRequested(name); });
+
+    // La correccion necesita el japones: el de la seleccion o el que habia
+    // antes de convertir. El romaji es el que se ve ahora.
+    const int key = static_cast<int>(field);
+    const QString source = m_trackCopy.preConvert.contains(key) ? m_trackCopy.preConvert.value(key)
+                                                                : Fields::text(m_trackCopy.original, field);
+    const bool selectedJapanese = hasJapanese(selected);
+    const QString japanese = selectedJapanese ? selected
+                                              : ArtistCredits::japaneseName(source, text, position);
+    const QString whole = ArtistCredits::nameAt(text, position);
+    const QString romaji = hasJapanese(whole) ? QString() : whole;
+
+    QAction *addCorrection = menu->addAction(
+        japanese.isEmpty() ? QStringLiteral("Añadir corrección (no hay texto japonés de este artista)")
+                           : QStringLiteral("Añadir corrección de «%1»…").arg(japanese));
+    addCorrection->setObjectName(QStringLiteral("addCorrectionAction"));
+    addCorrection->setEnabled(!japanese.isEmpty());
+    connect(addCorrection, &QAction::triggered, this,
+            [this, japanese, romaji]() { emit addCorrectionRequested(japanese, romaji); });
+    return menu;
 }
 
 bool TrackEditorWidget::isConvertibleField(Field field) const

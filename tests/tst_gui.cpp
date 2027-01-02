@@ -50,6 +50,9 @@
 #include "ui/NormalizeDialog.h"
 #include "ui/ProgressCount.h"
 #include "ui/SettingsDialog.h"
+#include <memory>
+#include <QSignalSpy>
+#include <QMenu>
 #include "ui/LetterIndex.h"
 #include "ui/TrackEditorWidget.h"
 #include "ui/TrackTableModel.h"
@@ -248,6 +251,76 @@ private slots:
         // El modificador no debe quedar pulsado para las demas pruebas.
         QTest::keyRelease(&dlg, Qt::Key_Control, Qt::NoModifier);
     }
+    void duplicatesBlockSaving()
+    {
+        SettingsDialog dlg{ Settings() };
+        dlg.setCorrections({ { QStringLiteral("カナ"), QStringLiteral("Kana") },
+                             { QStringLiteral("ｶﾅ"), QStringLiteral("Other") } });
+        auto *table = dlg.findChild<QTableWidget *>(QStringLiteral("correctionsTable"));
+        QVERIFY(!table->item(0, 0)->toolTip().isEmpty() && !table->item(1, 0)->toolTip().isEmpty());
+        int warnings = 0;
+        QTimer closer;
+        connect(&closer, &QTimer::timeout, &dlg, [&warnings]() {
+            if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+                ++warnings;
+                box->accept();
+            }
+        });
+        closer.start(20);
+        QMetaObject::invokeMethod(&dlg, "accept");
+        QTRY_COMPARE(warnings, 1);
+        QVERIFY(dlg.result() != QDialog::Accepted);
+        table->item(1, 0)->setText(QStringLiteral("かな"));
+        QVERIFY(table->item(0, 0)->toolTip().isEmpty() && table->item(1, 0)->toolTip().isEmpty());
+
+        // Nombres: el mismo autor con las palabras en otro orden.
+        auto *names = dlg.findChild<QListWidget *>(QStringLiteral("preferredNamesList"));
+        for (const char *name : { "Suzuki Airi", "airi suzuki" }) {
+            names->addItem(QString());
+            names->item(names->count() - 1)->setText(QString::fromLatin1(name)); // como al escribirlo
+        }
+        QVERIFY(!names->item(0)->toolTip().isEmpty() && !names->item(1)->toolTip().isEmpty());
+        QMetaObject::invokeMethod(&dlg, "accept");
+        QTRY_COMPARE(warnings, 2);
+        QVERIFY(dlg.result() != QDialog::Accepted);
+    }
+
+    void artistContextMenu()
+    {
+        TrackEditorWidget editor;
+        Track track;
+        track.original.artist = QStringLiteral("ZINGS(仁淀ユウヤ/CV.今井文也、堀江 瞬)");
+        track.current.artist = QStringLiteral("ZINGS (Imai Fumiya, Horie Madoka)");
+        track.preConvert.insert(static_cast<int>(Field::Artist), track.original.artist);
+        editor.setTrack(&track, 0, 1);
+        const int horie = static_cast<int>(track.current.artist.indexOf(QStringLiteral("Horie"))) + 2;
+
+        std::unique_ptr<QMenu> menu(editor.artistMenu(Field::Artist, horie));
+        QSignalSpy names(&editor, &TrackEditorWidget::addNameRequested);
+        QSignalSpy corrections(&editor, &TrackEditorWidget::addCorrectionRequested);
+        menu->findChild<QAction *>(QStringLiteral("addNameAction"))->trigger();
+        menu->findChild<QAction *>(QStringLiteral("addCorrectionAction"))->trigger();
+        QCOMPARE(names.takeFirst().at(0).toString(), QStringLiteral("Horie Madoka"));
+        QCOMPARE(corrections.count(), 1);
+        QCOMPARE(corrections.first().at(0).toString(), QStringLiteral("堀江 瞬"));
+        QCOMPARE(corrections.first().at(1).toString(), QStringLiteral("Horie Madoka"));
+
+        // Un nombre que nunca estuvo en japones no admite correccion.
+        menu.reset(editor.artistMenu(Field::Artist, 1));
+        QVERIFY(!menu->findChild<QAction *>(QStringLiteral("addCorrectionAction"))->isEnabled());
+        QVERIFY(menu->findChild<QAction *>(QStringLiteral("addNameAction"))->isEnabled());
+
+        // En Compositor el menu es el mismo.
+        track.current.composer = QStringLiteral("米津玄師");
+        track.original.composer = track.current.composer;
+        editor.setTrack(&track, 0, 1);
+        menu.reset(editor.artistMenu(Field::Composer, 0));
+        menu->findChild<QAction *>(QStringLiteral("addCorrectionAction"))->trigger();
+        QCOMPARE(corrections.last().at(0).toString(), QStringLiteral("米津玄師"));
+        QCOMPARE(editor.findChild<QLineEdit *>(QStringLiteral("edit_composer"))->contextMenuPolicy(),
+                 Qt::CustomContextMenu);
+    }
+
     void letterIndexJumps()
     {
         SettingsDialog dlg{ Settings() };

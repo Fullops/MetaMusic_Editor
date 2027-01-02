@@ -10,6 +10,7 @@
 class QGridLayout;
 class QLabel;
 class QLineEdit;
+class QMenu;
 class QPlainTextEdit;
 class QPushButton;
 class QSpinBox;
@@ -37,6 +38,10 @@ public:
     bool hasCachedCover(const QString &cacheKey) const;
     void clearCoverCache();
 
+    // Menu del clic derecho en Artista, Artista del album y Compositor: el habitual mas
+    // anadir el nombre que esta en position a Nombres o a Correcciones.
+    QMenu *artistMenu(Field field, int position);
+
     // Aplica la escala de fuente/iconos vigente (UiTheme) a la portada, los
     // botones de icono y las alturas de los campos de texto.
     void applyAppearance();
@@ -53,6 +58,8 @@ signals:
     void coverChanged(const QByteArray &data, const QString &mime);
     void coverCleared();
     void revertCoverRequested();
+    void addNameRequested(const QString &name);
+    void addCorrectionRequested(const QString &japanese, const QString &romaji);
 
 private:
     struct LineControls {
