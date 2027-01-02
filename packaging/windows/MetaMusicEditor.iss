@@ -5,7 +5,7 @@
 #define MyAppName "MetaMusic Editor"
 ; La version se puede pasar con:  ISCC.exe /DMyAppVersion=1.2.3 script.iss
 #ifndef MyAppVersion
-  #define MyAppVersion "1.9.0"
+  #define MyAppVersion "2.0.0"
 #endif
 #define MyAppPublisher "MetaMusic Editor"
 #define MyAppExeName "MetaMusicEditor.exe"
@@ -35,7 +35,8 @@ UninstallDisplayName={#MyAppName}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-LicenseFile=..\..\licenses\GPL-3.0.txt
+; Misma licencia que licenses\GPL-3.0.txt, maquetada para la ventana del instalador.
+LicenseFile=license-installer.rtf
 
 [Languages]
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"

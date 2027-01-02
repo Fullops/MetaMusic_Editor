@@ -35,15 +35,17 @@ Los archivos originales **nunca se modifican**: al guardar se crea un archivo nu
   **Ajustes → Apariencia**. La selección de la tabla, los checkbox/radio y los botones principales
   (como **Añadir** en Correcciones) usan un azul de acento con buen contraste, y el cursor cambia
   a mano sobre botones, iconos y controles.
-- **Detección de japonés** por campo y por pista (icono `あ` y columna Estado). Se ejecuta al
-  cargar, al editar y con el botón **Detectar japonés** (`Ctrl+D`).
+- **Lista de canciones** con portada, filtros **Todas**, **Japonés** y **Modificadas** y botón
+  **Ordenar**. En **Ver → Lista detallada (tabla)** se muestra como tabla con columnas.
+- **Detección de japonés** por campo y por pista (marca `あ` en la lista). Se ejecuta al
+  cargar, al editar y con **Detectar japonés** (flecha del botón **Romaji** o menú Archivo, `Ctrl+D`).
 - **Botones contextuales `あ→A`**: aparecen en cada campo que contiene japonés y lo convierten
   a romaji; el resultado queda editable y se puede restaurar (`↶`) antes de guardar.
 - **Conversión masiva**: al cargar varios archivos aparece **Convertir a romaji** (`Ctrl+R`),
   que actúa sobre todas las pistas cargadas (o solo sobre la selección si seleccionas 2 o más).
   - Por defecto rellena los campos en memoria para revisarlos y corregirlos; **Deshacer
     conversión** (`Ctrl+Shift+Z`) restaura los valores previos.
-  - Casilla **Omitir revisión (convertir y guardar)**: pide el destino y crea los archivos
+  - Opción **Omitir revisión** (flecha del botón **Romaji** o menú Archivo): pide el destino y crea los archivos
     nuevos directamente en un solo paso, con informe final.
 - **MusicBrainz con un botón** (`Ctrl+M`, consulta pública sin cuenta ni contraseña):
   - Toma los metadatos actuales de las pistas seleccionadas (si no hay selección, de todas).
@@ -153,10 +155,10 @@ Los paquetes ya construidos están en `dist/`:
 
 | Plataforma | Archivo | Uso |
 |---|---|---|
-| Windows (portable) | `MetaMusicEditor-1.9.0-windows-x64-portable.zip` | Descomprimir y ejecutar `MetaMusicEditor.exe`. Ajustes en `settings.ini` junto al `.exe`. Incluye `tools/ffmpeg.exe` para el conversor. |
-| Windows (instalador) | `MetaMusicEditor-1.9.0-windows-x64-setup.exe` | Instalación por usuario (sin administrador) o para todos. Accesos directos y desinstalador. |
-| Linux (Flatpak) | `MetaMusicEditor-1.9.0-x86_64.flatpak` | `flatpak install ./MetaMusicEditor-1.9.0-x86_64.flatpak` y luego `flatpak run io.github.fullops.MetaMusicEditor`. Usa el FFmpeg del runtime de KDE. |
-| Linux (AppImage) | `MetaMusicEditor-1.9.0-x86_64.AppImage` | `chmod +x` y ejecutar. Si falta FUSE: `./MetaMusicEditor-1.9.0-x86_64.AppImage --appimage-extract-and-run`. Incluye FFmpeg. |
+| Windows (portable) | `MetaMusicEditor-2.0.0-windows-x64-portable.zip` | Descomprimir y ejecutar `MetaMusicEditor.exe`. Ajustes en `settings.ini` junto al `.exe`. Incluye `tools/ffmpeg.exe` para el conversor. |
+| Windows (instalador) | `MetaMusicEditor-2.0.0-windows-x64-setup.exe` | Instalación por usuario (sin administrador) o para todos. Accesos directos y desinstalador. |
+| Linux (Flatpak) | `MetaMusicEditor-2.0.0-x86_64.flatpak` | `flatpak install ./MetaMusicEditor-2.0.0-x86_64.flatpak` y luego `flatpak run io.github.fullops.MetaMusicEditor`. Usa el FFmpeg del runtime de KDE. |
+| Linux (AppImage) | `MetaMusicEditor-2.0.0-x86_64.AppImage` | `chmod +x` y ejecutar. Si falta FUSE: `./MetaMusicEditor-2.0.0-x86_64.AppImage --appimage-extract-and-run`. Incluye FFmpeg. |
 
 Notas:
 
@@ -227,7 +229,7 @@ muestra además la ruta del último archivo generado.
 5. Después puedes revisar, convertir a romaji o editar a mano antes de guardar. Aplicar
    MusicBrainz descarta la conversión pendiente de esas pistas.
 
-**Ajustes** (`Ctrl+,`): pestaña **General** (preguntar antes de quitar pistas de la lista y
+**Ajustes** (`Ctrl+,`), con un menú lateral: **General** (preguntar antes de quitar pistas de la lista y
 copia de recuperación automática cada 30 s),
 **Apariencia** (tamaño de fuente e iconos, con la tipografía del sistema en uso), **Conversión**
 (ruta de FFmpeg; automático por defecto), **Romanización** (estilo, mayúsculas y campos que se
@@ -470,7 +472,7 @@ flatpak run io.github.fullops.MetaMusicEditor
 
 # Bundle instalable sin publicar en Flathub:
 flatpak-builder --force-clean --repo=repo build-flatpak packaging/flatpak/io.github.fullops.MetaMusicEditor.yml
-flatpak build-bundle repo dist/MetaMusicEditor-1.9.0-x86_64.flatpak io.github.fullops.MetaMusicEditor
+flatpak build-bundle repo dist/MetaMusicEditor-2.0.0-x86_64.flatpak io.github.fullops.MetaMusicEditor
 ```
 
 El manifiesto usa `org.kde.Platform`/`org.kde.Sdk` 6.12 y compila utfcpp, TagLib 2.3.2, MeCab,

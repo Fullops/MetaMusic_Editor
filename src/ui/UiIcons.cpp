@@ -89,13 +89,42 @@ QPainterPath glyphPath(Glyph glyph)
         poly({ { 8, 20 }, { 8, 13 }, { 16, 13 }, { 16, 20 } });
         break;
     case Glyph::Settings:
-        // Controles deslizantes.
-        line(4, 6, 20, 6);
-        line(4, 12, 20, 12);
-        line(4, 18, 20, 18);
-        p.addEllipse(QPointF(9, 6), 2.2, 2.2);
-        p.addEllipse(QPointF(15, 12), 2.2, 2.2);
-        p.addEllipse(QPointF(8, 18), 2.2, 2.2);
+        // Engranaje.
+        p.addEllipse(QPointF(12, 12), 3.2, 3.2);
+        p.addEllipse(QPointF(12, 12), 7.2, 7.2);
+        line(12, 2.5, 12, 4.8);
+        line(12, 19.2, 12, 21.5);
+        line(2.5, 12, 4.8, 12);
+        line(19.2, 12, 21.5, 12);
+        line(5.3, 5.3, 6.9, 6.9);
+        line(17.1, 17.1, 18.7, 18.7);
+        line(5.3, 18.7, 6.9, 17.1);
+        line(17.1, 6.9, 18.7, 5.3);
+        break;
+    case Glyph::Plus:
+        line(12, 5, 12, 19);
+        line(5, 12, 19, 12);
+        break;
+    case Glyph::Search:
+        p.addEllipse(QPointF(10.5, 10.5), 6.5, 6.5);
+        line(15.5, 15.5, 20, 20);
+        break;
+    case Glyph::Music:
+        p.addEllipse(QPointF(7, 17.5), 3, 3);
+        p.addEllipse(QPointF(17, 15.5), 3, 3);
+        poly({ { 10, 17.5 }, { 10, 5 }, { 20, 3 }, { 20, 15.5 } });
+        line(10, 9, 20, 7);
+        break;
+    case Glyph::PhotoAdd:
+        poly({ { 13, 4 }, { 4, 4 }, { 4, 20 }, { 20, 20 }, { 20, 11 } });
+        poly({ { 4, 17 }, { 9, 12 }, { 17, 20 } });
+        line(18, 3, 18, 9);
+        line(15, 6, 21, 6);
+        break;
+    case Glyph::Sort:
+        line(4, 7, 20, 7);
+        line(4, 12, 15, 12);
+        line(4, 17, 10, 17);
         break;
     }
     return p;

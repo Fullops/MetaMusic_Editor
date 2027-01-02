@@ -11,6 +11,7 @@
 #include <QPixmap>
 #include <QStyleFactory>
 #include <QTabWidget>
+#include <QTemporaryDir>
 #include <QTimer>
 
 #include <cstdio>
@@ -51,6 +52,9 @@ int main(int argc, char **argv)
         fprintf(stderr, "[probe] aboutToQuit\n");
         fflush(stderr);
     });
+
+    static QTemporaryDir config; // no toca los ajustes del usuario
+    AppPaths::setConfigDirOverride(config.path());
 
     MainWindow w;
     w.resize(1340, 820);

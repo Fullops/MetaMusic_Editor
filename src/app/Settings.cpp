@@ -24,6 +24,7 @@ Settings Settings::load()
     s.dictDir = in.value(QStringLiteral("dictDir")).toString();
     s.lastOpenDir = in.value(QStringLiteral("lastOpenDir")).toString();
     s.confirmRemoveFromList = in.value(QStringLiteral("confirmRemoveFromList"), true).toBool();
+    s.tableView = in.value(QStringLiteral("tableView"), false).toBool();
     s.autoSaveRecovery = in.value(QStringLiteral("autoSaveRecovery"), true).toBool();
     in.endGroup();
 
@@ -112,6 +113,7 @@ void Settings::save() const
     out.setValue(QStringLiteral("dictDir"), dictDir);
     out.setValue(QStringLiteral("lastOpenDir"), lastOpenDir);
     out.setValue(QStringLiteral("confirmRemoveFromList"), confirmRemoveFromList);
+    out.setValue(QStringLiteral("tableView"), tableView);
     out.setValue(QStringLiteral("autoSaveRecovery"), autoSaveRecovery);
     out.endGroup();
 

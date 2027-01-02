@@ -29,6 +29,11 @@
     <binary>MetaMusicEditor</binary>
   </provides>
   <releases>
+    <release version="2.0.0" date="2027-01-01">
+      <description>
+        <p>Nueva interfaz: lista con portadas y filtros, panel de edición con pestañas y el valor anterior de cada campo cambiado, barra de herramientas simplificada y ajustes con menú lateral. La tabla con columnas sigue disponible en el menú Ver. En las correcciones y los nombres se avisa de los repetidos, y se pueden añadir con el botón derecho sobre un artista o compositor.</p>
+      </description>
+    </release>
     <release version="1.9.0" date="2027-01-01">
       <description>
         <p>Varios motores de conversión que se activan y ordenan: cada uno deja al siguiente lo que no puede convertir. En los créditos con personajes se conservan los nombres de quienes interpretan. Google Translate web exige indicar su URL y un User-Agent. Índice de letras en las correcciones y los nombres.</p>

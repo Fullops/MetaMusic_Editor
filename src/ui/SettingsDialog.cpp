@@ -20,6 +20,7 @@
 #include <QSignalBlocker>
 #include <QStandardPaths>
 #include <QTableWidget>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
@@ -44,11 +45,21 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     m_iconScale = UiTheme::clampIconScale(current.iconScale);
 
     setWindowTitle(QStringLiteral("Ajustes"));
-    ListTools::fitToScreen(this, 720, 680);
+    ListTools::fitToScreen(this, 860, 680);
 
     auto *layout = new QVBoxLayout(this);
+    // Menu lateral con una pagina por apartado.
+    auto *body = new QHBoxLayout;
+    body->setSpacing(12);
+    auto *menu = new QListWidget;
+    menu->setObjectName(QStringLiteral("settingsMenu"));
+    menu->setAccessibleName(QStringLiteral("Apartados de ajustes"));
     auto *tabs = new QTabWidget;
-    layout->addWidget(tabs, 1);
+    tabs->setDocumentMode(true);
+    tabs->tabBar()->hide();
+    body->addWidget(menu);
+    body->addWidget(tabs, 1);
+    layout->addLayout(body, 1);
 
     tabs->addTab(buildGeneralTab(), QStringLiteral("General"));
     tabs->addTab(buildAppearanceTab(), QStringLiteral("Apariencia"));
@@ -251,6 +262,13 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     tabs->addTab(buildNamesTab(), QStringLiteral("Nombres"));
 
     tabs->addTab(buildBackupTab(), QStringLiteral("Copias"));
+
+    for (int i = 0; i < tabs->count(); ++i)
+        menu->addItem(tabs->tabText(i));
+    menu->setFixedWidth(menu->sizeHintForColumn(0) + 40);
+    menu->setCurrentRow(tabs->currentIndex());
+    connect(menu, &QListWidget::currentRowChanged, tabs, &QTabWidget::setCurrentIndex);
+    connect(tabs, &QTabWidget::currentChanged, menu, qOverload<int>(&QListWidget::setCurrentRow));
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     buttons->button(QDialogButtonBox::Ok)->setText(QStringLiteral("Guardar"));

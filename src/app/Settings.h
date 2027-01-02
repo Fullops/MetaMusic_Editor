@@ -41,6 +41,7 @@ public:
 
     // Interfaz
     bool confirmRemoveFromList = true; // preguntar antes de quitar pistas de la lista
+    bool tableView = false;            // lista como tabla con columnas
     bool autoSaveRecovery = true;      // copia de recuperacion cada 30 s si hay cambios
 
     // Formas preferidas de escribir autores (ver core/ArtistNormalizer.h)

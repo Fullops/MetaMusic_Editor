@@ -17,7 +17,12 @@ enum class Glyph {
     ConvertFormat,
     Undo,
     Save,
-    Settings
+    Settings,
+    Plus,
+    Search,
+    Music,
+    PhotoAdd,
+    Sort
 };
 
 // Sin color fijo usa el del texto de los botones (atenuado si esta inactivo).

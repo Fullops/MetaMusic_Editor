@@ -9,6 +9,8 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 
+#include "app/AppPaths.h"
+
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -142,6 +144,14 @@ class TestCore : public QObject {
     Q_OBJECT
 
 private slots:
+
+    void initTestCase()
+    {
+        // Ajustes propios: nunca los de quien ejecuta las pruebas.
+        static QTemporaryDir config;
+        QVERIFY(config.isValid());
+        AppPaths::setConfigDirOverride(config.path());
+    }
     void detector();
     void kana_data();
     void kana();

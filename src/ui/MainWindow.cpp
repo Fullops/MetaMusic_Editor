@@ -47,6 +47,7 @@
 #include <QTableView>
 #include <QThread>
 #include <QTimer>
+#include <QButtonGroup>
 #include <QToolBar>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -67,6 +68,7 @@
 #include "ui/SettingsDialog.h"
 #include "ui/TaskProgressDialog.h"
 #include "ui/TrackEditorWidget.h"
+#include "ui/TrackListDelegate.h"
 #include "ui/TrackTableModel.h"
 #include "ui/UiIcons.h"
 #include "ui/UiTheme.h"
@@ -124,6 +126,8 @@ MainWindow::MainWindow(QWidget *parent)
     connect(UiTheme::notifier(), &UiTheme::Notifier::appearanceChanged,
             this, &MainWindow::onAppearanceChanged);
     onAppearanceChanged();
+    setTableView(m_settings.tableView);
+    updateChips();
     m_project->updateRecentMenu();
     updateWindowTitle();
     m_project->updateAutoSaveTimer();
@@ -192,16 +196,74 @@ void MainWindow::buildUi()
     m_table->viewport()->installEventFilter(this);
 
     m_editor = new TrackEditorWidget;
-    m_layout = new AdaptiveLayout(m_table, m_editor, this);
+    m_cells = m_table->itemDelegate();
+    m_cards = new TrackListDelegate(&m_tracks, m_table);
+    m_table->setFrameShape(QFrame::NoFrame);
+    m_table->setMouseTracking(true);
+
+    auto *listPane = new QWidget;
+    listPane->setObjectName(QStringLiteral("listPane"));
     auto *central = new QWidget;
     auto *centralLayout = new QVBoxLayout(central);
-    centralLayout->setContentsMargins(6, 6, 6, 0);
-    centralLayout->setSpacing(6);
+    centralLayout->setContentsMargins(0, 0, 0, 0);
+    auto *listLayout = new QVBoxLayout(listPane);
+    listLayout->setContentsMargins(10, 10, 6, 0);
+    listLayout->setSpacing(8);
     m_trackSearch = new QLineEdit;
     m_trackSearch->setObjectName(QStringLiteral("trackSearch"));
-    m_trackSearch->setPlaceholderText(QStringLiteral("Buscar canciones por archivo, título, artista o álbum… (Ctrl+F)"));
+    m_trackSearch->setPlaceholderText(QStringLiteral("Buscar canciones (Ctrl+F)"));
     m_trackSearch->setClearButtonEnabled(true);
-    centralLayout->addWidget(m_trackSearch);
+    m_trackSearch->setToolTip(QStringLiteral("Busca por archivo, título, artista o álbum"));
+    m_trackSearch->addAction(UiIcons::icon(UiIcons::Glyph::Search), QLineEdit::LeadingPosition);
+    listLayout->addWidget(m_trackSearch);
+
+    // Filtros rapidos y orden (en la vista de tabla se ordena por columnas).
+    auto *chips = new QHBoxLayout;
+    chips->setSpacing(6);
+    m_filters = new QButtonGroup(this);
+    for (int i = 0; i < 3; ++i) {
+        auto *chip = new QToolButton;
+        chip->setObjectName(QStringLiteral("filterChip%1").arg(i));
+        chip->setCheckable(true);
+        chip->setChecked(i == 0);
+        chip->setProperty("chip", true);
+        m_filters->addButton(chip, i);
+        chips->addWidget(chip);
+    }
+    connect(m_filters, &QButtonGroup::idClicked, this, [this]() { filterTracks(); });
+    chips->addStretch(1);
+    auto *sort = new QToolButton;
+    sort->setObjectName(QStringLiteral("sortButton"));
+    sort->setText(QStringLiteral("Ordenar"));
+    sort->setIcon(UiIcons::icon(UiIcons::Glyph::Sort));
+    sort->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    sort->setPopupMode(QToolButton::InstantPopup);
+    sort->setAutoRaise(true);
+    auto *sortMenu = new QMenu(sort);
+    const std::pair<int, QString> columns[] = {
+        { TrackTableModel::ColFile, QStringLiteral("Archivo") },
+        { TrackTableModel::ColTitle, QStringLiteral("Título") },
+        { TrackTableModel::ColArtist, QStringLiteral("Artista") },
+        { TrackTableModel::ColAlbum, QStringLiteral("Álbum") },
+        { TrackTableModel::ColState, QStringLiteral("Estado") }
+    };
+    for (const auto &[column, name] : columns) {
+        sortMenu->addAction(name, this, [this, column = column]() {
+            // Elegir otra vez la misma columna invierte el orden.
+            const QHeaderView *header = m_table->horizontalHeader();
+            const bool again = header->sortIndicatorSection() == column
+                               && header->sortIndicatorOrder() == Qt::AscendingOrder;
+            m_table->sortByColumn(column, again ? Qt::DescendingOrder : Qt::AscendingOrder);
+        });
+    }
+    sort->setMenu(sortMenu);
+    m_sortButton = sort;
+    chips->addWidget(sort);
+    listLayout->addLayout(chips);
+    listLayout->addWidget(m_table, 1);
+    // Se crea con la lista ya montada: asi el foco y el tabulador la recorren
+    // antes que el editor.
+    m_layout = new AdaptiveLayout(listPane, m_table, m_editor, this);
     centralLayout->addWidget(m_layout, 1);
     setCentralWidget(central);
     connect(m_trackSearch, &QLineEdit::textChanged, this, &MainWindow::filterTracks);
@@ -441,23 +503,34 @@ void MainWindow::buildActions()
     decorate(m_actUndoMb, UiIcons::Glyph::Undo, QStringLiteral("Deshacer MusicBrainz"));
     decorate(m_actSave, UiIcons::Glyph::Save, QStringLiteral("Guardar"));
     decorate(m_actSettings, UiIcons::Glyph::Settings, QStringLiteral("Ajustes"));
-    // El boton principal es azul: su icono va en blanco.
-    m_actConvert->setIcon(UiIcons::icon(UiIcons::Glyph::Romaji, QColor(Qt::white)));
+    // El boton principal va tintado de azul, como su icono.
+    m_actConvert->setIcon(UiIcons::icon(UiIcons::Glyph::Romaji, UiTheme::accentTextColor()));
     m_actSettings->setToolTip(QStringLiteral("Ajustes — Ctrl+,"));
 
     // Grupos: cargar | japones | datos y formato ... deshacer y guardar | ajustes.
-    toolbar->addAction(m_actAddFiles);
-    toolbar->addAction(m_actAddFolder);
+    auto *add = new QToolButton;
+    add->setObjectName(QStringLiteral("addButton"));
+    add->setText(QStringLiteral("Añadir"));
+    add->setIcon(UiIcons::icon(UiIcons::Glyph::Plus));
+    add->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    add->setPopupMode(QToolButton::InstantPopup);
+    add->setToolTip(QStringLiteral("Añadir archivos (Ctrl+O) o una carpeta (Ctrl+Shift+O)"));
+    add->setProperty("outlined", true);
+    auto *addMenu = new QMenu(add);
+    addMenu->addAction(m_actAddFiles);
+    addMenu->addAction(m_actAddFolder);
+    add->setMenu(addMenu);
+    toolbar->addWidget(add);
     toolbar->addSeparator();
-    toolbar->addAction(m_actDetect);
     toolbar->addAction(m_actConvert);
-    m_omitReview = new QCheckBox(QStringLiteral("Omitir revisión"));
+    m_omitReview = new QAction(QStringLiteral("Omitir revisión"), this);
+    m_omitReview->setObjectName(QStringLiteral("actionOmitReview"));
+    m_omitReview->setCheckable(true);
     m_omitReview->setChecked(m_settings.omitReview);
     m_omitReview->setToolTip(QStringLiteral(
         "Si está marcado, «Convertir a romaji» pide el destino y crea los archivos nuevos directamente, "
         "sin revisar antes cada campo."));
-    connect(m_omitReview, &QCheckBox::toggled, this, &MainWindow::onOmitReviewToggled);
-    toolbar->addWidget(m_omitReview);
+    connect(m_omitReview, &QAction::toggled, this, &MainWindow::onOmitReviewToggled);
     toolbar->addAction(m_actNormalize);
     toolbar->addSeparator();
     toolbar->addAction(m_actMusicBrainz);
@@ -472,8 +545,17 @@ void MainWindow::buildActions()
     toolbar->addSeparator();
     toolbar->addAction(m_actSettings);
 
-    if (QWidget *convert = toolbar->widgetForAction(m_actConvert))
+    if (auto *convert = qobject_cast<QToolButton *>(toolbar->widgetForAction(m_actConvert))) {
+        // La flecha reune lo que acompaña a la conversion.
+        auto *romajiMenu = new QMenu(convert);
+        romajiMenu->addAction(m_omitReview);
+        romajiMenu->addAction(m_actDetect);
+        convert->setMenu(romajiMenu);
+        convert->setPopupMode(QToolButton::MenuButtonPopup);
         UiTheme::markPrimary(convert);
+    }
+    if (QWidget *save = toolbar->widgetForAction(m_actSave))
+        save->setProperty("outlined", true);
     if (auto *settings = qobject_cast<QToolButton *>(toolbar->widgetForAction(m_actSettings))) {
         settings->setToolButtonStyle(Qt::ToolButtonIconOnly);
         settings->setAccessibleName(QStringLiteral("Ajustes"));
@@ -510,6 +592,7 @@ void MainWindow::buildActions()
     fileMenu->addAction(m_actDetect);
     fileMenu->addAction(m_actMusicBrainz);
     fileMenu->addAction(m_actConvert);
+    fileMenu->addAction(m_omitReview);
     fileMenu->addAction(m_actNormalize);
     fileMenu->addAction(m_actConvertFormat);
     fileMenu->addAction(m_actUndo);
@@ -530,6 +613,16 @@ void MainWindow::buildActions()
     editMenu->addAction(m_actPrevTrack);
 
     QMenu *viewMenu = menuBar()->addMenu(QStringLiteral("&Ver"));
+    m_actTableView = viewMenu->addAction(QStringLiteral("Lista detallada (tabla)"));
+    m_actTableView->setObjectName(QStringLiteral("actionTableView"));
+    m_actTableView->setCheckable(true);
+    m_actTableView->setChecked(m_settings.tableView);
+    connect(m_actTableView, &QAction::toggled, this, [this](bool on) {
+        m_settings.tableView = on;
+        setTableView(on);
+        saveSettings();
+    });
+    viewMenu->addSeparator();
     viewMenu->addAction(m_actFontIncrease);
     viewMenu->addAction(m_actFontDecrease);
     viewMenu->addAction(m_actFontReset);
@@ -856,6 +949,35 @@ QList<int> MainWindow::selectedRows() const
     return rows;
 }
 
+void MainWindow::updateChips()
+{
+    if (!m_filters)
+        return;
+    m_filters->button(0)->setText(QStringLiteral("Todas %1").arg(m_tracks.size()));
+    m_filters->button(1)->setText(QStringLiteral("Japonés %1").arg(m_counts.withJp));
+    m_filters->button(2)->setText(QStringLiteral("Modificadas %1").arg(m_counts.modified));
+}
+
+void MainWindow::setTableView(bool table)
+{
+    QHeaderView *header = m_table->horizontalHeader();
+    for (int column = 0; column < TrackTableModel::ColCount; ++column)
+        m_table->setColumnHidden(column, !table && column != TrackTableModel::ColFile);
+    header->setVisible(table);
+    header->setSectionResizeMode(TrackTableModel::ColFile,
+                                 table ? QHeaderView::Interactive : QHeaderView::Stretch);
+    if (table)
+        m_table->setColumnWidth(TrackTableModel::ColFile, 190);
+    m_table->setItemDelegate(table ? m_cells : static_cast<QAbstractItemDelegate *>(m_cards));
+    m_table->setAlternatingRowColors(table);
+    // En dos lineas la fila seleccionada la pinta el delegado, con un tinte suave.
+    m_table->setStyleSheet(table ? QString()
+                                 : QStringLiteral("QTableView { selection-background-color: transparent; }"));
+    m_sortButton->setVisible(!table);
+    onAppearanceChanged();
+    m_layout->updateMode();
+}
+
 void MainWindow::filterTracks()
 {
     const QString query = m_trackSearch->text();
@@ -865,7 +987,11 @@ void MainWindow::filterTracks()
         QStringList cells;
         for (int column = 0; column < m_model->columnCount(); ++column)
             cells << m_model->index(row, column).data().toString();
-        const bool hidden = !ListTools::matches(cells.join(QLatin1Char('\n')), query);
+        const int chip = m_filters ? m_filters->checkedId() : 0;
+        const Track &t = m_tracks.at(row);
+        const bool hidden = !ListTools::matches(cells.join(QLatin1Char('\n')), query)
+                            || (chip == 1 && !t.hasJapaneseInConvertible())
+                            || (chip == 2 && !t.isModified());
         m_table->setRowHidden(row, hidden);
         // Una pista que no se ve no queda seleccionada (ni se borra ni convierte).
         if (hidden && selection->isRowSelected(row)) {
@@ -1082,7 +1208,9 @@ bool MainWindow::isBusy() const
 void MainWindow::onAppearanceChanged()
 {
     if (m_table && m_table->verticalHeader()) {
-        const int rowHeight = qMax(24, qRound(26.0 * UiTheme::fontScale() / 100.0));
+        const bool table = !m_table->horizontalHeader()->isHidden();
+        const int rowHeight = table ? qMax(24, qRound(26.0 * UiTheme::fontScale() / 100.0))
+                                    : qMax(48, qRound(56.0 * UiTheme::fontScale() / 100.0));
         m_table->verticalHeader()->setDefaultSectionSize(rowHeight);
         m_table->resizeColumnToContents(TrackTableModel::ColState);
     }
@@ -1140,6 +1268,7 @@ void MainWindow::resetIconScale()
 
 void MainWindow::updateActions()
 {
+    updateChips();
     const bool busy = isBusy();
     const int withJp = m_counts.withJp;
     const int eligibleAll = m_counts.eligible;
@@ -2072,6 +2201,7 @@ void MainWindow::replaceTracks(QList<Track> tracks, int selectedRow, const QStri
     m_project->setState(projectPath, dirty);
     if (m_editor)
         m_editor->clearCoverCache();
+    m_cards->clearThumbnails();
     m_model->refreshAll();
     rebuildCounts();
     if (m_tracks.isEmpty()) {

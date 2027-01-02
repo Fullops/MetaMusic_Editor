@@ -28,6 +28,9 @@ class QTableView;
 class QThread;
 class QTimer;
 class AdaptiveLayout;
+class QAbstractItemDelegate;
+class QButtonGroup;
+class TrackListDelegate;
 class TrackEditorWidget;
 class TrackTableModel;
 class ExportWorker;
@@ -180,7 +183,7 @@ private:
     TrackEditorWidget *m_editor = nullptr;
     AdaptiveLayout *m_layout = nullptr;
     QLabel *m_summaryLabel = nullptr;
-    QCheckBox *m_omitReview = nullptr;
+    QAction *m_omitReview = nullptr;
     QAction *m_actNewProject = nullptr;
     QAction *m_actOpenProject = nullptr;
     QAction *m_actSaveProject = nullptr;
@@ -220,6 +223,14 @@ private:
     ImportWorker *m_importWorker = nullptr;
 
     QTimer *m_coverTimer = nullptr;
+    // Lista: filtros, orden y cambio entre dos lineas y tabla.
+    void setTableView(bool table);
+    void updateChips();
+    TrackListDelegate *m_cards = nullptr;
+    QAbstractItemDelegate *m_cells = nullptr;
+    QButtonGroup *m_filters = nullptr;
+    QWidget *m_sortButton = nullptr;
+    QAction *m_actTableView = nullptr;
     int m_pendingCoverRow = -1;
     int m_lastEditorRow = -2;
 

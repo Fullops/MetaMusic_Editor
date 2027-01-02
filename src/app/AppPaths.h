@@ -13,6 +13,9 @@ bool isPortable();
 // Carpeta donde se guardan settings.ini y corrections.json.
 // En modo portable es la carpeta del ejecutable.
 QString configDir();
+// Solo para pruebas y utilidades de desarrollo: usa esta carpeta en lugar de la
+// del usuario, para no leer ni borrar sus ajustes.
+void setConfigDirOverride(const QString &dir);
 QString settingsFile();
 QString correctionsFile();
 // Copia de recuperacion automatica de la sesion/proyecto abierto.
