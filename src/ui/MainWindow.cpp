@@ -1,5 +1,6 @@
 #include "ui/MainWindow.h"
 #include "core/ArtistNormalizer.h"
+#include "app/I18n.h"
 #include "core/Duplicates.h"
 #include "ui/ListTools.h"
 #include "ui/NormalizeDialog.h"
@@ -137,8 +138,8 @@ MainWindow::MainWindow(QWidget *parent)
     if (!m_romanizerReady) {
         QTimer::singleShot(300, this, [this, dictError]() {
             QMessageBox::warning(
-                this, QStringLiteral("Diccionario no encontrado"),
-                QStringLiteral("La conversión a romaji no estará disponible porque no se encontró el diccionario de MeCab (ipadic).\n\n%1\n\n"
+                this, I18n::t("Diccionario no encontrado"),
+                I18n::t("La conversión a romaji no estará disponible porque no se encontró el diccionario de MeCab (ipadic).\n\n%1\n\n"
                                "Puedes indicar su carpeta en Ajustes → Diccionario. Se esperaba en «data/ipadic» junto a la aplicación.")
                     .arg(dictError));
         });
@@ -186,7 +187,7 @@ void MainWindow::buildUi()
         if (currentRow() >= 0)
             m_table->scrollTo(m_model->index(currentRow(), TrackTableModel::ColFile));
     });
-    m_table->setToolTip(QStringLiteral("Arrastra archivos o carpetas de audio aquí, o usa «Añadir archivos…».\n"
+    m_table->setToolTip(I18n::t("Arrastra archivos o carpetas de audio aquí, o usa «Añadir archivos…».\n"
                                        "Selecciona una pista para editarla; selecciona varias (Ctrl/Mayús) para convertir solo la selección.\n"
                                        "Suprimir: quita las pistas seleccionadas de la lista (no borra archivos).\n"
                                        "Ctrl+Tab / Shift+Tab: pista siguiente / anterior."));
@@ -213,9 +214,9 @@ void MainWindow::buildUi()
     listLayout->setSpacing(8);
     m_trackSearch = new QLineEdit;
     m_trackSearch->setObjectName(QStringLiteral("trackSearch"));
-    m_trackSearch->setPlaceholderText(QStringLiteral("Buscar canciones (Ctrl+F)"));
+    m_trackSearch->setPlaceholderText(I18n::t("Buscar canciones (Ctrl+F)"));
     m_trackSearch->setClearButtonEnabled(true);
-    m_trackSearch->setToolTip(QStringLiteral("Busca por archivo, título, artista o álbum"));
+    m_trackSearch->setToolTip(I18n::t("Busca por archivo, título, artista o álbum"));
     m_trackSearch->addAction(UiIcons::icon(UiIcons::Glyph::Search), QLineEdit::LeadingPosition);
     listLayout->addWidget(m_trackSearch);
 
@@ -236,7 +237,7 @@ void MainWindow::buildUi()
     chips->addStretch(1);
     auto *sort = new QToolButton;
     sort->setObjectName(QStringLiteral("sortButton"));
-    sort->setText(QStringLiteral("Ordenar"));
+    sort->setText(I18n::t("Ordenar"));
     sort->setIcon(UiIcons::icon(UiIcons::Glyph::Sort));
     sort->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     sort->setPopupMode(QToolButton::InstantPopup);
@@ -244,12 +245,12 @@ void MainWindow::buildUi()
     auto *sortMenu = new QMenu(sort);
     // Criterio (-1 es el orden de carga) y sentido, con la opcion activa marcada.
     const std::pair<int, QString> columns[] = {
-        { -1, QStringLiteral("Orden de carga") },
-        { TrackTableModel::ColFile, QStringLiteral("Archivo") },
-        { TrackTableModel::ColTitle, QStringLiteral("Título") },
-        { TrackTableModel::ColArtist, QStringLiteral("Artista") },
-        { TrackTableModel::ColAlbum, QStringLiteral("Álbum") },
-        { TrackTableModel::ColState, QStringLiteral("Estado") }
+        { -1, I18n::t("Orden de carga") },
+        { TrackTableModel::ColFile, I18n::t("Archivo") },
+        { TrackTableModel::ColTitle, I18n::t("Título") },
+        { TrackTableModel::ColArtist, I18n::t("Artista") },
+        { TrackTableModel::ColAlbum, I18n::t("Álbum") },
+        { TrackTableModel::ColState, I18n::t("Estado") }
     };
     auto *columnGroup = new QActionGroup(sortMenu);
     for (const auto &[column, name] : columns) {
@@ -274,9 +275,9 @@ void MainWindow::buildUi()
         });
         return action;
     };
-    QAction *ascending = addOrder(QStringLiteral("Ascendente (A-Z)"), "actionSortAscending",
+    QAction *ascending = addOrder(I18n::t("Ascendente (A-Z)"), "actionSortAscending",
                                   Qt::AscendingOrder);
-    QAction *descending = addOrder(QStringLiteral("Descendente (Z-A)"), "actionSortDescending",
+    QAction *descending = addOrder(I18n::t("Descendente (Z-A)"), "actionSortDescending",
                                    Qt::DescendingOrder);
     connect(sortMenu, &QMenu::aboutToShow, this, [this, columnGroup, ascending, descending]() {
         const QHeaderView *header = m_table->horizontalHeader();
@@ -335,80 +336,80 @@ void MainWindow::buildUi()
     // recuentos ya estan en los filtros de la lista.
     connect(statusBar(), &QStatusBar::messageChanged, this,
             [this](const QString &text) { statusBar()->setVisible(!text.isEmpty()); });
-    showStatus(QStringLiteral("Listo. Añade archivos de audio o arrástralos a la ventana."), 10000);
+    showStatus(I18n::t("Listo. Añade archivos de audio o arrástralos a la ventana."), 10000);
 }
 
 void MainWindow::buildActions()
 {
-    auto *toolbar = addToolBar(QStringLiteral("Principal"));
+    auto *toolbar = addToolBar(I18n::t("Principal"));
     toolbar->setObjectName(QStringLiteral("mainToolBar"));
     toolbar->setMovable(false);
     toolbar->setFloatable(false);
     toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
 
     // Proyectos: guardar/reabrir la sesion completa (pistas, ediciones, estado).
-    m_actNewProject = new QAction(QStringLiteral("Nuevo proyecto"), this);
+    m_actNewProject = new QAction(I18n::t("Nuevo proyecto"), this);
     m_actNewProject->setObjectName(QStringLiteral("actionNewProject"));
-    m_actNewProject->setToolTip(QStringLiteral("Empezar una sesión nueva vacía"));
+    m_actNewProject->setToolTip(I18n::t("Empezar una sesión nueva vacía"));
     connect(m_actNewProject, &QAction::triggered, m_project, &ProjectController::newProject);
 
-    m_actOpenProject = new QAction(QStringLiteral("Abrir proyecto…"), this);
+    m_actOpenProject = new QAction(I18n::t("Abrir proyecto…"), this);
     m_actOpenProject->setObjectName(QStringLiteral("actionOpenProject"));
     m_actOpenProject->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+O")));
-    m_actOpenProject->setToolTip(QStringLiteral("Abrir un proyecto (.mmproj) para continuar donde lo dejaste — Ctrl+Alt+O"));
+    m_actOpenProject->setToolTip(I18n::t("Abrir un proyecto (.mmproj) para continuar donde lo dejaste — Ctrl+Alt+O"));
     connect(m_actOpenProject, &QAction::triggered, m_project, &ProjectController::open);
 
-    m_actSaveProject = new QAction(QStringLiteral("Guardar proyecto"), this);
+    m_actSaveProject = new QAction(I18n::t("Guardar proyecto"), this);
     m_actSaveProject->setObjectName(QStringLiteral("actionSaveProject"));
     m_actSaveProject->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+S")));
-    m_actSaveProject->setToolTip(QStringLiteral("Guardar las pistas, los cambios y el estado en un proyecto (.mmproj) — Ctrl+Shift+S"));
+    m_actSaveProject->setToolTip(I18n::t("Guardar las pistas, los cambios y el estado en un proyecto (.mmproj) — Ctrl+Shift+S"));
     connect(m_actSaveProject, &QAction::triggered, m_project, &ProjectController::saveFromMenu);
 
-    m_actSaveProjectAs = new QAction(QStringLiteral("Guardar proyecto como…"), this);
+    m_actSaveProjectAs = new QAction(I18n::t("Guardar proyecto como…"), this);
     m_actSaveProjectAs->setObjectName(QStringLiteral("actionSaveProjectAs"));
-    m_actSaveProjectAs->setToolTip(QStringLiteral("Guardar el proyecto en otro archivo (.mmproj)"));
+    m_actSaveProjectAs->setToolTip(I18n::t("Guardar el proyecto en otro archivo (.mmproj)"));
     connect(m_actSaveProjectAs, &QAction::triggered, m_project, &ProjectController::saveAsFromMenu);
 
-    auto *recentMenu = new QMenu(QStringLiteral("Abrir reciente"), this);
+    auto *recentMenu = new QMenu(I18n::t("Abrir reciente"), this);
     recentMenu->setObjectName(QStringLiteral("recentProjectsMenu"));
     m_project->setRecentMenu(recentMenu);
 
-    m_actAddFiles = new QAction(QStringLiteral("Añadir archivos…"), this);
+    m_actAddFiles = new QAction(I18n::t("Añadir archivos…"), this);
     m_actAddFiles->setShortcut(QKeySequence::Open);
-    m_actAddFiles->setToolTip(QStringLiteral("Añadir archivos de audio (MP3, FLAC, WAV, OGG, Opus, M4A/MP4) — Ctrl+O"));
+    m_actAddFiles->setToolTip(I18n::t("Añadir archivos de audio (MP3, FLAC, WAV, OGG, Opus, M4A/MP4) — Ctrl+O"));
     connect(m_actAddFiles, &QAction::triggered, this, &MainWindow::onAddFiles);
 
-    m_actAddFolder = new QAction(QStringLiteral("Añadir carpeta…"), this);
+    m_actAddFolder = new QAction(I18n::t("Añadir carpeta…"), this);
     m_actAddFolder->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+O")));
-    m_actAddFolder->setToolTip(QStringLiteral("Añadir todos los archivos de audio de una carpeta y sus subcarpetas — Ctrl+Shift+O"));
+    m_actAddFolder->setToolTip(I18n::t("Añadir todos los archivos de audio de una carpeta y sus subcarpetas — Ctrl+Shift+O"));
     connect(m_actAddFolder, &QAction::triggered, this, &MainWindow::onAddFolder);
 
-    m_actClear = new QAction(QStringLiteral("Vaciar lista"), this);
-    m_actClear->setToolTip(QStringLiteral("Quitar todas las pistas de la lista (no borra archivos)"));
+    m_actClear = new QAction(I18n::t("Vaciar lista"), this);
+    m_actClear->setToolTip(I18n::t("Quitar todas las pistas de la lista (no borra archivos)"));
     connect(m_actClear, &QAction::triggered, this, &MainWindow::onClearList);
 
-    m_actDetect = new QAction(QStringLiteral("Detectar japonés"), this);
+    m_actDetect = new QAction(I18n::t("Detectar japonés"), this);
     m_actDetect->setShortcut(QKeySequence(QStringLiteral("Ctrl+D")));
-    m_actDetect->setToolTip(QStringLiteral("Analizar las pistas cargadas en busca de kana o kanji — Ctrl+D"));
+    m_actDetect->setToolTip(I18n::t("Analizar las pistas cargadas en busca de kana o kanji — Ctrl+D"));
     connect(m_actDetect, &QAction::triggered, this, &MainWindow::onDetectClicked);
 
-    m_actMusicBrainz = new QAction(QStringLiteral("MusicBrainz…"), this);
+    m_actMusicBrainz = new QAction(I18n::t("MusicBrainz…"), this);
     m_actMusicBrainz->setShortcut(QKeySequence(QStringLiteral("Ctrl+M")));
-    m_actMusicBrainz->setToolTip(QStringLiteral(
+    m_actMusicBrainz->setToolTip(I18n::t(
         "Busca en MusicBrainz usando las etiquetas actuales de las pistas seleccionadas\n"
         "(si no hay selección, de todas las cargadas).\n"
         "Si hay una única coincidencia fiable la aplica directamente; si hay dudas abre\n"
         "un diálogo para elegir y, si no encuentra nada, la búsqueda manual. — Ctrl+M"));
     connect(m_actMusicBrainz, &QAction::triggered, this, &MainWindow::onMusicBrainz);
 
-    m_actUndoMb = new QAction(QStringLiteral("Deshacer MusicBrainz"), this);
-    m_actUndoMb->setToolTip(QStringLiteral("Restaurar los campos anteriores a la aplicación de MusicBrainz (solo en memoria)"));
+    m_actUndoMb = new QAction(I18n::t("Deshacer MusicBrainz"), this);
+    m_actUndoMb->setToolTip(I18n::t("Restaurar los campos anteriores a la aplicación de MusicBrainz (solo en memoria)"));
     m_actUndoMb->setVisible(false);
     connect(m_actUndoMb, &QAction::triggered, this, &MainWindow::onUndoMusicBrainz);
 
-    m_actConvert = new QAction(QStringLiteral("Convertir a romaji"), this);
+    m_actConvert = new QAction(I18n::t("Convertir a romaji"), this);
     m_actConvert->setShortcut(QKeySequence(QStringLiteral("Ctrl+R")));
-    m_actConvert->setToolTip(QStringLiteral(
+    m_actConvert->setToolTip(I18n::t(
         "Convierte a romaji los campos con japonés de todas las pistas cargadas.\n"
         "Si seleccionas varias pistas (Ctrl/Mayús), se limita a la selección.\n"
         "Sin «Omitir revisión»: rellena los campos para que los revises y luego guardes.\n"
@@ -416,42 +417,42 @@ void MainWindow::buildActions()
     m_actConvert->setVisible(false);
     connect(m_actConvert, &QAction::triggered, this, &MainWindow::onConvertClicked);
 
-    m_actConvertFormat = new QAction(QStringLiteral("Convertir formato…"), this);
+    m_actConvertFormat = new QAction(I18n::t("Convertir formato…"), this);
     m_actConvertFormat->setObjectName(QStringLiteral("actionConvertFormat"));
-    m_actConvertFormat->setToolTip(QStringLiteral(
+    m_actConvertFormat->setToolTip(I18n::t(
         "Convierte el audio a otro formato (MP3, FLAC, WAV, OGG Vorbis, Opus o M4A/AAC) con perfiles "
         "simplificados (máxima calidad / equilibrado / reducido) u opciones avanzadas.\n"
         "Actúa sobre las pistas seleccionadas si hay 2 o más; si no, sobre todas las cargadas.\n"
         "Las etiquetas y la portada se copian al archivo convertido; el original no se modifica."));
     connect(m_actConvertFormat, &QAction::triggered, m_export, &ExportController::convertFormat);
 
-    m_actNormalize = new QAction(QStringLiteral("Normalizar artistas…"), this);
+    m_actNormalize = new QAction(I18n::t("Normalizar artistas…"), this);
     m_actNormalize->setObjectName(QStringLiteral("actionNormalize"));
-    m_actNormalize->setToolTip(QStringLiteral(
+    m_actNormalize->setToolTip(I18n::t(
         "Unifica las distintas formas de escribir un mismo artista, artista del álbum o compositor\n"
         "en toda la lista. Disponible después de convertir a romaji."));
     connect(m_actNormalize, &QAction::triggered, this, &MainWindow::onNormalizeArtists);
 
-    m_actUndo = new QAction(QStringLiteral("Deshacer conversión"), this);
+    m_actUndo = new QAction(I18n::t("Deshacer conversión"), this);
     m_actUndo->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+Z")));
-    m_actUndo->setToolTip(QStringLiteral("Devolver los campos convertidos a sus valores anteriores (solo en memoria; Ctrl+Shift+Z)"));
+    m_actUndo->setToolTip(I18n::t("Devolver los campos convertidos a sus valores anteriores (solo en memoria; Ctrl+Shift+Z)"));
     connect(m_actUndo, &QAction::triggered, this, &MainWindow::onUndoConversion);
 
-    m_actSave = new QAction(QStringLiteral("Guardar como nuevos archivos…"), this);
+    m_actSave = new QAction(I18n::t("Guardar como nuevos archivos…"), this);
     m_actSave->setShortcut(QKeySequence::Save);
-    m_actSave->setToolTip(QStringLiteral("Crear archivos nuevos con los cambios. Los originales nunca se modifican — Ctrl+S"));
+    m_actSave->setToolTip(I18n::t("Crear archivos nuevos con los cambios. Los originales nunca se modifican — Ctrl+S"));
     connect(m_actSave, &QAction::triggered, m_export, &ExportController::saveAsNew);
 
-    m_actSettings = new QAction(QStringLiteral("Ajustes…"), this);
+    m_actSettings = new QAction(I18n::t("Ajustes…"), this);
     m_actSettings->setShortcut(QKeySequence(QStringLiteral("Ctrl+,")));
     connect(m_actSettings, &QAction::triggered, this, &MainWindow::onSettings);
 
     // Accesibilidad: escala de fuente e iconos.
-    m_actFontIncrease = new QAction(QStringLiteral("Aumentar tamaño de fuente"), this);
+    m_actFontIncrease = new QAction(I18n::t("Aumentar tamaño de fuente"), this);
     m_actFontIncrease->setObjectName(QStringLiteral("actionFontIncrease"));
-    m_actFontDecrease = new QAction(QStringLiteral("Disminuir tamaño de fuente"), this);
+    m_actFontDecrease = new QAction(I18n::t("Disminuir tamaño de fuente"), this);
     m_actFontDecrease->setObjectName(QStringLiteral("actionFontDecrease"));
-    m_actFontReset = new QAction(QStringLiteral("Tamaño de fuente normal"), this);
+    m_actFontReset = new QAction(I18n::t("Tamaño de fuente normal"), this);
     m_actFontReset->setObjectName(QStringLiteral("actionFontReset"));
     setUniqueShortcuts(m_actFontIncrease, { QKeySequence(QStringLiteral("Ctrl++")),
                                             QKeySequence(Qt::CTRL | Qt::Key_Plus),
@@ -468,11 +469,11 @@ void MainWindow::buildActions()
         addAction(a);
     }
 
-    m_actIconIncrease = new QAction(QStringLiteral("Aumentar tamaño de iconos"), this);
+    m_actIconIncrease = new QAction(I18n::t("Aumentar tamaño de iconos"), this);
     m_actIconIncrease->setObjectName(QStringLiteral("actionIconIncrease"));
-    m_actIconDecrease = new QAction(QStringLiteral("Disminuir tamaño de iconos"), this);
+    m_actIconDecrease = new QAction(I18n::t("Disminuir tamaño de iconos"), this);
     m_actIconDecrease->setObjectName(QStringLiteral("actionIconDecrease"));
-    m_actIconReset = new QAction(QStringLiteral("Tamaño de iconos normal"), this);
+    m_actIconReset = new QAction(I18n::t("Tamaño de iconos normal"), this);
     m_actIconReset->setObjectName(QStringLiteral("actionIconReset"));
     setUniqueShortcuts(m_actIconIncrease, { QKeySequence(QStringLiteral("Ctrl+Shift++")),
                                             QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Plus),
@@ -489,21 +490,21 @@ void MainWindow::buildActions()
     }
 
     // Quitar de la lista (Supr) solo cuando la tabla tiene el foco.
-    m_actRemove = new QAction(QStringLiteral("Quitar de la lista"), this);
+    m_actRemove = new QAction(I18n::t("Quitar de la lista"), this);
     m_actRemove->setShortcut(QKeySequence::Delete);
     m_actRemove->setShortcutContext(Qt::WidgetShortcut);
-    m_actRemove->setToolTip(QStringLiteral("Quitar las pistas seleccionadas de la lista (no borra archivos) — Supr"));
+    m_actRemove->setToolTip(I18n::t("Quitar las pistas seleccionadas de la lista (no borra archivos) — Supr"));
     connect(m_actRemove, &QAction::triggered, this, &MainWindow::removeSelectedFromList);
     m_table->addAction(m_actRemove);
 
     // Navegación entre pistas como si fueran pestañas.
-    m_actNextTrack = new QAction(QStringLiteral("Siguiente pista"), this);
+    m_actNextTrack = new QAction(I18n::t("Siguiente pista"), this);
     m_actNextTrack->setShortcuts({ QKeySequence(QStringLiteral("Ctrl+Tab")),
                                    QKeySequence(QStringLiteral("Ctrl+PgDown")) });
     connect(m_actNextTrack, &QAction::triggered, this, [this]() { selectRelativeTrack(1); });
     addAction(m_actNextTrack);
 
-    m_actPrevTrack = new QAction(QStringLiteral("Pista anterior"), this);
+    m_actPrevTrack = new QAction(I18n::t("Pista anterior"), this);
     {
         QList<QKeySequence> seqs;
         // Shift+Tab llega como Backtab con Shift pulsado.
@@ -525,29 +526,29 @@ void MainWindow::buildActions()
         action->setIconText(shortText);
         action->setIconVisibleInMenu(false);
     };
-    decorate(m_actAddFiles, UiIcons::Glyph::AddFiles, QStringLiteral("Archivos"));
-    decorate(m_actAddFolder, UiIcons::Glyph::AddFolder, QStringLiteral("Carpeta"));
-    decorate(m_actDetect, UiIcons::Glyph::Detect, QStringLiteral("Detectar"));
+    decorate(m_actAddFiles, UiIcons::Glyph::AddFiles, I18n::t("Archivos"));
+    decorate(m_actAddFolder, UiIcons::Glyph::AddFolder, I18n::t("Carpeta"));
+    decorate(m_actDetect, UiIcons::Glyph::Detect, I18n::t("Detectar"));
     decorate(m_actConvert, UiIcons::Glyph::Romaji, QStringLiteral("Romaji"));
-    decorate(m_actNormalize, UiIcons::Glyph::Normalize, QStringLiteral("Normalizar"));
+    decorate(m_actNormalize, UiIcons::Glyph::Normalize, I18n::t("Normalizar"));
     decorate(m_actMusicBrainz, UiIcons::Glyph::MusicBrainz, QStringLiteral("MusicBrainz"));
-    decorate(m_actConvertFormat, UiIcons::Glyph::ConvertFormat, QStringLiteral("Formato"));
-    decorate(m_actUndo, UiIcons::Glyph::Undo, QStringLiteral("Deshacer"));
-    decorate(m_actUndoMb, UiIcons::Glyph::Undo, QStringLiteral("Deshacer MusicBrainz"));
-    decorate(m_actSave, UiIcons::Glyph::Save, QStringLiteral("Guardar"));
-    decorate(m_actSettings, UiIcons::Glyph::Settings, QStringLiteral("Ajustes"));
+    decorate(m_actConvertFormat, UiIcons::Glyph::ConvertFormat, I18n::t("Formato"));
+    decorate(m_actUndo, UiIcons::Glyph::Undo, I18n::t("Deshacer"));
+    decorate(m_actUndoMb, UiIcons::Glyph::Undo, I18n::t("Deshacer MusicBrainz"));
+    decorate(m_actSave, UiIcons::Glyph::Save, I18n::t("Guardar"));
+    decorate(m_actSettings, UiIcons::Glyph::Settings, I18n::t("Ajustes"));
     // El boton principal va tintado de azul, como su icono.
     m_actConvert->setIcon(UiIcons::icon(UiIcons::Glyph::Romaji, UiTheme::accentTextColor()));
-    m_actSettings->setToolTip(QStringLiteral("Ajustes — Ctrl+,"));
+    m_actSettings->setToolTip(I18n::t("Ajustes — Ctrl+,"));
 
     // Grupos: cargar | japones | datos y formato ... deshacer y guardar | ajustes.
     auto *add = new QToolButton;
     add->setObjectName(QStringLiteral("addButton"));
-    add->setText(QStringLiteral("Añadir"));
+    add->setText(I18n::t("Añadir"));
     add->setIcon(UiIcons::icon(UiIcons::Glyph::Plus));
     add->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     add->setPopupMode(QToolButton::InstantPopup);
-    add->setToolTip(QStringLiteral("Añadir archivos (Ctrl+O) o una carpeta (Ctrl+Shift+O)"));
+    add->setToolTip(I18n::t("Añadir archivos (Ctrl+O) o una carpeta (Ctrl+Shift+O)"));
     auto *addMenu = new QMenu(add);
     addMenu->addAction(m_actAddFiles);
     addMenu->addAction(m_actAddFolder);
@@ -555,11 +556,11 @@ void MainWindow::buildActions()
     toolbar->addWidget(add);
     toolbar->addSeparator();
     toolbar->addAction(m_actConvert);
-    m_omitReview = new QAction(QStringLiteral("Omitir revisión"), this);
+    m_omitReview = new QAction(I18n::t("Omitir revisión"), this);
     m_omitReview->setObjectName(QStringLiteral("actionOmitReview"));
     m_omitReview->setCheckable(true);
     m_omitReview->setChecked(m_settings.omitReview);
-    m_omitReview->setToolTip(QStringLiteral(
+    m_omitReview->setToolTip(I18n::t(
         "Si está marcado, «Convertir a romaji» pide el destino y crea los archivos nuevos directamente, "
         "sin revisar antes cada campo."));
     connect(m_omitReview, &QAction::toggled, this, &MainWindow::onOmitReviewToggled);
@@ -588,7 +589,7 @@ void MainWindow::buildActions()
     }
     if (auto *settings = qobject_cast<QToolButton *>(toolbar->widgetForAction(m_actSettings))) {
         settings->setToolButtonStyle(Qt::ToolButtonIconOnly);
-        settings->setAccessibleName(QStringLiteral("Ajustes"));
+        settings->setAccessibleName(I18n::t("Ajustes"));
     }
 
     // En ventanas estrechas los botones que no caben pasan a un desplegable. Su
@@ -604,11 +605,11 @@ void MainWindow::buildActions()
         painter.drawText(arrow.rect(), Qt::AlignCenter, QStringLiteral("»"));
         painter.end();
         more->setIcon(QIcon(arrow));
-        more->setToolTip(QStringLiteral("Más acciones"));
+        more->setToolTip(I18n::t("Más acciones"));
     }
 
     // Menu Archivo (descubribilidad y accesibilidad).
-    QMenu *fileMenu = menuBar()->addMenu(QStringLiteral("&Archivo"));
+    QMenu *fileMenu = menuBar()->addMenu(I18n::t("&Archivo"));
     fileMenu->addAction(m_actNewProject);
     fileMenu->addAction(m_actOpenProject);
     fileMenu->addMenu(findChild<QMenu *>(QStringLiteral("recentProjectsMenu")));
@@ -632,18 +633,18 @@ void MainWindow::buildActions()
     fileMenu->addSeparator();
     fileMenu->addAction(m_actSettings);
     fileMenu->addSeparator();
-    QAction *quit = fileMenu->addAction(QStringLiteral("Salir"));
+    QAction *quit = fileMenu->addAction(I18n::t("Salir"));
     quit->setShortcut(QKeySequence::Quit);
     connect(quit, &QAction::triggered, this, &QWidget::close);
 
-    QMenu *editMenu = menuBar()->addMenu(QStringLiteral("&Edición"));
+    QMenu *editMenu = menuBar()->addMenu(I18n::t("&Edición"));
     editMenu->addAction(m_actRemove);
     editMenu->addSeparator();
     editMenu->addAction(m_actNextTrack);
     editMenu->addAction(m_actPrevTrack);
 
-    QMenu *viewMenu = menuBar()->addMenu(QStringLiteral("&Ver"));
-    m_actTableView = viewMenu->addAction(QStringLiteral("Lista detallada (tabla)"));
+    QMenu *viewMenu = menuBar()->addMenu(I18n::t("&Ver"));
+    m_actTableView = viewMenu->addAction(I18n::t("Lista detallada (tabla)"));
     m_actTableView->setObjectName(QStringLiteral("actionTableView"));
     m_actTableView->setCheckable(true);
     m_actTableView->setChecked(m_settings.tableView);
@@ -661,11 +662,11 @@ void MainWindow::buildActions()
     viewMenu->addAction(m_actIconDecrease);
     viewMenu->addAction(m_actIconReset);
     viewMenu->addSeparator();
-    QAction *appearance = viewMenu->addAction(QStringLiteral("Apariencia…"));
+    QAction *appearance = viewMenu->addAction(I18n::t("Apariencia…"));
     connect(appearance, &QAction::triggered, this, &MainWindow::onSettings);
 
-    QMenu *helpMenu = menuBar()->addMenu(QStringLiteral("A&yuda"));
-    QAction *about = helpMenu->addAction(QStringLiteral("Acerca de MetaMusic Editor"));
+    QMenu *helpMenu = menuBar()->addMenu(I18n::t("A&yuda"));
+    QAction *about = helpMenu->addAction(I18n::t("Acerca de MetaMusic Editor"));
     about->setObjectName(QStringLiteral("actionAbout"));
     about->setMenuRole(QAction::AboutRole);
     connect(about, &QAction::triggered, this, &MainWindow::showAbout);
@@ -721,15 +722,15 @@ bool MainWindow::initRomanizer(QString *error)
     if (error) {
         *error = !dir.isEmpty() ? problem
                  : m_settings.dictDir.isEmpty()
-                     ? QStringLiteral("No se encontró la carpeta ipadic en ninguna ubicación conocida.")
-                     : QStringLiteral("La carpeta configurada «%1» no es un diccionario válido.").arg(m_settings.dictDir);
+                     ? I18n::t("No se encontró la carpeta ipadic en ninguna ubicación conocida.")
+                     : I18n::t("La carpeta configurada «%1» no es un diccionario válido.").arg(m_settings.dictDir);
     }
     return false;
 }
 
 QString MainWindow::fileFilter() const
 {
-    return QStringLiteral("Archivos de audio (*.mp3 *.flac *.wav *.ogg *.opus *.m4a *.mp4);;Todos los archivos (*)");
+    return I18n::t("Archivos de audio (*.mp3 *.flac *.wav *.ogg *.opus *.m4a *.mp4);;Todos los archivos (*)");
 }
 
 QString MainWindow::defaultOutputFolder() const
@@ -737,7 +738,7 @@ QString MainWindow::defaultOutputFolder() const
     if (!m_settings.exportFolder.isEmpty())
         return m_settings.exportFolder;
     if (!m_tracks.isEmpty())
-        return QDir(QFileInfo(m_tracks.first().filePath).absolutePath()).filePath(QStringLiteral("Convertidos"));
+        return QDir(QFileInfo(m_tracks.first().filePath).absolutePath()).filePath(I18n::t("Convertidos"));
     return {};
 }
 
@@ -748,7 +749,7 @@ QString MainWindow::defaultOutputFolder() const
 void MainWindow::onAddFiles()
 {
     const QStringList files = QFileDialog::getOpenFileNames(
-        this, QStringLiteral("Añadir archivos de audio"), m_settings.lastOpenDir, fileFilter());
+        this, I18n::t("Añadir archivos de audio"), m_settings.lastOpenDir, fileFilter());
     if (files.isEmpty())
         return;
     m_settings.lastOpenDir = QFileInfo(files.first()).absolutePath();
@@ -758,7 +759,7 @@ void MainWindow::onAddFiles()
 void MainWindow::onAddFolder()
 {
     const QString dir = QFileDialog::getExistingDirectory(
-        this, QStringLiteral("Añadir carpeta"), m_settings.lastOpenDir);
+        this, I18n::t("Añadir carpeta"), m_settings.lastOpenDir);
     if (dir.isEmpty())
         return;
     m_settings.lastOpenDir = dir;
@@ -779,7 +780,7 @@ void MainWindow::appendPaths(const QStringList &paths)
     for (const QString &raw : paths) {
         const QFileInfo fi(raw);
         if (!fi.exists()) {
-            problems << QStringLiteral("No existe: %1").arg(raw);
+            problems << I18n::t("No existe: %1").arg(raw);
             continue;
         }
         QList<ImportCandidate> foundCandidates;
@@ -800,7 +801,7 @@ void MainWindow::appendPaths(const QStringList &paths)
         } else if (fi.isFile() && Export::isSupportedExtension(fi.suffix())) {
             foundCandidates.append({ QDir::cleanPath(fi.absoluteFilePath()), QString() });
         } else {
-            problems << QStringLiteral("Formato no soportado: %1").arg(fi.fileName());
+            problems << I18n::t("Formato no soportado: %1").arg(fi.fileName());
         }
         for (const ImportCandidate &c : foundCandidates) {
             const QString key = pathKey(c.filePath);
@@ -813,8 +814,8 @@ void MainWindow::appendPaths(const QStringList &paths)
 
     if (candidates.isEmpty()) {
         if (!problems.isEmpty())
-            QMessageBox::warning(this, QStringLiteral("Añadir archivos"),
-                                 QStringLiteral("No se pudo añadir nada:\n\n%1")
+            QMessageBox::warning(this, I18n::t("Añadir archivos"),
+                                 I18n::t("No se pudo añadir nada:\n\n%1")
                                      .arg(problems.mid(0, 10).join(QLatin1Char('\n'))));
         return;
     }
@@ -824,9 +825,9 @@ void MainWindow::appendPaths(const QStringList &paths)
         if (!problems.isEmpty()) {
             QStringList shown = problems.mid(0, 12);
             if (problems.size() > shown.size())
-                shown << QStringLiteral("… y %1 más").arg(problems.size() - shown.size());
-            QMessageBox::warning(this, QStringLiteral("Añadir archivos"),
-                                 QStringLiteral("Incidencias:\n%1").arg(shown.join(QLatin1Char('\n'))));
+                shown << I18n::t("… y %1 más").arg(problems.size() - shown.size());
+            QMessageBox::warning(this, I18n::t("Añadir archivos"),
+                                 I18n::t("Incidencias:\n%1").arg(shown.join(QLatin1Char('\n'))));
         }
         startImport(candidates);
         return;
@@ -863,15 +864,15 @@ void MainWindow::appendPaths(const QStringList &paths)
         markProjectDirty();
         m_table->resizeColumnToContents(TrackTableModel::ColState);
 
-        showStatus(QStringLiteral("Se añadieron %1 pista(s).").arg(added.size()));
+        showStatus(I18n::t("Se añadieron %1 pista(s).").arg(added.size()));
     }
 
     if (!problems.isEmpty()) {
         QStringList shown = problems.mid(0, 12);
         if (problems.size() > shown.size())
-            shown << QStringLiteral("… y %1 más").arg(problems.size() - shown.size());
-        QMessageBox::warning(this, QStringLiteral("Algunos archivos no se pudieron añadir"),
-                             QStringLiteral("Se añadieron %1 pista(s).\n\nIncidencias:\n%2")
+            shown << I18n::t("… y %1 más").arg(problems.size() - shown.size());
+        QMessageBox::warning(this, I18n::t("Algunos archivos no se pudieron añadir"),
+                             I18n::t("Se añadieron %1 pista(s).\n\nIncidencias:\n%2")
                                  .arg(added.size()).arg(shown.join(QLatin1Char('\n'))));
     }
     updateActions();
@@ -889,7 +890,7 @@ void MainWindow::startImport(const QList<ImportCandidate> &candidates)
     m_importThread = thread;
     m_importWorker = worker;
 
-    auto *progress = new TaskProgressDialog(QStringLiteral("Leyendo etiquetas"), candidates.size(), this);
+    auto *progress = new TaskProgressDialog(I18n::t("Leyendo etiquetas"), candidates.size(), this);
     progress->onCancel = [worker]() { worker->requestCancel(); };
     progress->show();
 
@@ -926,18 +927,18 @@ void MainWindow::finishImport(const ImportResult &result)
         markProjectDirty();
         m_table->resizeColumnToContents(TrackTableModel::ColState);
         showStatus(result.cancelled
-                       ? QStringLiteral("Lectura cancelada: se añadieron %1 pista(s).").arg(result.tracks.size())
-                       : QStringLiteral("Se añadieron %1 pista(s).").arg(result.tracks.size()));
+                       ? I18n::t("Lectura cancelada: se añadieron %1 pista(s).").arg(result.tracks.size())
+                       : I18n::t("Se añadieron %1 pista(s).").arg(result.tracks.size()));
     } else if (result.cancelled) {
-        showStatus(QStringLiteral("Lectura cancelada."));
+        showStatus(I18n::t("Lectura cancelada."));
     }
 
     if (!result.problems.isEmpty()) {
         QStringList shown = result.problems.mid(0, 12);
         if (result.problems.size() > shown.size())
-            shown << QStringLiteral("… y %1 más").arg(result.problems.size() - shown.size());
-        QMessageBox::warning(this, QStringLiteral("Algunos archivos no se pudieron añadir"),
-                             QStringLiteral("Se añadieron %1 pista(s).\n\nIncidencias:\n%2")
+            shown << I18n::t("… y %1 más").arg(result.problems.size() - shown.size());
+        QMessageBox::warning(this, I18n::t("Algunos archivos no se pudieron añadir"),
+                             I18n::t("Se añadieron %1 pista(s).\n\nIncidencias:\n%2")
                                  .arg(result.tracks.size()).arg(shown.join(QLatin1Char('\n'))));
     }
     updateActions();
@@ -983,15 +984,15 @@ void MainWindow::updateChips()
 {
     if (!m_filters)
         return;
-    m_filters->button(0)->setText(QStringLiteral("Todas %1").arg(m_tracks.size()));
-    m_filters->button(1)->setText(QStringLiteral("Japonés %1").arg(m_counts.withJp));
+    m_filters->button(0)->setText(I18n::t("Todas %1").arg(m_tracks.size()));
+    m_filters->button(1)->setText(I18n::t("Japonés %1").arg(m_counts.withJp));
     // Cada pista cuenta en un solo grupo: los tres suman «Todas».
-    m_filters->button(2)->setText(QStringLiteral("Modificadas %1").arg(m_counts.modifiedNoJp));
-    m_filters->button(3)->setText(QStringLiteral("Sin cambios %1")
+    m_filters->button(2)->setText(I18n::t("Modificadas %1").arg(m_counts.modifiedNoJp));
+    m_filters->button(3)->setText(I18n::t("Sin cambios %1")
                                       .arg(m_tracks.size() - m_counts.withJp - m_counts.modifiedNoJp));
-    m_filters->button(1)->setToolTip(QStringLiteral("Aún tienen kana o kanji"));
-    m_filters->button(2)->setToolTip(QStringLiteral("Con cambios sin guardar y sin japonés pendiente"));
-    m_filters->button(3)->setToolTip(QStringLiteral("Sin japonés y sin cambios pendientes"));
+    m_filters->button(1)->setToolTip(I18n::t("Aún tienen kana o kanji"));
+    m_filters->button(2)->setToolTip(I18n::t("Con cambios sin guardar y sin japonés pendiente"));
+    m_filters->button(3)->setToolTip(I18n::t("Sin japonés y sin cambios pendientes"));
 }
 
 void MainWindow::setTableView(bool table)
@@ -1267,7 +1268,7 @@ void MainWindow::applyScaleChange()
 {
     UiTheme::applyAppearance(m_settings.fontScale, m_settings.iconScale);
     m_settings.save();
-    showStatus(QStringLiteral("Fuente: %1 % · iconos: %2 %")
+    showStatus(I18n::t("Fuente: %1 % · iconos: %2 %")
                    .arg(m_settings.fontScale).arg(m_settings.iconScale), 4000);
 }
 
@@ -1331,11 +1332,11 @@ void MainWindow::updateActions()
 
     m_actConvert->setVisible(eligibleAll > 0 || (scopeSelection && eligibleScope > 0));
     if (scopeSelection) {
-        m_actConvert->setText(QStringLiteral("Convertir a romaji (selección, %1)").arg(eligibleScope));
-        m_actConvert->setIconText(QStringLiteral("Romaji (selección, %1)").arg(eligibleScope));
+        m_actConvert->setText(I18n::t("Convertir a romaji (selección, %1)").arg(eligibleScope));
+        m_actConvert->setIconText(I18n::t("Romaji (selección, %1)").arg(eligibleScope));
         m_actConvert->setEnabled(eligibleScope > 0 && m_romanizerReady && !busy);
     } else {
-        m_actConvert->setText(QStringLiteral("Convertir a romaji (todas, %1)").arg(eligibleAll));
+        m_actConvert->setText(I18n::t("Convertir a romaji (todas, %1)").arg(eligibleAll));
         m_actConvert->setIconText(QStringLiteral("Romaji (%1)").arg(eligibleAll));
         m_actConvert->setEnabled(eligibleAll > 0 && m_romanizerReady && !busy);
     }
@@ -1369,8 +1370,8 @@ void MainWindow::updateActions()
     // volver a guardar justo despues de guardar.
     m_actSave->setEnabled(!m_tracks.isEmpty() && !busy);
     m_actSave->setText(modified > 0
-                           ? QStringLiteral("Guardar como nuevos archivos (%1)…").arg(modified)
-                           : QStringLiteral("Guardar como nuevos archivos…"));
+                           ? I18n::t("Guardar como nuevos archivos (%1)…").arg(modified)
+                           : I18n::t("Guardar como nuevos archivos…"));
     m_omitReview->setEnabled(eligibleAll > 0 && !busy);
 }
 
@@ -1468,31 +1469,31 @@ void MainWindow::addPreferredName(const QString &name)
 {
     const int found = Duplicates::findName(m_settings.preferredNames, name);
     if (found >= 0) {
-        QMessageBox::information(this, QStringLiteral("Nombres"),
-                                 QStringLiteral("Ese autor ya está en Nombres como «%1».")
+        QMessageBox::information(this, I18n::t("Nombres"),
+                                 I18n::t("Ese autor ya está en Nombres como «%1».")
                                      .arg(m_settings.preferredNames.at(found)));
         return;
     }
     m_settings.preferredNames << name;
     m_settings.save();
-    showStatus(QStringLiteral("«%1» añadido a Nombres.").arg(name), 10000);
+    showStatus(I18n::t("«%1» añadido a Nombres.").arg(name), 10000);
 }
 
 void MainWindow::addCorrectionFor(const QString &japanese, const QString &romaji)
 {
     QDialog dialog(this);
     dialog.setObjectName(QStringLiteral("addCorrectionDialog"));
-    dialog.setWindowTitle(QStringLiteral("Añadir corrección"));
+    dialog.setWindowTitle(I18n::t("Añadir corrección"));
     auto *form = new QFormLayout(&dialog);
     auto *from = new QLineEdit(japanese);
     from->setObjectName(QStringLiteral("correctionFromEdit"));
     auto *to = new QLineEdit(romaji);
     to->setObjectName(QStringLiteral("correctionToEdit"));
-    form->addRow(QStringLiteral("Japonés:"), from);
+    form->addRow(I18n::t("Japonés:"), from);
     form->addRow(QStringLiteral("Romaji:"), to);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-    buttons->button(QDialogButtonBox::Ok)->setText(QStringLiteral("Añadir"));
-    buttons->button(QDialogButtonBox::Cancel)->setText(QStringLiteral("Cancelar"));
+    buttons->button(QDialogButtonBox::Ok)->setText(I18n::t("Añadir"));
+    buttons->button(QDialogButtonBox::Cancel)->setText(I18n::t("Cancelar"));
     form->addRow(buttons);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     // Si no se puede guardar, la ventana sigue abierta para corregirlo.
@@ -1500,24 +1501,24 @@ void MainWindow::addCorrectionFor(const QString &japanese, const QString &romaji
         const QString source = from->text().trimmed();
         const QString target = to->text().trimmed();
         if (source.isEmpty() || target.isEmpty()) {
-            QMessageBox::warning(&dialog, dialog.windowTitle(), QStringLiteral("Escribe el texto japonés y su romaji."));
+            QMessageBox::warning(&dialog, dialog.windowTitle(), I18n::t("Escribe el texto japonés y su romaji."));
             return;
         }
         QList<QPair<QString, QString>> list = Settings::loadCorrections();
         const int found = Duplicates::findCorrection(list, source);
         if (found >= 0) {
             QMessageBox::warning(&dialog, dialog.windowTitle(),
-                                 QStringLiteral("Ya hay una corrección para «%1» → «%2». Se cambia en Ajustes → Correcciones.")
+                                 I18n::t("Ya hay una corrección para «%1» → «%2». Se cambia en Ajustes → Correcciones.")
                                      .arg(list.at(found).first, list.at(found).second));
             return;
         }
         list.append({ source, target });
         if (!Settings::saveCorrections(list)) {
-            QMessageBox::warning(&dialog, dialog.windowTitle(), QStringLiteral("No se pudieron guardar las correcciones."));
+            QMessageBox::warning(&dialog, dialog.windowTitle(), I18n::t("No se pudieron guardar las correcciones."));
             return;
         }
         m_romanOptions = m_settings.romanizerOptions();
-        showStatus(QStringLiteral("Corrección añadida: «%1» → «%2».").arg(source, target), 10000);
+        showStatus(I18n::t("Corrección añadida: «%1» → «%2».").arg(source, target), 10000);
         dialog.accept();
     });
     (romaji.isEmpty() ? to : from)->setFocus();
@@ -1530,7 +1531,7 @@ void MainWindow::showEngineErrors()
 {
     const QStringList errors = m_chain.errors();
     if (!errors.isEmpty() && !m_chain.canceled())
-        QMessageBox::warning(this, QStringLiteral("Convertir a romaji"), errors.join(QStringLiteral("\n\n")));
+        QMessageBox::warning(this, I18n::t("Convertir a romaji"), errors.join(QStringLiteral("\n\n")));
 }
 
 QStringList MainWindow::convertFields(TrackFields &fields, const QList<Field> &candidates,
@@ -1570,8 +1571,8 @@ QStringList MainWindow::convertFields(TrackFields &fields, const QList<Field> &c
 void MainWindow::onFieldConvertRequested(Field field)
 {
     if (!m_romanizerReady) {
-        QMessageBox::information(this, QStringLiteral("Convertir a romaji"),
-                                 QStringLiteral("No hay ningún motor disponible. Revisa los motores y el diccionario en Ajustes."));
+        QMessageBox::information(this, I18n::t("Convertir a romaji"),
+                                 I18n::t("No hay ningún motor disponible. Revisa los motores y el diccionario en Ajustes."));
         return;
     }
     const int row = currentRow();
@@ -1589,7 +1590,7 @@ void MainWindow::onFieldConvertRequested(Field field)
     QApplication::restoreOverrideCursor();
     showEngineErrors();
     if (!converted) {
-        showStatus(QStringLiteral("No se pudo convertir «%1» a romaji.").arg(before));
+        showStatus(I18n::t("No se pudo convertir «%1» a romaji.").arg(before));
         return;
     }
     t.preConvert.insert(static_cast<int>(field), before);
@@ -1607,7 +1608,7 @@ void MainWindow::onFieldConvertRequested(Field field)
     if (w.isEmpty())
         showStatus(QStringLiteral("%1: «%2» → «%3»").arg(Fields::label(field), before, after), 10000);
     else
-        showStatus(QStringLiteral("%1 convertido con avisos: sin lectura fiable para %2").arg(Fields::label(field), w.join(QStringLiteral(", "))), 12000);
+        showStatus(I18n::t("%1 convertido con avisos: sin lectura fiable para %2").arg(Fields::label(field), w.join(QStringLiteral(", "))), 12000);
 }
 
 void MainWindow::onFieldRevertRequested(Field field)
@@ -1626,7 +1627,7 @@ void MainWindow::onFieldRevertRequested(Field field)
     refreshEditor();
     markProjectDirty();
     updateActions();
-    showStatus(QStringLiteral("%1: restaurado el valor original.").arg(Fields::label(field)));
+    showStatus(I18n::t("%1: restaurado el valor original.").arg(Fields::label(field)));
 }
 
 void MainWindow::onCoverRevertRequested()
@@ -1639,12 +1640,12 @@ void MainWindow::onCoverRevertRequested()
     refreshEditor();
     markProjectDirty();
     updateActions();
-    showStatus(QStringLiteral("Restaurada la portada del archivo original."));
+    showStatus(I18n::t("Restaurada la portada del archivo original."));
 }
 
 void MainWindow::showAbout()
 {
-    const QString text = QStringLiteral(
+    const QString text = I18n::t(
         "<h3>%1</h3>"
         "<p>Versión %2</p>"
         "<p>Editor de etiquetas de audio, con conversión de japonés a romaji "
@@ -1655,7 +1656,7 @@ void MainWindow::showAbout()
         .arg(QApplication::applicationDisplayName().toHtmlEscaped(),
              QApplication::applicationVersion().toHtmlEscaped(),
              QString::fromLatin1(qVersion()));
-    QMessageBox::about(this, QStringLiteral("Acerca de"), text);
+    QMessageBox::about(this, I18n::t("Acerca de"), text);
 }
 
 // ---------------------------------------------------------------------------
@@ -1681,18 +1682,18 @@ void MainWindow::onDetectClicked()
             ++tracksWithKanji;
     }
     if (m_tracks.isEmpty()) {
-        showStatus(QStringLiteral("No hay pistas cargadas."));
+        showStatus(I18n::t("No hay pistas cargadas."));
         return;
     }
-    showStatus(QStringLiteral("Detección: %1 de %2 pista(s) contienen japonés (kanji en %3); %4 son convertibles con los campos habilitados.")
+    showStatus(I18n::t("Detección: %1 de %2 pista(s) contienen japonés (kanji en %3); %4 son convertibles con los campos habilitados.")
                    .arg(withJp).arg(m_tracks.size()).arg(tracksWithKanji).arg(eligible), 12000);
 }
 
 void MainWindow::onConvertClicked()
 {
     if (!m_romanizerReady) {
-        QMessageBox::information(this, QStringLiteral("Convertir a romaji"),
-                                 QStringLiteral("No hay ningún motor disponible. Revisa los motores y el diccionario en Ajustes."));
+        QMessageBox::information(this, I18n::t("Convertir a romaji"),
+                                 I18n::t("No hay ningún motor disponible. Revisa los motores y el diccionario en Ajustes."));
         return;
     }
     if (m_tracks.isEmpty() || isBusy())
@@ -1712,8 +1713,8 @@ void MainWindow::onConvertClicked()
     std::unique_ptr<QProgressDialog> progress;
     if (m_chain.usesOnline()) {
         progress = std::make_unique<QProgressDialog>(
-            QStringLiteral("Consultando servicios en línea, con pausas de 1 a 5 s entre canciones…"),
-            QStringLiteral("Cancelar"), 0, scope.size(), this);
+            I18n::t("Consultando servicios en línea, con pausas de 1 a 5 s entre canciones…"),
+            I18n::t("Cancelar"), 0, scope.size(), this);
         showCountInProgress(*progress);
         progress->setWindowModality(Qt::WindowModal);
         progress->setMinimumDuration(500);
@@ -1748,8 +1749,8 @@ void MainWindow::onConvertClicked()
                 return;
             if (m_chain.exhausted()) {
                 progress.reset();
-                QMessageBox::warning(this, QStringLiteral("Convertir a romaji"),
-                                     QStringLiteral("No se ha guardado nada.\n\n%1")
+                QMessageBox::warning(this, I18n::t("Convertir a romaji"),
+                                     I18n::t("No se ha guardado nada.\n\n%1")
                                          .arg(m_chain.errors().join(QLatin1Char('\n'))));
                 return;
             }
@@ -1854,10 +1855,10 @@ void MainWindow::onConvertClicked()
     showEngineErrors();
 
     if (convertedTracks == 0 && !m_chain.canceled() && m_chain.errors().isEmpty()) {
-        QMessageBox::information(this, QStringLiteral("Convertir a romaji"),
+        QMessageBox::information(this, I18n::t("Convertir a romaji"),
                                  allWarnings.isEmpty()
-                                     ? QStringLiteral("No se encontró japonés en los campos habilitados de las pistas seleccionadas.")
-                                     : QStringLiteral("No se pudo convertir ningún campo. Sin romanización: %1.")
+                                     ? I18n::t("No se encontró japonés en los campos habilitados de las pistas seleccionadas.")
+                                     : I18n::t("No se pudo convertir ningún campo. Sin romanización: %1.")
                                            .arg(allWarnings.join(QStringLiteral("; "))));
         return;
     }
@@ -1870,10 +1871,10 @@ void MainWindow::onConvertClicked()
         selectRow(firstRow);
     refreshEditor();
     updateActions();
-    QString msg = QStringLiteral("Conversión aplicada a %1 pista(s) (%2 campo(s)). Revisa los valores y pulsa «Guardar como nuevos archivos».")
+    QString msg = I18n::t("Conversión aplicada a %1 pista(s) (%2 campo(s)). Revisa los valores y pulsa «Guardar como nuevos archivos».")
                       .arg(convertedTracks).arg(convertedFields);
     if (!allWarnings.isEmpty())
-        msg += QStringLiteral(" Avisos: %1.").arg(allWarnings.join(QStringLiteral("; ")));
+        msg += I18n::t(" Avisos: %1.").arg(allWarnings.join(QStringLiteral("; ")));
     showStatus(msg, 15000);
 }
 
@@ -1893,13 +1894,13 @@ void MainWindow::onUndoConversion()
         refreshRowState(row);
     }
     if (restored == 0) {
-        showStatus(QStringLiteral("No hay conversiones que deshacer."));
+        showStatus(I18n::t("No hay conversiones que deshacer."));
         return;
     }
     markProjectDirty();
     refreshEditor();
     updateActions();
-    showStatus(QStringLiteral("Conversión deshecha en %1 pista(s).").arg(restored), 10000);
+    showStatus(I18n::t("Conversión deshecha en %1 pista(s).").arg(restored), 10000);
 }
 
 void MainWindow::onNormalizeArtists()
@@ -1914,8 +1915,8 @@ void MainWindow::onNormalizeArtists()
     }
     const QList<ArtistNormalizer::Group> groups = ArtistNormalizer::analyze(values, m_settings.preferredNames);
     if (groups.isEmpty()) {
-        QMessageBox::information(this, QStringLiteral("Normalizar artistas"),
-                                 QStringLiteral("No se encontraron autores escritos de formas distintas."));
+        QMessageBox::information(this, I18n::t("Normalizar artistas"),
+                                 I18n::t("No se encontraron autores escritos de formas distintas."));
         return;
     }
     NormalizeDialog dlg(groups, this);
@@ -1954,7 +1955,7 @@ void MainWindow::onNormalizeArtists()
         refreshEditor();
         updateActions();
     }
-    showStatus(QStringLiteral("Artistas normalizados en %1 pista(s). «Deshacer conversión» también lo revierte.")
+    showStatus(I18n::t("Artistas normalizados en %1 pista(s). «Deshacer conversión» también lo revierte.")
                    .arg(tracks), 10000);
 }
 
@@ -1983,13 +1984,13 @@ void MainWindow::onSettings()
     QString err;
     if (!initRomanizer(&err)) {
         updateActions();
-        QMessageBox::warning(this, QStringLiteral("Diccionario"),
-                             QStringLiteral("No se pudo cargar el diccionario de MeCab:\n%1").arg(err));
+        QMessageBox::warning(this, I18n::t("Diccionario"),
+                             I18n::t("No se pudo cargar el diccionario de MeCab:\n%1").arg(err));
         return;
     }
     updateActions();
     if (!m_chain.dictionaryDir().isEmpty())
-        showStatus(QStringLiteral("Diccionario cargado: %1").arg(m_chain.dictionaryDir()));
+        showStatus(I18n::t("Diccionario cargado: %1").arg(m_chain.dictionaryDir()));
 }
 
 void MainWindow::onClearList()
@@ -1999,8 +2000,8 @@ void MainWindow::onClearList()
     const bool modified = std::any_of(m_tracks.cbegin(), m_tracks.cend(),
                                       [](const Track &t) { return t.isModified(); });
     if (modified || m_project->isDirty()) {
-        QMessageBox box(QMessageBox::Question, QStringLiteral("Vaciar lista"),
-                        QStringLiteral("Se quitarán todas las pistas de la lista (los archivos del disco no se modifican).\n"
+        QMessageBox box(QMessageBox::Question, I18n::t("Vaciar lista"),
+                        I18n::t("Se quitarán todas las pistas de la lista (los archivos del disco no se modifican).\n"
                                        "Si hay cambios sin guardar en el proyecto, se perderán.\n¿Vaciar la lista de todos modos?"),
                         QMessageBox::Yes | QMessageBox::No, this);
         box.setDefaultButton(QMessageBox::No);
@@ -2018,7 +2019,7 @@ void MainWindow::onClearList()
     if (m_tracks.isEmpty())
         m_project->removeRecoveryFile();
     updateActions();
-    showStatus(QStringLiteral("Lista vaciada."));
+    showStatus(I18n::t("Lista vaciada."));
 }
 
 // ---------------------------------------------------------------------------
@@ -2066,7 +2067,7 @@ void MainWindow::selectRelativeTrack(int delta)
     selectRow(next);
     const Track &t = m_tracks.at(next);
     const QString name = t.current.title.trimmed().isEmpty() ? t.fileName() : t.current.title.trimmed();
-    showStatus(QStringLiteral("Pista %1 de %2: %3").arg(next + 1).arg(n).arg(name), 4000);
+    showStatus(I18n::t("Pista %1 de %2: %3").arg(next + 1).arg(n).arg(name), 4000);
 }
 
 void MainWindow::removeSelectedFromList()
@@ -2096,7 +2097,7 @@ void MainWindow::removeSelectedFromList()
         if (dlg.dontAskAgain()) {
             m_settings.confirmRemoveFromList = false;
             saveSettings();
-            showStatus(QStringLiteral("No se volverá a preguntar al quitar pistas. Puedes reactivarlo en Ajustes → General."), 10000);
+            showStatus(I18n::t("No se volverá a preguntar al quitar pistas. Puedes reactivarlo en Ajustes → General."), 10000);
         }
     }
 
@@ -2122,8 +2123,8 @@ void MainWindow::removeSelectedFromList()
     }
     updateActions();
     showStatus(removedCount == 1
-                   ? QStringLiteral("Pista quitada de la lista. El archivo no se ha modificado.")
-                   : QStringLiteral("%1 pistas quitadas de la lista. Los archivos no se han modificado.").arg(removedCount),
+                   ? I18n::t("Pista quitada de la lista. El archivo no se ha modificado.")
+                   : I18n::t("%1 pistas quitadas de la lista. Los archivos no se han modificado.").arg(removedCount),
                8000);
 }
 
@@ -2143,15 +2144,15 @@ void MainWindow::onTableContextMenu(const QPoint &pos)
     }
 
     QMenu menu(this);
-    QAction *remove = menu.addAction(QStringLiteral("Quitar de la lista"));
+    QAction *remove = menu.addAction(I18n::t("Quitar de la lista"));
     remove->setShortcut(QKeySequence::Delete);
     remove->setEnabled(!m_tracks.isEmpty());
     connect(remove, &QAction::triggered, this, &MainWindow::removeSelectedFromList);
     menu.addSeparator();
-    QAction *next = menu.addAction(QStringLiteral("Siguiente pista"));
+    QAction *next = menu.addAction(I18n::t("Siguiente pista"));
     next->setEnabled(!m_tracks.isEmpty());
     connect(next, &QAction::triggered, this, [this]() { selectRelativeTrack(1); });
-    QAction *prev = menu.addAction(QStringLiteral("Pista anterior"));
+    QAction *prev = menu.addAction(I18n::t("Pista anterior"));
     prev->setEnabled(!m_tracks.isEmpty());
     connect(prev, &QAction::triggered, this, [this]() { selectRelativeTrack(-1); });
     menu.exec(m_table->viewport()->mapToGlobal(pos));
@@ -2188,7 +2189,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
     }
     if (m_project->isDirty()) {
         const bool proceed = m_project->promptUnsavedChanges(
-            QStringLiteral("Salir"), QStringLiteral("salir"));
+            I18n::t("Salir"), QStringLiteral("salir"));
         if (!proceed) {
             event->ignore();
             return;
@@ -2209,7 +2210,7 @@ void MainWindow::updateWindowTitle()
     if (!m_project->path().isEmpty())
         title = QFileInfo(m_project->path()).fileName() + QStringLiteral(" — ") + title;
     else if (m_project->isDirty())
-        title = QStringLiteral("Proyecto sin guardar — ") + title;
+        title = I18n::t("Proyecto sin guardar — ") + title;
     if (m_project->isDirty())
         title += QStringLiteral(" *");
     setWindowTitle(title);

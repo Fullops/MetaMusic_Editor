@@ -5,6 +5,7 @@
 #include <atomic>
 
 #include "ui/BackgroundCall.h"
+#include "app/I18n.h"
 #include "ui/ProgressCount.h"
 
 namespace {
@@ -21,7 +22,7 @@ void setupProgress(QProgressDialog &progress)
 bool MusicBrainzController::searchGroups(const QList<MbGroup> &groups, QWidget *parent,
                                          QList<MbGroupResult> *results)
 {
-    QProgressDialog progress(QStringLiteral("Consultando MusicBrainz…"), QStringLiteral("Cancelar"),
+    QProgressDialog progress(I18n::t("Consultando MusicBrainz…"), I18n::t("Cancelar"),
                              0, static_cast<int>(groups.size()), parent);
     setupProgress(progress);
     showCountInProgress(progress);
@@ -32,7 +33,7 @@ bool MusicBrainzController::searchGroups(const QList<MbGroup> &groups, QWidget *
 
     for (int i = 0; i < groups.size() && !cancelled; ++i) {
         const MbGroup group = groups.at(i);
-        const QString header = QStringLiteral("Consultando MusicBrainz (%1 de %2)…\n%3")
+        const QString header = I18n::t("Consultando MusicBrainz (%1 de %2)…\n%3")
                                    .arg(i + 1).arg(groups.size()).arg(group.label());
         progress.setValue(i);
         progress.setLabelText(header);
@@ -66,7 +67,7 @@ bool MusicBrainzController::cover(const QString &releaseId, QWidget *parent, QBy
     if (m_coverFailed.contains(releaseId))
         return false;
 
-    QProgressDialog progress(QStringLiteral("Descargando la portada del Cover Art Archive…"), QString(),
+    QProgressDialog progress(I18n::t("Descargando la portada del Cover Art Archive…"), QString(),
                              0, 0, parent);
     setupProgress(progress);
     progress.setCancelButton(nullptr);

@@ -1,6 +1,7 @@
 #include "ui/MusicBrainzDialog.h"
 
 #include "ui/BackgroundCall.h"
+#include "app/I18n.h"
 
 #include <QApplication>
 #include <QComboBox>
@@ -27,9 +28,9 @@ constexpr int kCols = 6;
 QTableWidget *makeResultTable()
 {
     auto *t = new QTableWidget(0, kCols);
-    t->setHorizontalHeaderLabels({ QStringLiteral("Confianza"), QStringLiteral("Artista"),
-                                   QStringLiteral("Título / Álbum"), QStringLiteral("Año"),
-                                   QStringLiteral("País"), QStringLiteral("Pistas") });
+    t->setHorizontalHeaderLabels({ I18n::t("Confianza"), I18n::t("Artista"),
+                                   I18n::t("Título / Álbum"), I18n::t("Año"),
+                                   I18n::t("País"), I18n::t("Pistas") });
     t->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Interactive);
     t->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Interactive);
     t->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
@@ -97,7 +98,7 @@ MusicBrainzDialog::MusicBrainzDialog(const QList<MbGroupResult> &pending, MusicB
 
     // Selector de grupo.
     auto *top = new QHBoxLayout;
-    top->addWidget(new QLabel(QStringLiteral("<b>Grupo:</b>")));
+    top->addWidget(new QLabel(I18n::t("<b>Grupo:</b>")));
     m_groupCombo = new QComboBox;
     m_groupCombo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     top->addWidget(m_groupCombo, 1);
@@ -121,16 +122,16 @@ MusicBrainzDialog::MusicBrainzDialog(const QList<MbGroupResult> &pending, MusicB
     autoLayout->addWidget(m_autoInfo);
     m_autoTable = makeResultTable();
     autoLayout->addWidget(m_autoTable, 2);
-    autoLayout->addWidget(new QLabel(QStringLiteral("Vista previa de los cambios:")));
+    autoLayout->addWidget(new QLabel(I18n::t("Vista previa de los cambios:")));
     m_autoPreview = makePreview();
     autoLayout->addWidget(m_autoPreview, 2);
     auto *autoButtons = new QHBoxLayout;
     autoButtons->addStretch(1);
-    m_autoApply = new QPushButton(QStringLiteral("Aplicar este resultado"));
+    m_autoApply = new QPushButton(I18n::t("Aplicar este resultado"));
     m_autoApply->setDefault(false);
     autoButtons->addWidget(m_autoApply);
     autoLayout->addLayout(autoButtons);
-    m_tabs->addTab(autoTab, QStringLiteral("Resultados automáticos"));
+    m_tabs->addTab(autoTab, I18n::t("Resultados automáticos"));
 
     // ------------------------------------------------------------------
     // Pestana: busqueda manual
@@ -140,9 +141,9 @@ MusicBrainzDialog::MusicBrainzDialog(const QList<MbGroupResult> &pending, MusicB
 
     auto *form = new QFormLayout;
     m_manualKind = new QComboBox;
-    m_manualKind->addItem(QStringLiteral("Álbum / edición"));
-    m_manualKind->addItem(QStringLiteral("Pista / grabación"));
-    form->addRow(QStringLiteral("Buscar por:"), m_manualKind);
+    m_manualKind->addItem(I18n::t("Álbum / edición"));
+    m_manualKind->addItem(I18n::t("Pista / grabación"));
+    form->addRow(I18n::t("Buscar por:"), m_manualKind);
     m_manualArtist = new QLineEdit;
     m_manualAlbum = new QLineEdit;
     m_manualTitle = new QLineEdit;
@@ -151,10 +152,10 @@ MusicBrainzDialog::MusicBrainzDialog(const QList<MbGroupResult> &pending, MusicB
     m_manualAlbum->setClearButtonEnabled(true);
     m_manualTitle->setClearButtonEnabled(true);
     m_manualBarcode->setClearButtonEnabled(true);
-    form->addRow(QStringLiteral("Artista:"), m_manualArtist);
-    form->addRow(QStringLiteral("Álbum:"), m_manualAlbum);
-    form->addRow(QStringLiteral("Título de la pista:"), m_manualTitle);
-    form->addRow(QStringLiteral("Código de barras:"), m_manualBarcode);
+    form->addRow(I18n::t("Artista:"), m_manualArtist);
+    form->addRow(I18n::t("Álbum:"), m_manualAlbum);
+    form->addRow(I18n::t("Título de la pista:"), m_manualTitle);
+    form->addRow(I18n::t("Código de barras:"), m_manualBarcode);
     manualLayout->addLayout(form);
 
     m_manualHint = new QLabel;
@@ -163,7 +164,7 @@ MusicBrainzDialog::MusicBrainzDialog(const QList<MbGroupResult> &pending, MusicB
     manualLayout->addWidget(m_manualHint);
 
     auto *searchRow = new QHBoxLayout;
-    m_manualSearch = new QPushButton(QStringLiteral("Buscar en MusicBrainz"));
+    m_manualSearch = new QPushButton(I18n::t("Buscar en MusicBrainz"));
     searchRow->addWidget(m_manualSearch);
     searchRow->addStretch(1);
     manualLayout->addLayout(searchRow);
@@ -174,20 +175,20 @@ MusicBrainzDialog::MusicBrainzDialog(const QList<MbGroupResult> &pending, MusicB
 
     m_manualTable = makeResultTable();
     manualLayout->addWidget(m_manualTable, 2);
-    manualLayout->addWidget(new QLabel(QStringLiteral("Vista previa de los cambios:")));
+    manualLayout->addWidget(new QLabel(I18n::t("Vista previa de los cambios:")));
     m_manualPreview = makePreview();
     manualLayout->addWidget(m_manualPreview, 2);
     auto *manualButtons = new QHBoxLayout;
     manualButtons->addStretch(1);
-    m_manualApply = new QPushButton(QStringLiteral("Aplicar este resultado"));
+    m_manualApply = new QPushButton(I18n::t("Aplicar este resultado"));
     manualButtons->addWidget(m_manualApply);
     manualLayout->addLayout(manualButtons);
-    m_tabs->addTab(manualTab, QStringLiteral("Búsqueda manual"));
+    m_tabs->addTab(manualTab, I18n::t("Búsqueda manual"));
 
     // Botones inferiores.
     auto *bottom = new QHBoxLayout;
-    m_skipBtn = new QPushButton(QStringLiteral("Omitir este grupo"));
-    m_closeBtn = new QPushButton(QStringLiteral("Cerrar"));
+    m_skipBtn = new QPushButton(I18n::t("Omitir este grupo"));
+    m_closeBtn = new QPushButton(I18n::t("Cerrar"));
     bottom->addWidget(m_skipBtn);
     bottom->addStretch(1);
     bottom->addWidget(m_closeBtn);
@@ -240,9 +241,9 @@ void MusicBrainzDialog::rebuildGroupCombo()
         QString text = r.group.label();
         if (r.candidates.isEmpty()) {
             if (!r.error.isEmpty())
-                text += QStringLiteral(" — ⚠ error de conexión");
+                text += I18n::t(" — ⚠ error de conexión");
             else
-                text += QStringLiteral(" — sin coincidencias");
+                text += I18n::t(" — sin coincidencias");
         }
         m_groupCombo->addItem(text);
     }
@@ -266,9 +267,9 @@ void MusicBrainzDialog::loadCurrentGroup()
     const MbGroupResult &res = currentGroup();
     const MbGroup &grp = res.group;
 
-    QString info = QStringLiteral("%1 pista(s) locales en este grupo. ").arg(grp.rows.size());
-    info += grp.isAlbum ? QStringLiteral("Se buscará la edición del álbum.")
-                        : QStringLiteral("Se buscará la grabación de la pista.");
+    QString info = I18n::t("%1 pista(s) locales en este grupo. ").arg(grp.rows.size());
+    info += grp.isAlbum ? I18n::t("Se buscará la edición del álbum.")
+                        : I18n::t("Se buscará la grabación de la pista.");
     if (!res.error.isEmpty())
         info += QStringLiteral("\n⚠ %1").arg(res.error);
     m_groupInfo->setText(info);
@@ -283,14 +284,14 @@ void MusicBrainzDialog::loadCurrentGroup()
     }
     if (res.candidates.isEmpty()) {
         m_autoInfo->setText(res.error.isEmpty()
-                                ? QStringLiteral("Sin coincidencias automáticas en MusicBrainz. Usa la búsqueda manual.")
-                                : QStringLiteral("No se pudo completar la búsqueda automática. Puedes reintentar en la búsqueda manual."));
+                                ? I18n::t("Sin coincidencias automáticas en MusicBrainz. Usa la búsqueda manual.")
+                                : I18n::t("No se pudo completar la búsqueda automática. Puedes reintentar en la búsqueda manual."));
         m_autoPreview->clear();
         m_autoApply->setEnabled(false);
     } else {
-        m_autoInfo->setText(QStringLiteral("%1 coincidencia(s) encontrada(s)%2. Revisa la vista previa y pulsa «Aplicar este resultado».")
+        m_autoInfo->setText(I18n::t("%1 coincidencia(s) encontrada(s)%2. Revisa la vista previa y pulsa «Aplicar este resultado».")
                                 .arg(res.candidates.size())
-                                .arg(res.autoConfident ? QStringLiteral(" (la primera es fiable)") : QString()));
+                                .arg(res.autoConfident ? I18n::t(" (la primera es fiable)") : QString()));
         {
             QSignalBlocker blocker(m_autoTable);
             m_autoTable->selectRow(0);
@@ -316,8 +317,8 @@ void MusicBrainzDialog::loadCurrentGroup()
     m_manualPreview->clear();
     m_manualApply->setEnabled(false);
     m_manualInfo->setText(grp.isAlbum
-                              ? QStringLiteral("Ajusta los campos y pulsa «Buscar». La búsqueda por álbum usa artista, álbum y código de barras.")
-                              : QStringLiteral("Ajusta los campos y pulsa «Buscar». La búsqueda por pista usa título y artista; el álbum solo sirve de preferencia."));
+                              ? I18n::t("Ajusta los campos y pulsa «Buscar». La búsqueda por álbum usa artista, álbum y código de barras.")
+                              : I18n::t("Ajusta los campos y pulsa «Buscar». La búsqueda por pista usa título y artista; el álbum solo sirve de preferencia."));
 
     m_tabs->setCurrentIndex(res.candidates.isEmpty() ? 1 : 0);
     updateAutoPreview();
@@ -359,7 +360,7 @@ void MusicBrainzDialog::onAutoApply()
     const bool ok = m_applyFn(group, cand);
     m_busy = false;
     if (!ok) {
-        m_autoInfo->setText(QStringLiteral("⚠ No se pudo aplicar el resultado seleccionado."));
+        m_autoInfo->setText(I18n::t("⚠ No se pudo aplicar el resultado seleccionado."));
         return;
     }
     finishGroupAndAdvance();
@@ -371,8 +372,8 @@ void MusicBrainzDialog::updateManualKindUi()
     m_manualTitle->setEnabled(!byAlbum);
     m_manualBarcode->setEnabled(byAlbum);
     m_manualHint->setText(byAlbum
-                              ? QStringLiteral("Se buscan ediciones (álbumes) por artista, álbum y código de barras. El título de la pista se ignora.")
-                              : QStringLiteral("Se buscan grabaciones (pistas) por título y artista; el álbum se usa solo para preferir una edición. El código de barras se ignora."));
+                              ? I18n::t("Se buscan ediciones (álbumes) por artista, álbum y código de barras. El título de la pista se ignora.")
+                              : I18n::t("Se buscan grabaciones (pistas) por título y artista; el álbum se usa solo para preferir una edición. El código de barras se ignora."));
 }
 
 void MusicBrainzDialog::fillManualTable()
@@ -405,7 +406,7 @@ void MusicBrainzDialog::onManualSearch()
     const QString barcode = m_manualBarcode->text();
 
     m_busy = true;
-    QProgressDialog progress(QStringLiteral("Buscando en MusicBrainz…"), QStringLiteral("Cancelar"), 0, 0, this);
+    QProgressDialog progress(I18n::t("Buscando en MusicBrainz…"), I18n::t("Cancelar"), 0, 0, this);
     progress.setWindowTitle(QStringLiteral("MusicBrainz"));
     progress.setWindowModality(Qt::ApplicationModal);
     progress.setMinimumDuration(0);
@@ -430,7 +431,7 @@ void MusicBrainzDialog::onManualSearch()
     m_busy = false;
 
     if (cancelled) {
-        m_manualInfo->setText(QStringLiteral("Búsqueda cancelada."));
+        m_manualInfo->setText(I18n::t("Búsqueda cancelada."));
         return;
     }
     if (!ok) {
@@ -440,10 +441,10 @@ void MusicBrainzDialog::onManualSearch()
     m_manualCandidates = res;
     fillManualTable();
     if (res.isEmpty()) {
-        m_manualInfo->setText(QStringLiteral("Sin resultados. Prueba con menos datos o revisa la ortografía."));
+        m_manualInfo->setText(I18n::t("Sin resultados. Prueba con menos datos o revisa la ortografía."));
         return;
     }
-    m_manualInfo->setText(QStringLiteral("%1 resultado(s). Selecciona uno para cargar su edición y ver la vista previa.").arg(res.size()));
+    m_manualInfo->setText(I18n::t("%1 resultado(s). Selecciona uno para cargar su edición y ver la vista previa.").arg(res.size()));
     {
         QSignalBlocker blocker(m_manualTable);
         m_manualTable->selectRow(0);
@@ -464,7 +465,7 @@ void MusicBrainzDialog::onManualSelectionChanged()
     MbCandidate &cand = m_manualCandidates[r];
     if (!cand.detailsLoaded) {
         m_busy = true;
-        QProgressDialog progress(QStringLiteral("Cargando la edición y emparejando pistas…"), QStringLiteral("Cancelar"), 0, 0, this);
+        QProgressDialog progress(I18n::t("Cargando la edición y emparejando pistas…"), I18n::t("Cancelar"), 0, 0, this);
         progress.setWindowTitle(QStringLiteral("MusicBrainz"));
         progress.setWindowModality(Qt::ApplicationModal);
         progress.setMinimumDuration(0);
@@ -486,7 +487,7 @@ void MusicBrainzDialog::onManualSelectionChanged()
         m_busy = false;
 
         if (cancelled) {
-            m_manualInfo->setText(QStringLiteral("Carga cancelada. Vuelve a seleccionar el resultado para reintentar."));
+            m_manualInfo->setText(I18n::t("Carga cancelada. Vuelve a seleccionar el resultado para reintentar."));
             m_manualPreview->clear();
             m_manualApply->setEnabled(false);
             return;
@@ -520,7 +521,7 @@ void MusicBrainzDialog::onManualApply()
     const bool ok = m_applyFn(group, cand);
     m_busy = false;
     if (!ok) {
-        m_manualInfo->setText(QStringLiteral("⚠ No se pudo aplicar el resultado seleccionado."));
+        m_manualInfo->setText(I18n::t("⚠ No se pudo aplicar el resultado seleccionado."));
         return;
     }
     finishGroupAndAdvance();

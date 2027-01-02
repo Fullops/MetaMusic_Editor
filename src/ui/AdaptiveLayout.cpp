@@ -11,6 +11,8 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include "app/I18n.h"
+
 namespace {
 constexpr int kEditorWidth = 480;  // caben año, pista y disco en una fila
 constexpr int kPanelMaxWidth = 620;
@@ -42,11 +44,11 @@ AdaptiveLayout::AdaptiveLayout(QWidget *listPane, QTableView *table, QWidget *ed
     m_header = new QWidget(panel);
     auto *headerLayout = new QHBoxLayout(m_header);
     headerLayout->setContentsMargins(8, 6, 8, 0);
-    headerLayout->addWidget(new QLabel(QStringLiteral("<b>Editar pista</b>"), m_header), 1);
+    headerLayout->addWidget(new QLabel(I18n::t("<b>Editar pista</b>"), m_header), 1);
     auto *close = new QToolButton(m_header);
     close->setObjectName(QStringLiteral("closeEditorPanel"));
-    close->setText(QStringLiteral("✕ Cerrar"));
-    close->setToolTip(QStringLiteral("Cerrar el panel y volver a la lista (Esc)"));
+    close->setText(I18n::t("✕ Cerrar"));
+    close->setToolTip(I18n::t("Cerrar el panel y volver a la lista (Esc)"));
     close->setCursor(Qt::PointingHandCursor);
     close->setAutoRaise(true);
     connect(close, &QToolButton::clicked, this, &AdaptiveLayout::closePanel);

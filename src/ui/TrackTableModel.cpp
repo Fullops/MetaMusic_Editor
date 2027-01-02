@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <numeric>
 
+#include "app/I18n.h"
+
 TrackTableModel::TrackTableModel(QList<Track> *tracks, QObject *parent)
     : QAbstractTableModel(parent), m_tracks(tracks)
 {
@@ -29,17 +31,17 @@ QString TrackTableModel::statusText(const Track &t)
     const bool jp = t.hasJapaneseInConvertible();
     if (t.isModified()) {
         if (jp)
-            return QStringLiteral("あ Japonés");
+            return I18n::t("あ Japonés");
         if (t.converted)
-            return QStringLiteral("Convertido");
-        return QStringLiteral("Modificado");
+            return I18n::t("Convertido");
+        return I18n::t("Modificado");
     }
     if (t.savedOnce)
-        return QStringLiteral("Guardado");
+        return I18n::t("Guardado");
     if (jp)
-        return QStringLiteral("あ Japonés");
+        return I18n::t("あ Japonés");
     if (t.converted)
-        return QStringLiteral("Convertido");
+        return I18n::t("Convertido");
     return QStringLiteral("—");
 }
 
@@ -62,14 +64,14 @@ QVariant TrackTableModel::data(const QModelIndex &index, int role) const
 
     case Qt::ToolTipRole: {
         QString tip = t.filePath;
-        tip += QStringLiteral("\nEstado: ") + statusText(t);
+        tip += I18n::t("\nEstado: ") + statusText(t);
         if (!t.original.title.isEmpty() || !t.original.artist.isEmpty()) {
             const QStringList changed = changedFieldLabels(t.original, t.current, true, t.coverDirty);
             if (!changed.isEmpty())
-                tip += QStringLiteral("\nCambios sin guardar: ") + changed.join(QStringLiteral(", "));
+                tip += I18n::t("\nCambios sin guardar: ") + changed.join(QStringLiteral(", "));
         }
         if (!t.warnings.isEmpty())
-            tip += QStringLiteral("\nAvisos: ") + t.warnings.join(QStringLiteral(", "));
+            tip += I18n::t("\nAvisos: ") + t.warnings.join(QStringLiteral(", "));
         return tip;
     }
 
@@ -103,11 +105,11 @@ QVariant TrackTableModel::headerData(int section, Qt::Orientation orientation, i
     if (orientation != Qt::Horizontal || role != Qt::DisplayRole)
         return {};
     switch (section) {
-    case ColState:  return QStringLiteral("Estado");
-    case ColFile:   return QStringLiteral("Archivo");
-    case ColTitle:  return QStringLiteral("Título");
-    case ColArtist: return QStringLiteral("Artista");
-    case ColAlbum:  return QStringLiteral("Álbum");
+    case ColState:  return I18n::t("Estado");
+    case ColFile:   return I18n::t("Archivo");
+    case ColTitle:  return I18n::t("Título");
+    case ColArtist: return I18n::t("Artista");
+    case ColAlbum:  return I18n::t("Álbum");
     default:        return {};
     }
 }

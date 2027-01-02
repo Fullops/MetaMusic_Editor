@@ -8,6 +8,7 @@
 #include <functional>
 
 #include "ui/ListTools.h"
+#include "app/I18n.h"
 
 // Indice de letras junto a una lista ordenada, como en los reproductores de
 // musica: al pulsar (o arrastrar sobre) una letra se salta a su primera fila.
@@ -23,7 +24,7 @@ public:
     {
         setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
         setCursor(Qt::PointingHandCursor);
-        setAccessibleName(QStringLiteral("Índice alfabético"));
+        setAccessibleName(I18n::t("Índice alfabético"));
     }
 
     // Letra bajo la que queda un texto en el orden de ListTools::lessThan.

@@ -58,6 +58,7 @@
 #include "ui/LetterIndex.h"
 #include "ui/TrackEditorWidget.h"
 #include "ui/TrackTableModel.h"
+#include "app/I18n.h"
 #include "ui/UiTheme.h"
 
 namespace {
@@ -599,6 +600,7 @@ private slots:
     void saveTwice();
     void compactEditorPanel();
     void sortColumnsAndClickCover();
+    void interfaceLanguage();
     void qtTextsInSpanish();
     void restoreFieldsAndAbout();
     void projectSaveLoadAndRecovery();
@@ -2141,6 +2143,28 @@ void TestGui::qtTextsInSpanish()
     QVERIFY(texts.contains(QStringLiteral("Seleccionar todo")));
     QDialogButtonBox box(QDialogButtonBox::Cancel);
     QCOMPARE(box.button(QDialogButtonBox::Cancel)->text(), QStringLiteral("Cancelar"));
+}
+
+void TestGui::interfaceLanguage()
+{
+    // La preferencia se guarda; sin ella se sigue al sistema.
+    Settings s = Settings::load();
+    const QString previous = s.language;
+    s.language = QStringLiteral("en");
+    s.save();
+    QCOMPARE(Settings::load().language, QStringLiteral("en"));
+    s.language = previous;
+    s.save();
+
+    I18n::setLanguage(QStringLiteral("en"));
+    {
+        MainWindow w;
+        QVERIFY(findActionByName(&w, QStringLiteral("actionTableView"))->text().contains(QStringLiteral("Detailed list")));
+        QCOMPARE(w.findChild<QToolButton *>(QStringLiteral("filterChip0"))->text(), QStringLiteral("All 0"));
+        QCOMPARE(I18n::t("Título"), QStringLiteral("Title"));
+    }
+    I18n::setLanguage(QStringLiteral("es"));
+    QCOMPARE(I18n::t("Título"), QStringLiteral("Título"));
 }
 
 void TestGui::sortColumnsAndClickCover()

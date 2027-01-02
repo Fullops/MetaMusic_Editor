@@ -1,6 +1,7 @@
 #include "ui/UiTheme.h"
 
 #include <QHash>
+#include "app/I18n.h"
 #include <QMenu>
 #include <QTranslator>
 #include <QAbstractButton>
@@ -184,7 +185,8 @@ public:
 void install()
 {
     static bool translated = false;
-    if (!translated) {
+    // En ingles valen los textos propios de Qt.
+    if (!translated && I18n::isSpanish()) {
         translated = QApplication::installTranslator(new SpanishQtTexts(qApp));
     }
     if (!qApp)

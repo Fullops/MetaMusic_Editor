@@ -10,15 +10,16 @@
 #include <QVBoxLayout>
 
 #include "ui/UiTheme.h"
+#include "app/I18n.h"
 
 NormalizeDialog::NormalizeDialog(const QList<ArtistNormalizer::Group> &groups, QWidget *parent)
     : QDialog(parent), m_groups(groups)
 {
-    setWindowTitle(QStringLiteral("Normalizar artistas"));
+    setWindowTitle(I18n::t("Normalizar artistas"));
     resize(760, 460);
     auto *layout = new QVBoxLayout(this);
 
-    auto *hint = new QLabel(QStringLiteral(
+    auto *hint = new QLabel(I18n::t(
         "Estos autores aparecen escritos de varias formas. Marca los que quieras unificar y elige (o escribe) "
         "cómo deben quedar. Las filas sin marcar no se tocan."));
     hint->setWordWrap(true);
@@ -26,7 +27,7 @@ NormalizeDialog::NormalizeDialog(const QList<ArtistNormalizer::Group> &groups, Q
 
     m_table = new QTableWidget(static_cast<int>(groups.size()), 2);
     m_table->setObjectName(QStringLiteral("normalizeTable"));
-    m_table->setHorizontalHeaderLabels({ QStringLiteral("Formas encontradas (veces)"), QStringLiteral("Usar") });
+    m_table->setHorizontalHeaderLabels({ I18n::t("Formas encontradas (veces)"), I18n::t("Usar") });
     m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     m_table->verticalHeader()->setVisible(false);
     m_table->setSelectionMode(QAbstractItemView::NoSelection);
@@ -60,14 +61,14 @@ NormalizeDialog::NormalizeDialog(const QList<ArtistNormalizer::Group> &groups, Q
     m_table->resizeRowsToContents();
     layout->addWidget(m_table, 1);
 
-    m_remember = new QCheckBox(QStringLiteral("Recordar las formas elegidas (se editan en Ajustes → Nombres)"));
+    m_remember = new QCheckBox(I18n::t("Recordar las formas elegidas (se editan en Ajustes → Nombres)"));
     m_remember->setObjectName(QStringLiteral("rememberNamesCheck"));
     m_remember->setChecked(true);
     layout->addWidget(m_remember);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-    buttons->button(QDialogButtonBox::Ok)->setText(QStringLiteral("Aplicar"));
-    buttons->button(QDialogButtonBox::Cancel)->setText(QStringLiteral("Cancelar"));
+    buttons->button(QDialogButtonBox::Ok)->setText(I18n::t("Aplicar"));
+    buttons->button(QDialogButtonBox::Cancel)->setText(I18n::t("Cancelar"));
     UiTheme::markPrimary(buttons->button(QDialogButtonBox::Ok));
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);

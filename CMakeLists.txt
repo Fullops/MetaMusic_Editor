@@ -66,6 +66,7 @@ set(MM_SOURCES
     src/translit/RomanizationChain.cpp
     src/app/AppPaths.cpp
     src/app/Settings.cpp
+    src/app/I18n.cpp
     src/app/ConfigTransfer.cpp
     src/musicbrainz/MusicBrainzTypes.cpp
     src/musicbrainz/MusicBrainzParser.cpp
@@ -114,6 +115,8 @@ set(MM_HEADERS
     src/translit/Pause.h
     src/app/AppPaths.h
     src/app/Settings.h
+    src/app/I18n.h
+    src/app/I18nEn.h
     src/app/ConfigTransfer.h
     src/musicbrainz/MusicBrainzTypes.h
     src/musicbrainz/MusicBrainzParser.h

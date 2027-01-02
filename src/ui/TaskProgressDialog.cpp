@@ -7,6 +7,8 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
+#include "app/I18n.h"
+
 TaskProgressDialog::TaskProgressDialog(const QString &title, int total, QWidget *parent)
     : QDialog(parent)
 {
@@ -16,16 +18,16 @@ TaskProgressDialog::TaskProgressDialog(const QString &title, int total, QWidget 
     setMinimumWidth(480);
 
     auto *layout = new QVBoxLayout(this);
-    m_label = new QLabel(QStringLiteral("Preparando…"), this);
+    m_label = new QLabel(I18n::t("Preparando…"), this);
     m_label->setWordWrap(true);
     m_label->setMinimumHeight(36);
     m_bar = new QProgressBar(this);
     m_bar->setRange(0, qMax(1, total));
     m_bar->setValue(0);
-    m_bar->setFormat(QStringLiteral("%v de %m"));
+    m_bar->setFormat(I18n::t("%v de %m"));
     auto *row = new QHBoxLayout;
     row->addStretch(1);
-    m_cancel = new QPushButton(QStringLiteral("Cancelar"), this);
+    m_cancel = new QPushButton(I18n::t("Cancelar"), this);
     row->addWidget(m_cancel);
     layout->addWidget(m_label);
     layout->addWidget(m_bar);
@@ -33,7 +35,7 @@ TaskProgressDialog::TaskProgressDialog(const QString &title, int total, QWidget 
 
     connect(m_cancel, &QPushButton::clicked, this, [this]() {
         m_cancel->setEnabled(false);
-        m_label->setText(QStringLiteral("Cancelando… se terminará el archivo en curso."));
+        m_label->setText(I18n::t("Cancelando… se terminará el archivo en curso."));
         if (onCancel)
             onCancel();
     });
@@ -44,7 +46,7 @@ void TaskProgressDialog::setProgress(int done, int total, const QString &name)
     m_bar->setMaximum(qMax(1, total));
     m_bar->setValue(done);
     const int shown = qMin(done + 1, total);
-    m_label->setText(QStringLiteral("Procesando: %1\n%2 de %3").arg(name).arg(shown).arg(total));
+    m_label->setText(I18n::t("Procesando: %1\n%2 de %3").arg(name).arg(shown).arg(total));
 }
 
 void TaskProgressDialog::reject()

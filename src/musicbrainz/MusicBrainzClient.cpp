@@ -10,6 +10,7 @@
 #include <QUrlQuery>
 
 #include "musicbrainz/MusicBrainzParser.h"
+#include "app/I18n.h"
 
 namespace {
 constexpr int kCoverLimitBytes = 15 * 1024 * 1024;
@@ -88,7 +89,7 @@ bool MusicBrainzClient::get(const QUrl &url, const QByteArray &accept, QByteArra
     for (;;) {
         if (!waitForSlot(cancelled)) {
             if (error)
-                *error = QStringLiteral("Cancelado.");
+                *error = I18n::t("Cancelado.");
             return false;
         }
 
@@ -127,7 +128,7 @@ bool MusicBrainzClient::get(const QUrl &url, const QByteArray &accept, QByteArra
 
         if (userCancelled) {
             if (error)
-                *error = QStringLiteral("Cancelado.");
+                *error = I18n::t("Cancelado.");
             return false;
         }
         if (status >= 200 && status < 300 && nerr == QNetworkReply::NoError) {
@@ -148,7 +149,7 @@ bool MusicBrainzClient::get(const QUrl &url, const QByteArray &accept, QByteArra
                 waitMs = qBound(500, secs * 1000, 5000);
             if (!sleepInterruptible(waitMs, cancelled)) {
                 if (error)
-                    *error = QStringLiteral("Cancelado.");
+                    *error = I18n::t("Cancelado.");
                 return false;
             }
             continue;
@@ -156,16 +157,16 @@ bool MusicBrainzClient::get(const QUrl &url, const QByteArray &accept, QByteArra
 
         if (status == 404) {
             if (error)
-                *error = QStringLiteral("No encontrado en MusicBrainz (404).");
+                *error = I18n::t("No encontrado en MusicBrainz (404).");
         } else if (status == 503 || status == 429) {
             if (error)
-                *error = QStringLiteral("MusicBrainz está ocupado ahora mismo (HTTP %1). Inténtalo de nuevo en unos segundos.").arg(status);
+                *error = I18n::t("MusicBrainz está ocupado ahora mismo (HTTP %1). Inténtalo de nuevo en unos segundos.").arg(status);
         } else if (status == 0) {
             if (error)
-                *error = QStringLiteral("No se pudo conectar con MusicBrainz: %1").arg(nerrStr);
+                *error = I18n::t("No se pudo conectar con MusicBrainz: %1").arg(nerrStr);
         } else {
             if (error)
-                *error = QStringLiteral("Respuesta inesperada de MusicBrainz (HTTP %1).").arg(status);
+                *error = I18n::t("Respuesta inesperada de MusicBrainz (HTTP %1).").arg(status);
         }
         return false;
     }
@@ -179,7 +180,7 @@ bool parseJsonObject(const QByteArray &body, QJsonObject *out, QString *error)
     const QJsonDocument doc = QJsonDocument::fromJson(body, &pe);
     if (pe.error != QJsonParseError::NoError || !doc.isObject()) {
         if (error)
-            *error = QStringLiteral("Respuesta JSON no válida de MusicBrainz.");
+            *error = I18n::t("Respuesta JSON no válida de MusicBrainz.");
         return false;
     }
     *out = doc.object();
@@ -215,7 +216,7 @@ bool MusicBrainzClient::lookupRelease(const QString &mbid, MbRelease *out, QStri
 {
     if (mbid.trimmed().isEmpty()) {
         if (error)
-            *error = QStringLiteral("MBID de edición vacío.");
+            *error = I18n::t("MBID de edición vacío.");
         return false;
     }
     QUrl url(kBaseUrl + QStringLiteral("release/") + QString::fromLatin1(QUrl::toPercentEncoding(mbid.trimmed())));
@@ -269,12 +270,12 @@ bool MusicBrainzClient::downloadCover(const QString &releaseMbid, QByteArray *da
         return false;
     if (body.isEmpty()) {
         if (error)
-            *error = QStringLiteral("La portada descargada está vacía.");
+            *error = I18n::t("La portada descargada está vacía.");
         return false;
     }
     if (body.size() > kCoverLimitBytes) {
         if (error)
-            *error = QStringLiteral("La portada descargada es demasiado grande.");
+            *error = I18n::t("La portada descargada es demasiado grande.");
         return false;
     }
     QString m = ct.section(QLatin1Char(';'), 0, 0).trimmed().toLower();

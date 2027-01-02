@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <numeric>
 
+#include "app/I18n.h"
+
 namespace {
 
 constexpr double kReleaseThreshold = 0.80;
@@ -84,13 +86,13 @@ int chooseReleaseForRecording(const MbRecording &rec, const QString &albumHint)
 
 QString MbGroup::label() const
 {
-    const QString a = album.trimmed().isEmpty() ? QStringLiteral("(álbum sin título)") : album.trimmed();
+    const QString a = album.trimmed().isEmpty() ? I18n::t("(álbum sin título)") : album.trimmed();
     if (isAlbum) {
         return artist.trimmed().isEmpty()
-                   ? QStringLiteral("%1 (%2 pistas)").arg(a).arg(rows.size())
-                   : QStringLiteral("%1 — %2 (%3 pistas)").arg(a, artist.trimmed()).arg(rows.size());
+                   ? I18n::t("%1 (%2 pistas)").arg(a).arg(rows.size())
+                   : I18n::t("%1 — %2 (%3 pistas)").arg(a, artist.trimmed()).arg(rows.size());
     }
-    const QString t = title.trimmed().isEmpty() ? QStringLiteral("(pista sin título)") : title.trimmed();
+    const QString t = title.trimmed().isEmpty() ? I18n::t("(pista sin título)") : title.trimmed();
     return artist.trimmed().isEmpty() ? t : QStringLiteral("%1 — %2").arg(t, artist.trimmed());
 }
 
@@ -232,7 +234,7 @@ double MusicBrainzService::scoreRelease(const MbRelease &release, const MbGroup 
                       + 0.13 * titleSim + 0.07 * durSim;
     const double score = countMatch ? base : base * 0.55;
     if (explain) {
-        *explain = QStringLiteral("Álbum %1% · Artista %2% · Pistas %3/%4 · Títulos %5% · Duración %6%")
+        *explain = I18n::t("Álbum %1% · Artista %2% · Pistas %3/%4 · Títulos %5% · Duración %6%")
                        .arg(qRound(albumSim * 100)).arg(qRound(artistSim * 100))
                        .arg(flat.size()).arg(n)
                        .arg(qRound(titleSim * 100)).arg(qRound(durSim * 100));
@@ -290,14 +292,14 @@ MbGroupResult MusicBrainzService::searchGroup(const MbGroup &group,
     // -----------------------------------------------------------------
     if (!group.isAlbum) {
         if (group.local.isEmpty() || group.title.trimmed().isEmpty()) {
-            res.error = QStringLiteral("La pista no tiene título para buscar.");
+            res.error = I18n::t("La pista no tiene título para buscar.");
             return res;
         }
         const TrackFields &l = group.local.first();
 
         // 1) Si el archivo ya trae MBIDs, lookup directo de su edicion.
         if (!l.mbReleaseId.isEmpty() && !l.mbRecordingId.isEmpty()) {
-            setStatus(QStringLiteral("Consultando la edición guardada en la etiqueta…"));
+            setStatus(I18n::t("Consultando la edición guardada en la etiqueta…"));
             MbRelease rel;
             if (m_client->lookupRelease(l.mbReleaseId, &rel, &err, cancelled)) {
                 const QList<MbTrack> flat = rel.flatTracks();
@@ -324,14 +326,14 @@ MbGroupResult MusicBrainzService::searchGroup(const MbGroup &group,
                 }
             }
             if (isCancelled()) {
-                res.error = QStringLiteral("Cancelado.");
+                res.error = I18n::t("Cancelado.");
                 return res;
             }
             err.clear(); // si el MBID guardado no sirve, se intenta la busqueda normal
         }
 
         // 2) Busqueda de grabaciones por titulo (+ artista).
-        setStatus(QStringLiteral("Buscando «%1» en MusicBrainz…").arg(group.title.left(48)));
+        setStatus(I18n::t("Buscando «%1» en MusicBrainz…").arg(group.title.left(48)));
         const QString artist = !group.artist.trimmed().isEmpty() ? group.artist : l.artist;
         const QString qTitleOnly = QStringLiteral("recording:\"%1\"").arg(MusicBrainzClient::escapeLucene(group.title));
         QString q = qTitleOnly;
@@ -341,13 +343,13 @@ MbGroupResult MusicBrainzService::searchGroup(const MbGroup &group,
         QList<MbRecording> recs;
         bool ok = m_client->searchRecordings(q, 6, &recs, &err, cancelled);
         if (isCancelled()) {
-            res.error = QStringLiteral("Cancelado.");
+            res.error = I18n::t("Cancelado.");
             return res;
         }
         if ((!ok || recs.isEmpty()) && !artist.trimmed().isEmpty()) {
             ok = m_client->searchRecordings(qTitleOnly, 6, &recs, &err, cancelled);
             if (isCancelled()) {
-                res.error = QStringLiteral("Cancelado.");
+                res.error = I18n::t("Cancelado.");
                 return res;
             }
         }
@@ -367,7 +369,7 @@ MbGroupResult MusicBrainzService::searchGroup(const MbGroup &group,
         QString lastErr;
         for (const auto &p : ranked) {
             if (isCancelled()) {
-                res.error = QStringLiteral("Cancelado.");
+                res.error = I18n::t("Cancelado.");
                 return res;
             }
             if (p.first < kCandidateMinScore)
@@ -380,13 +382,13 @@ MbGroupResult MusicBrainzService::searchGroup(const MbGroup &group,
             const int ri = chooseReleaseForRecording(rec, group.album);
             const MbRecordingRelease &rr = rec.releases.at(ri);
             ++fetched;
-            setStatus(QStringLiteral("Cargando la edición de «%1»…").arg(rec.title.left(40)));
+            setStatus(I18n::t("Cargando la edición de «%1»…").arg(rec.title.left(40)));
             MbRelease rel;
             QString lerr;
             if (!m_client->lookupRelease(rr.id, &rel, &lerr, cancelled)) {
                 lastErr = lerr;
                 if (isCancelled()) {
-                    res.error = QStringLiteral("Cancelado.");
+                    res.error = I18n::t("Cancelado.");
                     return res;
                 }
                 continue;
@@ -427,7 +429,7 @@ MbGroupResult MusicBrainzService::searchGroup(const MbGroup &group,
             if (!lastErr.isEmpty())
                 res.error = lastErr;
             else if (res.error.isEmpty())
-                res.note = QStringLiteral("Sin coincidencias en MusicBrainz.");
+                res.note = I18n::t("Sin coincidencias en MusicBrainz.");
         }
         return res;
     }
@@ -446,7 +448,7 @@ MbGroupResult MusicBrainzService::searchGroup(const MbGroup &group,
             sameIds = false;
     }
     if (!existingId.isEmpty() && sameIds) {
-        setStatus(QStringLiteral("Consultando la edición guardada en las etiquetas…"));
+        setStatus(I18n::t("Consultando la edición guardada en las etiquetas…"));
         MbRelease rel;
         if (m_client->lookupRelease(existingId, &rel, &err, cancelled)) {
             MbCandidate c;
@@ -459,7 +461,7 @@ MbGroupResult MusicBrainzService::searchGroup(const MbGroup &group,
             return res;
         }
         if (isCancelled()) {
-            res.error = QStringLiteral("Cancelado.");
+            res.error = I18n::t("Cancelado.");
             return res;
         }
     }
@@ -468,14 +470,14 @@ MbGroupResult MusicBrainzService::searchGroup(const MbGroup &group,
     QString q = QStringLiteral("release:\"%1\"").arg(MusicBrainzClient::escapeLucene(group.album));
     if (!artist.trimmed().isEmpty())
         q += QStringLiteral(" AND artist:\"%1\"").arg(MusicBrainzClient::escapeLucene(artist));
-    setStatus(QStringLiteral("Buscando el álbum «%1» en MusicBrainz…").arg(group.album.left(48)));
+    setStatus(I18n::t("Buscando el álbum «%1» en MusicBrainz…").arg(group.album.left(48)));
     QList<MbRelease> found;
     if (!m_client->searchReleases(q, 10, &found, &err, cancelled)) {
-        res.error = isCancelled() ? QStringLiteral("Cancelado.") : err;
+        res.error = isCancelled() ? I18n::t("Cancelado.") : err;
         return res;
     }
     if (isCancelled()) {
-        res.error = QStringLiteral("Cancelado.");
+        res.error = I18n::t("Cancelado.");
         return res;
     }
     // Si no hay resultados con el artista (etiqueta erronea o ausente), reintentar sin el.
@@ -485,7 +487,7 @@ MbGroupResult MusicBrainzService::searchGroup(const MbGroup &group,
         if (m_client->searchReleases(q2, 10, &found, &err2, cancelled)) {
             err.clear();
         } else if (isCancelled()) {
-            res.error = QStringLiteral("Cancelado.");
+            res.error = I18n::t("Cancelado.");
             return res;
         }
     }
@@ -505,18 +507,18 @@ MbGroupResult MusicBrainzService::searchGroup(const MbGroup &group,
     QString lastErr;
     for (const MbRelease &shallow : toLoad) {
         if (isCancelled()) {
-            res.error = QStringLiteral("Cancelado.");
+            res.error = I18n::t("Cancelado.");
             return res;
         }
-        setStatus(QStringLiteral("Cargando «%1» (%2)…")
+        setStatus(I18n::t("Cargando «%1» (%2)…")
                       .arg(shallow.title.left(36),
-                           shallow.date.isEmpty() ? QStringLiteral("sin fecha") : shallow.date));
+                           shallow.date.isEmpty() ? I18n::t("sin fecha") : shallow.date));
         MbRelease full;
         QString lerr;
         if (!m_client->lookupRelease(shallow.id, &full, &lerr, cancelled)) {
             lastErr = lerr;
             if (isCancelled()) {
-                res.error = QStringLiteral("Cancelado.");
+                res.error = I18n::t("Cancelado.");
                 return res;
             }
             continue;
@@ -537,7 +539,7 @@ MbGroupResult MusicBrainzService::searchGroup(const MbGroup &group,
         if (!lastErr.isEmpty())
             res.error = lastErr;
         else if (res.error.isEmpty())
-            res.note = QStringLiteral("Sin coincidencias para este álbum.");
+            res.note = I18n::t("Sin coincidencias para este álbum.");
     }
     return res;
 }
@@ -567,7 +569,7 @@ bool MusicBrainzService::manualSearchReleases(const QString &artist, const QStri
     }
     if (clauses.isEmpty()) {
         if (error)
-            *error = QStringLiteral("Escribe al menos un campo para buscar: álbum, artista o código de barras.");
+            *error = I18n::t("Escribe al menos un campo para buscar: álbum, artista o código de barras.");
         return false;
     }
 
@@ -596,7 +598,7 @@ bool MusicBrainzService::manualSearchRecordings(const MbGroup &group, const QStr
     const QString t = title.trimmed();
     if (t.isEmpty()) {
         if (error)
-            *error = QStringLiteral("Escribe el título de la pista para buscar por grabación.");
+            *error = I18n::t("Escribe el título de la pista para buscar por grabación.");
         return false;
     }
     const QString q = a.isEmpty()
@@ -653,7 +655,7 @@ bool MusicBrainzService::loadCandidateDetails(MbCandidate *candidate, const MbGr
     const QString relId = !candidate->pendingReleaseId.isEmpty() ? candidate->pendingReleaseId : candidate->release.id;
     if (relId.isEmpty()) {
         if (error)
-            *error = QStringLiteral("El resultado no tiene una edición asociada.");
+            *error = I18n::t("El resultado no tiene una edición asociada.");
         return false;
     }
     MbRelease rel;
@@ -689,7 +691,7 @@ bool MusicBrainzService::loadCandidateDetails(MbCandidate *candidate, const MbGr
         }
         if (idx < 0) {
             if (error)
-                *error = QStringLiteral("La edición encontrada no contiene esa grabación.");
+                *error = I18n::t("La edición encontrada no contiene esa grabación.");
             return false;
         }
         candidate->recordingTrackIndex = idx;
@@ -778,7 +780,7 @@ MbMappingResult MusicBrainzService::mapCandidate(const MbGroup &group, const MbC
         }
         applyPair(localIdx, cand.recordingTrackIndex);
         if (n > 1) {
-            res.notes << QStringLiteral("La búsqueda por pista se aplica a la pista local «%1».")
+            res.notes << I18n::t("La búsqueda por pista se aplica a la pista local «%1».")
                              .arg(group.local.at(localIdx).title);
         }
         return res;
@@ -801,14 +803,14 @@ MbMappingResult MusicBrainzService::mapCandidate(const MbGroup &group, const MbC
         }
         applyPair(0, bestIdx);
         if (flat.size() > 1) {
-            res.notes << QStringLiteral("Se usa la pista %1 de la edición («%2»), la más parecida al título local.")
+            res.notes << I18n::t("Se usa la pista %1 de la edición («%2»), la más parecida al título local.")
                              .arg(bestIdx + 1).arg(flat.at(bestIdx).title);
         }
     } else {
         const int m = qMin(n, static_cast<int>(flat.size()));
         for (int k = 0; k < m; ++k)
             applyPair(order.at(k), k);
-        res.notes << QStringLiteral("La edición tiene %1 pista(s) y el grupo local %2; se emparejan por orden las %3 primeras.")
+        res.notes << I18n::t("La edición tiene %1 pista(s) y el grupo local %2; se emparejan por orden las %3 primeras.")
                          .arg(flat.size()).arg(n).arg(m);
     }
     return res;
@@ -821,41 +823,41 @@ QString MusicBrainzService::previewText(const MbGroup &group, const MbCandidate 
     const QList<MbTrack> flat = r.flatTracks();
     QString out;
 
-    QString relLine = QStringLiteral("Edición: «%1» — %2").arg(r.title, r.artistCredit);
+    QString relLine = I18n::t("Edición: «%1» — %2").arg(r.title, r.artistCredit);
     QStringList meta;
     if (!r.date.isEmpty()) meta << r.date;
     if (!r.country.isEmpty()) meta << r.country;
     if (!r.label.isEmpty()) meta << r.label;
     if (!r.catalogNumber.isEmpty()) meta << r.catalogNumber;
-    if (!r.barcode.isEmpty()) meta << QStringLiteral("código de barras %1").arg(r.barcode);
-    if (!flat.isEmpty()) meta << QStringLiteral("%1 pista(s)").arg(flat.size());
+    if (!r.barcode.isEmpty()) meta << I18n::t("código de barras %1").arg(r.barcode);
+    if (!flat.isEmpty()) meta << I18n::t("%1 pista(s)").arg(flat.size());
     if (!meta.isEmpty())
         relLine += QStringLiteral(" (%1)").arg(meta.join(QStringLiteral(", ")));
     out += relLine + QLatin1Char('\n');
 
     if (cand.score > 0.0 && !cand.isManual())
-        out += QStringLiteral("Confianza calculada: %1 %\n").arg(qRound(cand.score * 100));
+        out += I18n::t("Confianza calculada: %1 %\n").arg(qRound(cand.score * 100));
 
     if (r.coverFront) {
         out += options.downloadCover
-                   ? QStringLiteral("Portada: se descargará del Cover Art Archive.\n")
-                   : QStringLiteral("Portada: disponible en Cover Art Archive (descarga desactivada en Ajustes).\n");
+                   ? I18n::t("Portada: se descargará del Cover Art Archive.\n")
+                   : I18n::t("Portada: disponible en Cover Art Archive (descarga desactivada en Ajustes).\n");
     } else {
-        out += QStringLiteral("Portada: la edición no tiene portada en Cover Art Archive (se conserva la actual).\n");
+        out += I18n::t("Portada: la edición no tiene portada en Cover Art Archive (se conserva la actual).\n");
     }
     if (!options.writeIds)
-        out += QStringLiteral("IDs de MusicBrainz: no se escribirán (desactivado en Ajustes).\n");
+        out += I18n::t("IDs de MusicBrainz: no se escribirán (desactivado en Ajustes).\n");
 
     const MbMappingResult map = mapCandidate(group, cand, options.writeIds);
     for (const QString &note : map.notes)
-        out += QStringLiteral("Nota: %1\n").arg(note);
+        out += I18n::t("Nota: %1\n").arg(note);
     out += QLatin1Char('\n');
 
     const int n = static_cast<int>(group.local.size());
     for (int i = 0; i < n; ++i) {
-        out += QStringLiteral("Pista %1 («%2»)\n").arg(i + 1).arg(group.local.at(i).title);
+        out += I18n::t("Pista %1 («%2»)\n").arg(i + 1).arg(group.local.at(i).title);
         if (map.mappedIndex.value(i, -1) < 0) {
-            out += QStringLiteral("    sin correspondencia en esta edición (no se modifica)\n");
+            out += I18n::t("    sin correspondencia en esta edición (no se modifica)\n");
             continue;
         }
         const TrackFields &a = group.local.at(i);
@@ -895,15 +897,15 @@ QString MusicBrainzService::previewText(const MbGroup &group, const MbCandidate 
         if (a.mbRecordingId != b.mbRecordingId || a.mbReleaseTrackId != b.mbReleaseTrackId
             || a.mbReleaseId != b.mbReleaseId || a.mbArtistId != b.mbArtistId
             || a.mbAlbumArtistId != b.mbAlbumArtistId || a.mbReleaseGroupId != b.mbReleaseGroupId) {
-            changes << (options.writeIds ? QStringLiteral("    IDs de MusicBrainz: se actualizarán")
-                                         : QStringLiteral("    IDs de MusicBrainz: sin cambios"));
+            changes << (options.writeIds ? I18n::t("    IDs de MusicBrainz: se actualizarán")
+                                         : I18n::t("    IDs de MusicBrainz: sin cambios"));
         }
         if (changes.isEmpty())
-            out += QStringLiteral("    (sin cambios)\n");
+            out += I18n::t("    (sin cambios)\n");
         else
             out += changes.join(QLatin1Char('\n')) + QLatin1Char('\n');
     }
     if (r.coverFront && options.downloadCover)
-        out += QStringLiteral("\nPortada: se descargará la imagen al aplicar.\n");
+        out += I18n::t("\nPortada: se descargará la imagen al aplicar.\n");
     return out;
 }

@@ -122,6 +122,9 @@ Los archivos originales **nunca se modifican**: al guardar se crea un archivo nu
   y canales). Avisa si se convierte de formato con pérdida a uno sin pérdida. Después elige el
   destino con el diálogo de guardado habitual (con la extensión destino), muestra el progreso con
   Cancelar y un informe final.
+- **Español e inglés**: por defecto se usa el idioma del sistema (inglés si no es español) y se
+  puede cambiar en Ajustes → General; se aplica al reiniciar.
+- **Añadir correcciones y nombres**: `Ctrl+N` o `Ctrl+T` en esas pestañas de Ajustes.
 - **Navegar entre pistas como pestañas**: `Ctrl+Tab` (siguiente) y `Shift+Tab` (anterior),
   con salto circular, funcionan con el foco en la tabla o en el editor; `Ctrl+RePág` /
   `Ctrl+AvPág` hacen lo mismo. El editor muestra «Pista X de Y».

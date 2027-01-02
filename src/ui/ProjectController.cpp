@@ -1,5 +1,6 @@
 #include "ui/ProjectController.h"
 #include "ui/UiIcons.h"
+#include "app/I18n.h"
 #include "ui/UiTheme.h"
 
 #include <QAction>
@@ -108,7 +109,7 @@ void ProjectController::updateRecentMenu()
         m_host.settings().save();
     }
     if (valid.isEmpty()) {
-        QAction *none = m_recentMenu->addAction(QStringLiteral("(sin proyectos recientes)"));
+        QAction *none = m_recentMenu->addAction(I18n::t("(sin proyectos recientes)"));
         none->setEnabled(false);
         return;
     }
@@ -118,17 +119,17 @@ void ProjectController::updateRecentMenu()
         QAction *a = m_recentMenu->addAction(label);
         a->setToolTip(QDir::toNativeSeparators(p));
         connect(a, &QAction::triggered, this, [this, p]() {
-            if (m_host.isBusy() || !confirmDiscard(QStringLiteral("abrir otro proyecto")))
+            if (m_host.isBusy() || !confirmDiscard(I18n::t("abrir otro proyecto")))
                 return;
             QString err;
             if (!load(p, &err)) {
-                QMessageBox::warning(m_window, QStringLiteral("Abrir proyecto"),
-                                     QStringLiteral("No se pudo abrir el proyecto:\n%1").arg(err));
+                QMessageBox::warning(m_window, I18n::t("Abrir proyecto"),
+                                     I18n::t("No se pudo abrir el proyecto:\n%1").arg(err));
             }
         });
     }
     m_recentMenu->addSeparator();
-    QAction *clear = m_recentMenu->addAction(QStringLiteral("Vaciar lista de recientes"));
+    QAction *clear = m_recentMenu->addAction(I18n::t("Vaciar lista de recientes"));
     connect(clear, &QAction::triggered, this, [this]() {
         m_host.settings().recentProjects.clear();
         m_host.settings().save();
@@ -172,9 +173,9 @@ bool ProjectController::load(const QString &path, QString *error)
     m_host.replaceTracks(tracks, selectedRow, clean, false);
     m_host.saveSettings();
     addRecentProject(clean);
-    QString msg = QStringLiteral("Proyecto abierto: %1 pista(s).").arg(m_host.hostTracks().size());
+    QString msg = I18n::t("Proyecto abierto: %1 pista(s).").arg(m_host.hostTracks().size());
     if (!missing.isEmpty())
-        msg += QStringLiteral(" %1 archivo(s) original(es) no se encontraron en disco; sus metadatos se han restaurado igualmente.").arg(missing.size());
+        msg += I18n::t(" %1 archivo(s) original(es) no se encontraron en disco; sus metadatos se han restaurado igualmente.").arg(missing.size());
     m_host.showStatus(msg, 15000);
     return true;
 }
@@ -189,9 +190,9 @@ bool ProjectController::saveAsInteractive()
     if (startDir.isEmpty())
         startDir = QDir::homePath();
     const QString suggested = m_path.isEmpty()
-                                  ? QDir(startDir).filePath(QStringLiteral("Mi proyecto.mmproj"))
+                                  ? QDir(startDir).filePath(I18n::t("Mi proyecto.mmproj"))
                                   : m_path;
-    QString path = QFileDialog::getSaveFileName(m_window, QStringLiteral("Guardar proyecto"), suggested,
+    QString path = QFileDialog::getSaveFileName(m_window, I18n::t("Guardar proyecto"), suggested,
                                                 ProjectFile::fileFilter());
     if (path.isEmpty())
         return false;
@@ -199,11 +200,11 @@ bool ProjectController::saveAsInteractive()
         path += QStringLiteral(".mmproj");
     QString err;
     if (!save(path, &err)) {
-        QMessageBox::warning(m_window, QStringLiteral("Guardar proyecto"),
-                             QStringLiteral("No se pudo guardar el proyecto:\n%1").arg(err));
+        QMessageBox::warning(m_window, I18n::t("Guardar proyecto"),
+                             I18n::t("No se pudo guardar el proyecto:\n%1").arg(err));
         return false;
     }
-    m_host.showStatus(QStringLiteral("Proyecto guardado: %1").arg(QDir::toNativeSeparators(m_path)), 12000);
+    m_host.showStatus(I18n::t("Proyecto guardado: %1").arg(QDir::toNativeSeparators(m_path)), 12000);
     return true;
 }
 
@@ -212,11 +213,11 @@ bool ProjectController::saveInteractive()
     if (!m_path.isEmpty()) {
         QString err;
         if (!save(m_path, &err)) {
-            QMessageBox::warning(m_window, QStringLiteral("Guardar proyecto"),
-                                 QStringLiteral("No se pudo guardar el proyecto:\n%1").arg(err));
+            QMessageBox::warning(m_window, I18n::t("Guardar proyecto"),
+                                 I18n::t("No se pudo guardar el proyecto:\n%1").arg(err));
             return false;
         }
-        m_host.showStatus(QStringLiteral("Proyecto guardado: %1").arg(QDir::toNativeSeparators(m_path)), 12000);
+        m_host.showStatus(I18n::t("Proyecto guardado: %1").arg(QDir::toNativeSeparators(m_path)), 12000);
         return true;
     }
     return saveAsInteractive();
@@ -229,12 +230,12 @@ bool ProjectController::promptUnsavedChanges(const QString &title, const QString
     box.setObjectName(QStringLiteral("unsavedDialog"));
     box.setWindowTitle(title);
     box.setIconPixmap(UiIcons::icon(UiIcons::Glyph::Save, UiTheme::accentColor()).pixmap(40, 40));
-    box.setText(QStringLiteral("¿Guardar el proyecto antes de %1?").arg(actionText));
-    box.setInformativeText(QStringLiteral("Hay cambios sin guardar en el proyecto. "
+    box.setText(I18n::t("¿Guardar el proyecto antes de %1?").arg(actionText));
+    box.setInformativeText(I18n::t("Hay cambios sin guardar en el proyecto. "
                                           "Los archivos de audio originales no se han modificado."));
-    QPushButton *saveBtn = box.addButton(QStringLiteral("Guardar proyecto"), QMessageBox::AcceptRole);
-    QPushButton *discardBtn = box.addButton(QStringLiteral("No guardar"), QMessageBox::DestructiveRole);
-    QPushButton *cancelBtn = box.addButton(QStringLiteral("Cancelar"), QMessageBox::RejectRole);
+    QPushButton *saveBtn = box.addButton(I18n::t("Guardar proyecto"), QMessageBox::AcceptRole);
+    QPushButton *discardBtn = box.addButton(I18n::t("No guardar"), QMessageBox::DestructiveRole);
+    QPushButton *cancelBtn = box.addButton(I18n::t("Cancelar"), QMessageBox::RejectRole);
     UiTheme::markPrimary(saveBtn);
     box.setDefaultButton(saveBtn);
     box.setEscapeButton(cancelBtn);
@@ -254,37 +255,37 @@ bool ProjectController::confirmDiscard(const QString &actionText)
 {
     if (!m_dirty)
         return true;
-    return promptUnsavedChanges(QStringLiteral("Proyecto sin guardar"), actionText);
+    return promptUnsavedChanges(I18n::t("Proyecto sin guardar"), actionText);
 }
 
 void ProjectController::newProject()
 {
     if (m_host.isBusy())
         return;
-    if (!confirmDiscard(QStringLiteral("empezar un proyecto nuevo")))
+    if (!confirmDiscard(I18n::t("empezar un proyecto nuevo")))
         return;
     m_host.replaceTracks(QList<Track>(), -1, QString(), false);
     removeRecoveryFile();
-    m_host.showStatus(QStringLiteral("Proyecto nuevo. Añade archivos de audio para empezar."));
+    m_host.showStatus(I18n::t("Proyecto nuevo. Añade archivos de audio para empezar."));
 }
 
 void ProjectController::open()
 {
     if (m_host.isBusy())
         return;
-    if (!confirmDiscard(QStringLiteral("abrir otro proyecto")))
+    if (!confirmDiscard(I18n::t("abrir otro proyecto")))
         return;
     const QString startDir = m_path.isEmpty()
                                  ? QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)
                                  : QFileInfo(m_path).absolutePath();
-    const QString path = QFileDialog::getOpenFileName(m_window, QStringLiteral("Abrir proyecto"), startDir,
+    const QString path = QFileDialog::getOpenFileName(m_window, I18n::t("Abrir proyecto"), startDir,
                                                       ProjectFile::fileFilter());
     if (path.isEmpty())
         return;
     QString err;
     if (!load(path, &err)) {
-        QMessageBox::warning(m_window, QStringLiteral("Abrir proyecto"),
-                             QStringLiteral("No se pudo abrir el proyecto:\n%1").arg(err));
+        QMessageBox::warning(m_window, I18n::t("Abrir proyecto"),
+                             I18n::t("No se pudo abrir el proyecto:\n%1").arg(err));
     }
 }
 
@@ -312,22 +313,22 @@ void ProjectController::checkRecovery()
     if (!ProjectFile::load(rec, &tracks, &selectedRow, &missing, &err) || tracks.isEmpty()) {
         removeRecoveryFile();
         if (!err.isEmpty())
-            m_host.showStatus(QStringLiteral("La copia de recuperación estaba dañada y se descartó."), 12000);
+            m_host.showStatus(I18n::t("La copia de recuperación estaba dañada y se descartó."), 12000);
         return;
     }
-    QMessageBox box(QMessageBox::Question, QStringLiteral("Recuperar sesión"),
-                    QStringLiteral("Se encontró una sesión sin guardar con %1 pista(s) (copia de recuperación automática).\n"
+    QMessageBox box(QMessageBox::Question, I18n::t("Recuperar sesión"),
+                    I18n::t("Se encontró una sesión sin guardar con %1 pista(s) (copia de recuperación automática).\n"
                                    "¿Quieres restaurarla y continuar donde lo dejaste?").arg(tracks.size()),
                     QMessageBox::NoButton, m_window);
-    QPushButton *restoreBtn = box.addButton(QStringLiteral("Restaurar"), QMessageBox::AcceptRole);
-    box.addButton(QStringLiteral("Descartar"), QMessageBox::DestructiveRole);
+    QPushButton *restoreBtn = box.addButton(I18n::t("Restaurar"), QMessageBox::AcceptRole);
+    box.addButton(I18n::t("Descartar"), QMessageBox::DestructiveRole);
     box.exec();
     if (box.clickedButton() == restoreBtn) {
         m_host.replaceTracks(tracks, selectedRow, QString(), true);
         // La copia sigue en disco hasta guardar el proyecto o descartar al salir.
         m_recoveryDirty = true;
         m_host.updateWindowTitle();
-        m_host.showStatus(QStringLiteral("Sesión recuperada. Guarda el proyecto para conservarla."), 15000);
+        m_host.showStatus(I18n::t("Sesión recuperada. Guarda el proyecto para conservarla."), 15000);
     } else {
         removeRecoveryFile();
     }
