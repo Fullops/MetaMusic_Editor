@@ -14,6 +14,7 @@ struct Track {
     QString filePath;
     QString rootDir;      // carpeta cargada (vacia si se cargo el archivo suelto)
     QString suffix;       // extension en minusculas sin punto
+    int loadOrder = 0;    // turno en que entro a la lista (para volver a ese orden)
     int durationMs = 0;   // duracion del audio (para emparejar con MusicBrainz)
 
     TrackFields original;

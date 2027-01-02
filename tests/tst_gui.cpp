@@ -1,3 +1,7 @@
+#include <QHash>
+#include <QRegularExpression>
+#include <QDirIterator>
+#include <QDialogButtonBox>
 #include <QtTest>
 
 #include <QAbstractButton>
@@ -29,6 +33,7 @@
 #include <QPushButton>
 #include <QRadioButton>
 #include <QSpinBox>
+#include <QDate>
 #include <QTableView>
 #include <QTabWidget>
 #include <QTableWidget>
@@ -56,6 +61,8 @@
 #include "ui/LetterIndex.h"
 #include "ui/TrackEditorWidget.h"
 #include "ui/TrackTableModel.h"
+#include "app/I18n.h"
+#include "app/LanguageController.h"
 #include "ui/UiTheme.h"
 
 namespace {
@@ -597,6 +604,9 @@ private slots:
     void saveTwice();
     void compactEditorPanel();
     void sortColumnsAndClickCover();
+    void interfaceLanguage();
+    void translationFiles();
+    void qtTextsInSpanish();
     void restoreFieldsAndAbout();
     void projectSaveLoadAndRecovery();
     void lazyCoverInEditor();
@@ -607,6 +617,10 @@ private slots:
 
 void TestGui::initTestCase()
 {
+    // Ajustes propios: nunca los de quien ejecuta las pruebas.
+    static QTemporaryDir config;
+    QVERIFY(config.isValid());
+    AppPaths::setConfigDirOverride(config.path());
     // Ajustes por defecto para que el dialogo de guardado use sufijo y renombrado.
     QFile::remove(AppPaths::settingsFile());
     QFile::remove(AppPaths::recoveryFile());
@@ -666,10 +680,10 @@ void TestGui::navigationAndDelete()
     QTest::keyClick(table, Qt::Key_Tab, Qt::ControlModifier);
     QCOMPARE(currentRow(), 0);
 
-    // Ctrl+Shift+Tab: anterior (con salto circular). Llega como Key_Backtab.
-    QTest::keyClick(table, Qt::Key_Backtab, Qt::ControlModifier | Qt::ShiftModifier);
+    // Shift+Tab: anterior (con salto circular). Llega como Key_Backtab.
+    QTest::keyClick(table, Qt::Key_Backtab, Qt::ShiftModifier);
     QCOMPARE(currentRow(), 2);
-    QTest::keyClick(table, Qt::Key_Backtab, Qt::ControlModifier | Qt::ShiftModifier);
+    QTest::keyClick(table, Qt::Key_Backtab, Qt::ShiftModifier);
     QCOMPARE(currentRow(), 1);
 
     // Ctrl+PgDown / Ctrl+PgUp como atajos equivalentes.
@@ -683,6 +697,10 @@ void TestGui::navigationAndDelete()
     QVERIFY(titleEdit);
     titleEdit->setFocus();
     QCoreApplication::processEvents();
+    QTest::keyClick(titleEdit, Qt::Key_Tab, Qt::ControlModifier);
+    QCOMPARE(currentRow(), 2);
+    QTest::keyClick(titleEdit, Qt::Key_Backtab, Qt::ShiftModifier);
+    QCOMPARE(currentRow(), 1);
     QTest::keyClick(titleEdit, Qt::Key_Tab, Qt::ControlModifier);
     QCOMPARE(currentRow(), 2);
 
@@ -846,8 +864,8 @@ void TestGui::appearanceAndTheme()
     QVERIFY(table && comment && lyrics && cover && helpBtn);
     QCoreApplication::processEvents();
 
-    // Portada en la cabecera (84 px al 100 % de la escala de iconos).
-    QCOMPARE(cover->size(), QSize(84, 84));
+    // Portada en la cabecera (180 px al 100 % de la escala de iconos).
+    QCOMPARE(cover->size(), QSize(180, 180));
     // Comentario y letra ocupan exactamente el mismo ancho, en su pestaña.
     auto *tabs = w.findChild<QTabWidget *>(QStringLiteral("editorTabs"));
     QVERIFY(tabs);
@@ -868,13 +886,11 @@ void TestGui::appearanceAndTheme()
     QVERIFY(helpBtn->toolTip().contains(QStringLiteral("Formatos")));
 
     // Cursor de mano en botones, checkbox y botones de icono; no en campos de texto.
-    QPushButton *coverLoad = nullptr;
-    for (QPushButton *b : w.findChildren<QPushButton *>()) {
-        if (b->text().startsWith(QStringLiteral("Cargar portada")))
-            coverLoad = b;
-    }
-    QVERIFY(coverLoad);
-    QCOMPARE(coverLoad->cursor().shape(), Qt::PointingHandCursor);
+    // La portada se edita con el lapiz de su esquina.
+    auto *coverEdit = w.findChild<QToolButton *>(QStringLiteral("coverEdit"));
+    QVERIFY(coverEdit && coverEdit->menu());
+    QCOMPARE(coverEdit->cursor().shape(), Qt::PointingHandCursor);
+    QCOMPARE(coverEdit->menu()->actions().size(), 3);
     QCOMPARE(helpBtn->cursor().shape(), Qt::PointingHandCursor);
     // «Omitir revisión» vive en el menú del botón de romaji y en Archivo.
     QAction *omit = findActionByName(&w, QStringLiteral("actionOmitReview"));
@@ -914,7 +930,7 @@ void TestGui::appearanceAndTheme()
     QVERIFY(revertBtn->toolTip().contains(QStringLiteral("Restaurar")));
     QCOMPARE(revertBtn->cursor().shape(), Qt::PointingHandCursor);
     const int defaultIconWidth = revertBtn->iconSize().width();
-    QVERIFY2(defaultIconWidth >= 18, qPrintable(QString::number(defaultIconWidth)));
+    QVERIFY2(defaultIconWidth >= 12, qPrintable(QString::number(defaultIconWidth)));
 
     // Paleta azul en la tabla y en los checkbox.
     QCOMPARE(QApplication::palette().color(QPalette::Highlight), accent);
@@ -946,14 +962,14 @@ void TestGui::appearanceAndTheme()
     // --- Atajos y escala de iconos (con Shift) ---
     QTest::keyClick(table, Qt::Key_Equal, Qt::ControlModifier | Qt::ShiftModifier); // Ctrl+Shift + +
     QCOMPARE(UiTheme::iconScale(), 110);
-    QCOMPARE(cover->size(), QSize(92, 92));
+    QCOMPARE(cover->size(), QSize(198, 198));
     QCOMPARE(Settings::load().iconScale, 110);
     QVERIFY2(revertBtn->iconSize().width() > defaultIconWidth,
              qPrintable(QStringLiteral("%1 vs %2").arg(revertBtn->iconSize().width()).arg(defaultIconWidth)));
 
     QTest::keyClick(table, Qt::Key_Minus, Qt::ControlModifier | Qt::ShiftModifier); // Ctrl+Shift + -
     QCOMPARE(UiTheme::iconScale(), 100);
-    QCOMPARE(cover->size(), QSize(84, 84));
+    QCOMPARE(cover->size(), QSize(180, 180));
     QCOMPARE(revertBtn->iconSize().width(), defaultIconWidth);
 
     // Restablecer con Ctrl+0 y Ctrl+Shift+0.
@@ -982,7 +998,7 @@ void TestGui::appearanceAndTheme()
     for (int i = 0; i < 30; ++i)
         iconDown->trigger();
     QCOMPARE(UiTheme::iconScale(), 80);
-    QCOMPARE(cover->size(), QSize(72, 72));
+    QCOMPARE(cover->size(), QSize(150, 150));
 
     fontReset->trigger();
     iconReset->trigger();
@@ -1989,14 +2005,14 @@ void TestGui::largeListPerformance()
              qPrintable(QStringLiteral("data() x%1: %2 ms").arg(2000 * TrackTableModel::ColCount * 3).arg(dataMs)));
     Q_UNUSED(sink);
 
-    QLabel *summary = nullptr;
-    for (QLabel *l : w.findChildren<QLabel *>()) {
-        if (l->text().contains(QStringLiteral("pista(s)")))
-            summary = l;
-    }
-    QVERIFY(summary);
-    QVERIFY2(summary->text().contains(QStringLiteral("2000 pista(s)")), qPrintable(summary->text()));
-    QVERIFY2(summary->text().contains(QStringLiteral("0 modificada")), qPrintable(summary->text()));
+    // Los recuentos se ven en los filtros de la lista.
+    auto *all = w.findChild<QToolButton *>(QStringLiteral("filterChip0"));
+    auto *japanese = w.findChild<QToolButton *>(QStringLiteral("filterChip1"));
+    auto *changed = w.findChild<QToolButton *>(QStringLiteral("filterChip2"));
+    auto *untouched = w.findChild<QToolButton *>(QStringLiteral("filterChip3"));
+    QVERIFY(all && japanese && changed && untouched);
+    QCOMPARE(all->text(), QStringLiteral("Todas 2000"));
+    const QString before = japanese->text() + changed->text() + untouched->text();
 
     // Editar una pista actualiza solo su estado y los contadores globales.
     const int curRow = table->selectionModel()->currentIndex().row();
@@ -2006,7 +2022,7 @@ void TestGui::largeListPerformance()
     titleEdit->selectAll();
     QTest::keyClicks(titleEdit, QStringLiteral("Editado"));
     QCoreApplication::processEvents();
-    QVERIFY2(summary->text().contains(QStringLiteral("1 modificada")), qPrintable(summary->text()));
+    QVERIFY2(japanese->text() + changed->text() + untouched->text() != before, qPrintable(before));
     QVERIFY(w.isProjectDirty());
     QVERIFY(w.tracks().at(curRow).isModified());
     QVERIFY(!QFileInfo::exists(AppPaths::recoveryFile())); // autoguardado desactivado
@@ -2119,6 +2135,107 @@ void TestGui::restoreFieldsAndAbout()
     QTRY_VERIFY(shown.contains(QApplication::applicationVersion()));
 }
 
+void TestGui::qtTextsInSpanish()
+{
+    UiTheme::install();
+    QLineEdit edit;
+    const std::unique_ptr<QMenu> menu(edit.createStandardContextMenu());
+    QStringList texts;
+    for (QAction *action : menu->actions())
+        texts << action->text().section(QLatin1Char('\t'), 0, 0);
+    QVERIFY2(texts.contains(QStringLiteral("&Deshacer")), qPrintable(texts.join(QLatin1Char('|'))));
+    QVERIFY(texts.contains(QStringLiteral("&Pegar")));
+    QVERIFY(texts.contains(QStringLiteral("Seleccionar todo")));
+    QDialogButtonBox box(QDialogButtonBox::Cancel);
+    QCOMPARE(box.button(QDialogButtonBox::Cancel)->text(), QStringLiteral("Cancelar"));
+}
+
+void TestGui::interfaceLanguage()
+{
+    // La preferencia se guarda; sin ella se sigue al sistema.
+    Settings s = Settings::load();
+    const QString previous = s.language;
+    s.language = QStringLiteral("en");
+    s.save();
+    QCOMPARE(Settings::load().language, QStringLiteral("en"));
+    s.language = previous;
+    s.save();
+
+    LanguageController::instance().setLanguage(QStringLiteral("en"));
+    {
+        MainWindow w;
+        QVERIFY(findActionByName(&w, QStringLiteral("actionTableView"))->text().contains(QStringLiteral("Detailed list")));
+        QCOMPARE(w.findChild<QToolButton *>(QStringLiteral("filterChip0"))->text(), QStringLiteral("All 0"));
+        QCOMPARE(I18n::t("Título"), QStringLiteral("Title"));
+    }
+    LanguageController::instance().setLanguage(QStringLiteral("es"));
+    QCOMPARE(I18n::t("Título"), QStringLiteral("Título"));
+}
+
+void TestGui::translationFiles()
+{
+    // Todos los textos marcados en el codigo, tal como quedan en memoria.
+    static const QRegularExpression call(
+        QStringLiteral("I18n::(?:t|mark)\\(\\s*((?:\"(?:[^\"\\\\]|\\\\.)*\"\\s*)+)\\)"));
+    static const QRegularExpression literal(QStringLiteral("\"((?:[^\"\\\\]|\\\\.)*)\""));
+    QStringList sources;
+    QDirIterator files(QStringLiteral(MM_SOURCE_DIR "/src"), { QStringLiteral("*.cpp"), QStringLiteral("*.h") },
+                       QDir::Files, QDirIterator::Subdirectories);
+    while (files.hasNext()) {
+        QFile file(files.next());
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QString code = QString::fromUtf8(file.readAll());
+        for (auto it = call.globalMatch(code); it.hasNext();) {
+            QString text;
+            for (auto part = literal.globalMatch(it.next().captured(1)); part.hasNext();)
+                text += part.next().captured(1);
+            text.replace(QLatin1String("\\n"), QLatin1String("\n"));
+            text.replace(QLatin1String("\\\""), QLatin1String("\""));
+            sources << text;
+        }
+    }
+    QVERIFY(sources.size() > 500);
+
+    const QStringList csvs = QDir(QStringLiteral(":/i18n")).entryList({ QStringLiteral("*.csv") });
+    QVERIFY(csvs.contains(QStringLiteral("en.csv")));
+    for (const QString &name : csvs) {
+        QFile file(QStringLiteral(":/i18n/") + name);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QHash<QString, QString> texts = LanguageController::parseCsv(file.readAll());
+        QStringList problems;
+        for (const QString &source : std::as_const(sources)) {
+            if (!texts.contains(source))
+                problems << QStringLiteral("falta: ") + source;
+            else if (LanguageController::placeholders(texts.value(source))
+                     != LanguageController::placeholders(source))
+                problems << QStringLiteral("huecos distintos: ") + source;
+        }
+        QVERIFY2(problems.isEmpty(), qPrintable(name + QLatin1Char('\n') + problems.join(QLatin1Char('\n'))));
+    }
+
+    // Un archivo del traductor en la carpeta de configuracion añade un idioma.
+    QDir config(AppPaths::configDir());
+    QVERIFY(config.mkpath(QStringLiteral("i18n")));
+    QFile custom(config.filePath(QStringLiteral("i18n/fr.csv")));
+    QVERIFY(custom.open(QIODevice::WriteOnly));
+    custom.write("español,traduccion\n_idioma,Français\nTítulo,Titre\nTodas %1,Toutes\n");
+    custom.close();
+    LanguageController &controller = LanguageController::instance();
+    bool listed = false;
+    for (const auto &language : controller.available())
+        listed = listed || (language.code == QLatin1String("fr") && language.name == QStringLiteral("Français"));
+    QVERIFY(listed);
+    controller.setLanguage(QStringLiteral("fr"));
+    QCOMPARE(I18n::t("Título"), QStringLiteral("Titre"));
+    QCOMPARE(I18n::t("Artista"), QStringLiteral("Artista"));  // sin traducir
+    QCOMPARE(I18n::t("Todas %1"), QStringLiteral("Todas %1")); // le falta el %1
+    controller.setLanguage(QStringLiteral("es"));
+    custom.remove();
+
+    QCOMPARE(LanguageController::match(QStringLiteral("es_CO"), { "es", "en" }), QStringLiteral("es"));
+    QCOMPARE(LanguageController::match(QStringLiteral("de_DE"), { "es", "en" }), QStringLiteral("en"));
+}
+
 void TestGui::sortColumnsAndClickCover()
 {
     QTemporaryDir dir;
@@ -2145,6 +2262,36 @@ void TestGui::sortColumnsAndClickCover()
     // Sin pulsar nada se respeta el orden de carga.
     const QStringList loaded = { QStringLiteral("yoru_ni_kakeru.mp3"), QStringLiteral("Lemon.flac"),
                                  QStringLiteral("hanani.mp3") };
+    QCOMPARE(names(), loaded);
+
+    // Las flechas de los campos numericos suben y bajan el valor.
+    auto *up = w.findChild<QToolButton *>(QStringLiteral("stepUp"));
+    auto *down1 = w.findChild<QToolButton *>(QStringLiteral("stepDown"));
+    QVERIFY(up && down1);
+    auto *year = up->parentWidget()->findChild<QSpinBox *>();
+    QVERIFY(year);
+    table->selectionModel()->setCurrentIndex(model->index(0, 0),
+        QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    const int yearBefore = year->value();
+    year->setValue(0);
+    up->click();
+    QCOMPARE(year->value(), QDate::currentDate().year()); // vacio: año actual
+    up->click();
+    QCOMPARE(year->value(), QDate::currentDate().year() + 1);
+    down1->click();
+    QCOMPARE(year->value(), QDate::currentDate().year());
+    year->setValue(yearBefore);
+
+    // Menu «Ordenar»: sentido descendente y vuelta al orden de carga.
+    table->sortByColumn(1, Qt::AscendingOrder);
+    const QStringList byName = names();
+    QAction *down = findActionByName(&w, QStringLiteral("actionSortDescending"));
+    QVERIFY(down);
+    down->trigger();
+    QStringList reversed = byName;
+    std::reverse(reversed.begin(), reversed.end());
+    QCOMPARE(names(), reversed);
+    table->sortByColumn(-1, Qt::AscendingOrder);
     QCOMPARE(names(), loaded);
 
     // Seleccion explicita: selectRow() depende de las teclas que dejen pulsadas

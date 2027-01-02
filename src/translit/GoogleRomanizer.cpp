@@ -19,6 +19,7 @@
 #include <memory>
 
 #include "translit/Pause.h"
+#include "app/I18n.h"
 
 namespace {
 
@@ -58,7 +59,7 @@ QString gcloudToken(QString *error)
 {
     const QString gcloud = findGcloud();
     if (gcloud.isEmpty()) {
-        *error = QStringLiteral("No se encontró Google Cloud CLI (gcloud). Instálalo y ejecuta «gcloud auth login».");
+        *error = I18n::t("No se encontró Google Cloud CLI (gcloud). Instálalo y ejecuta «gcloud auth login».");
         return QString();
     }
     QProcess process;
@@ -72,12 +73,12 @@ QString gcloudToken(QString *error)
     if (process.state() != QProcess::NotRunning) {
         process.kill();
         process.waitForFinished(2000);
-        *error = QStringLiteral("gcloud no respondió a tiempo.");
+        *error = I18n::t("gcloud no respondió a tiempo.");
         return QString();
     }
     const QString token = QString::fromLatin1(process.readAllStandardOutput()).trimmed();
     if (process.exitCode() != 0 || token.isEmpty()) {
-        *error = QStringLiteral("gcloud no entregó un token. Ejecuta «gcloud auth login» y vuelve a intentarlo.");
+        *error = I18n::t("gcloud no entregó un token. Ejecuta «gcloud auth login» y vuelve a intentarlo.");
         return QString();
     }
     return token;
@@ -132,7 +133,7 @@ bool GoogleRomanizer::romanize(const QString &text, QString *out)
     else if (m_config.engine == RomanizationEngine::GoogleCloud && cloudAvailable())
         ok = romanizeCloud(text, &result);
     else
-        m_error = QStringLiteral("Ese motor de romanización no está disponible en este sistema.");
+        m_error = I18n::t("Ese motor de romanización no está disponible en este sistema.");
     if (!ok)
         return false;
 
@@ -156,12 +157,12 @@ bool GoogleRomanizer::romanizeWeb(const QString &text, QString *out)
     // Google los bloqueara.
     const QString userAgent = m_config.userAgent.trimmed();
     if (m_config.webUrl.trimmed().isEmpty() || userAgent.isEmpty()) {
-        m_error = QStringLiteral("Indica la URL y el User-Agent de Google Translate en Ajustes → Motor.");
+        m_error = I18n::t("Indica la URL y el User-Agent de Google Translate en Ajustes → Motor.");
         return false;
     }
     QUrl url(m_config.webUrl.trimmed());
     if (!isAllowedUrl(url)) {
-        m_error = QStringLiteral("La URL de Google Translate no es válida (debe empezar por https://).");
+        m_error = I18n::t("La URL de Google Translate no es válida (debe empezar por https://).");
         return false;
     }
     // Basta con indicar la pagina: se anade la ruta de la consulta.
@@ -202,7 +203,7 @@ bool GoogleRomanizer::romanizeWeb(const QString &text, QString *out)
             romaji += entry.at(3).toString();
     }
     if (sentences.isEmpty()) {
-        m_error = QStringLiteral("La respuesta no es de Google Translate. Revisa la URL configurada.");
+        m_error = I18n::t("La respuesta no es de Google Translate. Revisa la URL configurada.");
         return false;
     }
     if (romaji.trimmed().isEmpty()) {
@@ -235,7 +236,7 @@ bool GoogleRomanizer::romanizeCloud(const QString &text, QString *out)
     static const QRegularExpression projectId(QStringLiteral("\\A[a-z0-9][a-z0-9.:-]*\\z"));
     const QString project = m_config.cloudProject.trimmed();
     if (!projectId.match(project).hasMatch()) {
-        m_error = QStringLiteral("Indica el ID del proyecto de Google Cloud en Ajustes → Motor.");
+        m_error = I18n::t("Indica el ID del proyecto de Google Cloud en Ajustes → Motor.");
         return false;
     }
     const QString token = accessToken();
@@ -257,7 +258,7 @@ bool GoogleRomanizer::romanizeCloud(const QString &text, QString *out)
     const QJsonArray results = QJsonDocument::fromJson(reply).object()
                                    .value(QStringLiteral("romanizations")).toArray();
     if (results.isEmpty()) {
-        m_error = QStringLiteral("La respuesta de Google Cloud no es la esperada.");
+        m_error = I18n::t("La respuesta de Google Cloud no es la esperada.");
         return false;
     }
     const QString romaji = results.at(0).toObject().value(QStringLiteral("romanizedText")).toString();
@@ -284,7 +285,7 @@ QString GoogleRomanizer::accessToken()
 #endif
     }
     if (m_token.isEmpty())
-        m_error = error.isEmpty() ? QStringLiteral("No se pudo obtener un token de Google Cloud.") : error;
+        m_error = error.isEmpty() ? I18n::t("No se pudo obtener un token de Google Cloud.") : error;
     else
         m_tokenAge.start();
     return m_token;
@@ -306,7 +307,7 @@ bool GoogleRomanizer::send(const QNetworkRequest &base, const QByteArray *body, 
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     if (status == 429) {
-        m_error = QStringLiteral("Google rechazó la petición por exceso de consultas automáticas (HTTP 429). "
+        m_error = I18n::t("Google rechazó la petición por exceso de consultas automáticas (HTTP 429). "
                                  "Espera un rato o usa otro motor.");
         return false;
     }
@@ -319,7 +320,7 @@ bool GoogleRomanizer::send(const QNetworkRequest &base, const QByteArray *body, 
                              .value(QStringLiteral("message")).toString();
         if (detail.isEmpty())
             detail = status > 0 ? QStringLiteral("HTTP %1").arg(status) : reply->errorString();
-        m_error = QStringLiteral("La petición a Google falló: %1").arg(detail);
+        m_error = I18n::t("La petición a Google falló: %1").arg(detail);
         return false;
     }
     *out = reply->readAll();

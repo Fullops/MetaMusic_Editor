@@ -1,5 +1,6 @@
 #include "core/TagIO.h"
 #include "core/ArtistNormalizer.h"
+#include "app/I18n.h"
 #include "core/WinPath.h"
 
 #include <QDir>
@@ -835,13 +836,13 @@ bool read(const QString &path, const QString &suffix, TrackFields *out, QString 
           bool includeCover)
 {
     if (!out)
-        return fail(error, QStringLiteral("Destino de lectura nulo."));
+        return fail(error, I18n::t("Destino de lectura nulo."));
     *out = TrackFields();
     if (durationMs)
         *durationMs = 0;
     const QString ext = suffix.toLower();
     if (!QFileInfo::exists(path))
-        return fail(error, QStringLiteral("El archivo no existe."));
+        return fail(error, I18n::t("El archivo no existe."));
 
     const auto setDuration = [durationMs](const TagLib::AudioProperties *props) {
         if (durationMs && props)
@@ -852,20 +853,20 @@ bool read(const QString &path, const QString &suffix, TrackFields *out, QString 
         if (ext == QLatin1String("mp3")) {
             TagLib::MPEG::File file(MM_FILE_ARG(path));
             if (!file.isValid())
-                return fail(error, QStringLiteral("No es un MP3 válido."));
+                return fail(error, I18n::t("No es un MP3 válido."));
             readId3v2(file.ID3v2Tag(), *out, includeCover);
             setDuration(file.audioProperties());
         } else if (ext == QLatin1String("flac")) {
             TagLib::FLAC::File file(MM_FILE_ARG(path));
             if (!file.isValid())
-                return fail(error, QStringLiteral("No es un FLAC válido."));
+                return fail(error, I18n::t("No es un FLAC válido."));
             const TagLib::List<TagLib::FLAC::Picture *> noPictures;
             readXiph(file.xiphComment(), includeCover ? file.pictureList() : noPictures, *out, includeCover);
             setDuration(file.audioProperties());
         } else if (ext == QLatin1String("ogg")) {
             TagLib::Ogg::Vorbis::File file(MM_FILE_ARG(path));
             if (!file.isValid())
-                return fail(error, QStringLiteral("No es un Ogg Vorbis válido."));
+                return fail(error, I18n::t("No es un Ogg Vorbis válido."));
             TagLib::Ogg::XiphComment *tag = file.tag();
             const TagLib::List<TagLib::FLAC::Picture *> pics =
                 (includeCover && tag) ? tag->pictureList() : TagLib::List<TagLib::FLAC::Picture *>();
@@ -874,7 +875,7 @@ bool read(const QString &path, const QString &suffix, TrackFields *out, QString 
         } else if (ext == QLatin1String("opus")) {
             TagLib::Ogg::Opus::File file(MM_FILE_ARG(path));
             if (!file.isValid())
-                return fail(error, QStringLiteral("No es un Opus válido."));
+                return fail(error, I18n::t("No es un Opus válido."));
             TagLib::Ogg::XiphComment *tag = file.tag();
             const TagLib::List<TagLib::FLAC::Picture *> pics =
                 (includeCover && tag) ? tag->pictureList() : TagLib::List<TagLib::FLAC::Picture *>();
@@ -883,22 +884,22 @@ bool read(const QString &path, const QString &suffix, TrackFields *out, QString 
         } else if (ext == QLatin1String("m4a") || ext == QLatin1String("mp4")) {
             TagLib::MP4::File file(MM_FILE_ARG(path));
             if (!file.isValid())
-                return fail(error, QStringLiteral("No es un M4A/MP4 válido."));
+                return fail(error, I18n::t("No es un M4A/MP4 válido."));
             readMp4(file.tag(), *out, includeCover);
             setDuration(file.audioProperties());
         } else if (ext == QLatin1String("wav")) {
             TagLib::RIFF::WAV::File file(MM_FILE_ARG(path));
             if (!file.isValid())
-                return fail(error, QStringLiteral("No es un WAV válido."));
+                return fail(error, I18n::t("No es un WAV válido."));
             readId3v2(file.ID3v2Tag(), *out, includeCover);
             setDuration(file.audioProperties());
         } else {
-            return fail(error, QStringLiteral("Formato no soportado: .%1").arg(ext));
+            return fail(error, I18n::t("Formato no soportado: .%1").arg(ext));
         }
     } catch (const std::exception &e) {
-        return fail(error, QStringLiteral("Error al leer etiquetas: %1").arg(QString::fromUtf8(e.what())));
+        return fail(error, I18n::t("Error al leer etiquetas: %1").arg(QString::fromUtf8(e.what())));
     } catch (...) {
-        return fail(error, QStringLiteral("Error desconocido al leer etiquetas."));
+        return fail(error, I18n::t("Error desconocido al leer etiquetas."));
     }
     return true;
 }
@@ -924,7 +925,7 @@ bool write(const QString &path, const QString &suffix, const TrackFields &fields
 {
     const QString ext = suffix.toLower();
     if (!QFileInfo::exists(path))
-        return fail(error, QStringLiteral("El archivo no existe."));
+        return fail(error, I18n::t("El archivo no existe."));
 
     // Lo que hay ahora en el archivo: solo se escribira lo que difiera.
     TrackFields old;
@@ -935,11 +936,11 @@ bool write(const QString &path, const QString &suffix, const TrackFields &fields
         if (ext == QLatin1String("mp3")) {
             TagLib::MPEG::File file(MM_FILE_ARG(path));
             if (!file.isValid())
-                return fail(error, QStringLiteral("No es un MP3 válido."));
+                return fail(error, I18n::t("No es un MP3 válido."));
             const bool hadId3v2 = file.hasID3v2Tag();
             TagLib::ID3v2::Tag *tag = file.ID3v2Tag(true);
             if (!tag)
-                return fail(error, QStringLiteral("No se pudo crear la etiqueta ID3v2."));
+                return fail(error, I18n::t("No se pudo crear la etiqueta ID3v2."));
             const TagLib::ID3v2::Version version = saveVersion(hadId3v2, tag);
             writeId3v2(tag, old, fields);
             int tags = TagLib::MPEG::File::ID3v2;
@@ -952,14 +953,14 @@ bool write(const QString &path, const QString &suffix, const TrackFields &fields
                 tags |= TagLib::MPEG::File::APE;
             }
             if (!file.save(tags, TagLib::File::StripNone, version, TagLib::File::DoNotDuplicate))
-                return fail(error, QStringLiteral("TagLib no pudo guardar el MP3."));
+                return fail(error, I18n::t("TagLib no pudo guardar el MP3."));
         } else if (ext == QLatin1String("flac")) {
             TagLib::FLAC::File file(MM_FILE_ARG(path));
             if (!file.isValid())
-                return fail(error, QStringLiteral("No es un FLAC válido."));
+                return fail(error, I18n::t("No es un FLAC válido."));
             TagLib::Ogg::XiphComment *tag = file.xiphComment(true);
             if (!tag)
-                return fail(error, QStringLiteral("No se pudo crear el bloque de comentarios."));
+                return fail(error, I18n::t("No se pudo crear el bloque de comentarios."));
             writeXiph(tag, old, fields);
             if (coverDiffers(old, fields)) {
                 if (fields.cover.isEmpty())
@@ -968,47 +969,47 @@ bool write(const QString &path, const QString &suffix, const TrackFields &fields
                     file.addPicture(makePicture(fields));
             }
             if (!file.save())
-                return fail(error, QStringLiteral("TagLib no pudo guardar el FLAC."));
+                return fail(error, I18n::t("TagLib no pudo guardar el FLAC."));
         } else if (ext == QLatin1String("ogg")) {
             TagLib::Ogg::Vorbis::File file(MM_FILE_ARG(path));
             if (!file.isValid())
-                return fail(error, QStringLiteral("No es un Ogg Vorbis válido."));
+                return fail(error, I18n::t("No es un Ogg Vorbis válido."));
             TagLib::Ogg::XiphComment *tag = file.tag();
             if (!tag)
-                return fail(error, QStringLiteral("El Ogg no tiene bloque de comentarios."));
+                return fail(error, I18n::t("El Ogg no tiene bloque de comentarios."));
             writeXiph(tag, old, fields);
             writeOggCover(tag, old, fields);
             if (!file.save())
-                return fail(error, QStringLiteral("TagLib no pudo guardar el Ogg."));
+                return fail(error, I18n::t("TagLib no pudo guardar el Ogg."));
         } else if (ext == QLatin1String("opus")) {
             TagLib::Ogg::Opus::File file(MM_FILE_ARG(path));
             if (!file.isValid())
-                return fail(error, QStringLiteral("No es un Opus válido."));
+                return fail(error, I18n::t("No es un Opus válido."));
             TagLib::Ogg::XiphComment *tag = file.tag();
             if (!tag)
-                return fail(error, QStringLiteral("El Opus no tiene bloque de comentarios."));
+                return fail(error, I18n::t("El Opus no tiene bloque de comentarios."));
             writeXiph(tag, old, fields);
             writeOggCover(tag, old, fields);
             if (!file.save())
-                return fail(error, QStringLiteral("TagLib no pudo guardar el Opus."));
+                return fail(error, I18n::t("TagLib no pudo guardar el Opus."));
         } else if (ext == QLatin1String("m4a") || ext == QLatin1String("mp4")) {
             TagLib::MP4::File file(MM_FILE_ARG(path));
             if (!file.isValid())
-                return fail(error, QStringLiteral("No es un M4A/MP4 válido."));
+                return fail(error, I18n::t("No es un M4A/MP4 válido."));
             TagLib::MP4::Tag *tag = file.tag();
             if (!tag)
-                return fail(error, QStringLiteral("El MP4 no tiene etiqueta."));
+                return fail(error, I18n::t("El MP4 no tiene etiqueta."));
             writeMp4(tag, old, fields);
             if (!file.save())
-                return fail(error, QStringLiteral("TagLib no pudo guardar el M4A."));
+                return fail(error, I18n::t("TagLib no pudo guardar el M4A."));
         } else if (ext == QLatin1String("wav")) {
             TagLib::RIFF::WAV::File file(MM_FILE_ARG(path));
             if (!file.isValid())
-                return fail(error, QStringLiteral("No es un WAV válido."));
+                return fail(error, I18n::t("No es un WAV válido."));
             const bool hadId3v2 = file.hasID3v2Tag();
             TagLib::ID3v2::Tag *tag = file.ID3v2Tag();
             if (!tag)
-                return fail(error, QStringLiteral("No se pudo preparar la etiqueta ID3v2 del WAV."));
+                return fail(error, I18n::t("No se pudo preparar la etiqueta ID3v2 del WAV."));
             const TagLib::ID3v2::Version version = saveVersion(hadId3v2, tag);
             writeId3v2(tag, old, fields);
             auto tags = TagLib::RIFF::WAV::File::ID3v2;
@@ -1017,14 +1018,14 @@ bool write(const QString &path, const QString &suffix, const TrackFields &fields
                 tags = TagLib::RIFF::WAV::File::AllTags;
             }
             if (!file.save(tags, TagLib::File::StripNone, version))
-                return fail(error, QStringLiteral("TagLib no pudo guardar el WAV."));
+                return fail(error, I18n::t("TagLib no pudo guardar el WAV."));
         } else {
-            return fail(error, QStringLiteral("Formato no soportado: .%1").arg(ext));
+            return fail(error, I18n::t("Formato no soportado: .%1").arg(ext));
         }
     } catch (const std::exception &e) {
-        return fail(error, QStringLiteral("Error al escribir etiquetas: %1").arg(QString::fromUtf8(e.what())));
+        return fail(error, I18n::t("Error al escribir etiquetas: %1").arg(QString::fromUtf8(e.what())));
     } catch (...) {
-        return fail(error, QStringLiteral("Error desconocido al escribir etiquetas."));
+        return fail(error, I18n::t("Error desconocido al escribir etiquetas."));
     }
     return true;
 }
@@ -1286,7 +1287,7 @@ bool copyExtras(const QString &sourcePath, const QString &sourceSuffix, const QS
     try {
         Extras e;
         if (!readExtras(sourcePath, sourceSuffix.toLower(), e))
-            return fail(error, QStringLiteral("No se pudieron leer las etiquetas adicionales."));
+            return fail(error, I18n::t("No se pudieron leer las etiquetas adicionales."));
 
         // Un campo editado en la aplicacion manda sobre los valores del origen.
         // Salvo que solo cambie como se escribe el autor (normalizacion): entonces
@@ -1314,9 +1315,9 @@ bool copyExtras(const QString &sourcePath, const QString &sourceSuffix, const QS
             && e.composer.size() < 2 && e.genre.size() < 2)
             return true;
         if (!writeExtras(destPath, destSuffix.toLower(), e))
-            return fail(error, QStringLiteral("No se pudieron copiar las etiquetas adicionales."));
+            return fail(error, I18n::t("No se pudieron copiar las etiquetas adicionales."));
     } catch (...) {
-        return fail(error, QStringLiteral("Error al copiar las etiquetas adicionales."));
+        return fail(error, I18n::t("Error al copiar las etiquetas adicionales."));
     }
     return true;
 }

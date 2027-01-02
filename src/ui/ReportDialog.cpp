@@ -9,6 +9,8 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
+#include "app/I18n.h"
+
 ReportDialog::ReportDialog(const QString &title, const QString &summary, const QString &details,
                            QWidget *parent)
     : QDialog(parent)
@@ -29,8 +31,8 @@ ReportDialog::ReportDialog(const QString &title, const QString &summary, const Q
     layout->addWidget(text, 1);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close);
-    auto *copyBtn = buttons->addButton(QStringLiteral("Copiar informe"), QDialogButtonBox::ActionRole);
-    buttons->button(QDialogButtonBox::Close)->setText(QStringLiteral("Cerrar"));
+    auto *copyBtn = buttons->addButton(I18n::t("Copiar informe"), QDialogButtonBox::ActionRole);
+    buttons->button(QDialogButtonBox::Close)->setText(I18n::t("Cerrar"));
     layout->addWidget(buttons);
 
     connect(copyBtn, &QPushButton::clicked, this, [summary, details]() {
@@ -51,13 +53,13 @@ QString ReportDialog::buildReport(const ExportReport &report, bool autoMode, int
     }
 
     QString out;
-    out += QStringLiteral("Archivos creados: %1   Omitidos: %2   Con error: %3\n").arg(ok).arg(skipped).arg(failed);
+    out += I18n::t("Archivos creados: %1   Omitidos: %2   Con error: %3\n").arg(ok).arg(skipped).arg(failed);
     if (report.cancelled)
-        out += QStringLiteral("Cancelado: quedaron %1 pista(s) sin procesar.\n").arg(report.pending);
+        out += I18n::t("Cancelado: quedaron %1 pista(s) sin procesar.\n").arg(report.pending);
     if (!autoMode)
-        out += QStringLiteral("Los archivos originales no se han modificado.\n");
+        out += I18n::t("Los archivos originales no se han modificado.\n");
     else
-        out += QStringLiteral("Conversión y guardado directo (sin revisión). Los originales no se han modificado.\n");
+        out += I18n::t("Conversión y guardado directo (sin revisión). Los originales no se han modificado.\n");
     Q_UNUSED(requested);
     out += QLatin1Char('\n');
 
@@ -67,13 +69,13 @@ QString ReportDialog::buildReport(const ExportReport &report, bool autoMode, int
             out += QStringLiteral("[OK] %1\n").arg(srcName);
             out += QStringLiteral("     → %1\n").arg(o.destPath);
             if (!o.changedFields.isEmpty())
-                out += QStringLiteral("     Campos escritos: %1\n").arg(o.changedFields.join(QStringLiteral(", ")));
+                out += I18n::t("     Campos escritos: %1\n").arg(o.changedFields.join(QStringLiteral(", ")));
             for (const QString &n : o.notes)
                 out += QStringLiteral("     %1\n").arg(n);
             for (const QString &w : o.warnings)
-                out += QStringLiteral("     Aviso: sin lectura fiable para %1 (se dejó tal cual).\n").arg(w);
+                out += I18n::t("     Aviso: sin lectura fiable para %1 (se dejó tal cual).\n").arg(w);
         } else if (o.status == ExportOutcome::Status::Skipped) {
-            out += QStringLiteral("[OMITIDO] %1: %2\n").arg(srcName, o.message);
+            out += I18n::t("[OMITIDO] %1: %2\n").arg(srcName, o.message);
         } else {
             out += QStringLiteral("[ERROR] %1: %2\n").arg(srcName, o.message);
         }

@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "translit/ArtistCredits.h"
+#include "app/I18n.h"
 #include "translit/JapaneseDetector.h"
 
 namespace {
@@ -58,9 +59,9 @@ RomanizationChain::~RomanizationChain() = default;
 QString RomanizationChain::engineName(RomanizationEngine engine)
 {
     switch (engine) {
-    case RomanizationEngine::Local:       return QStringLiteral("MeCab (en este equipo, sin conexión)");
-    case RomanizationEngine::GoogleWeb:   return QStringLiteral("Google Translate (web, no oficial)");
-    case RomanizationEngine::GoogleCloud: return QStringLiteral("Google Cloud Translation (API oficial)");
+    case RomanizationEngine::Local:       return I18n::t("MeCab (en este equipo, sin conexión)");
+    case RomanizationEngine::GoogleWeb:   return I18n::t("Google Translate (web, no oficial)");
+    case RomanizationEngine::GoogleCloud: return I18n::t("Google Cloud Translation (API oficial)");
     }
     return QString();
 }
@@ -79,7 +80,7 @@ bool RomanizationChain::configure(const RomanizationChainConfig &config, QString
         auto provider = std::make_unique<TextProvider>(engine);
         if (engine == RomanizationEngine::Local) {
             if (config.dictionaryDir.isEmpty()) {
-                problem = QStringLiteral("No se encontró el diccionario de MeCab.");
+                problem = I18n::t("No se encontró el diccionario de MeCab.");
                 continue;
             }
             if (!provider->initMeCab(config.dictionaryDir, &problem))
@@ -96,7 +97,7 @@ bool RomanizationChain::configure(const RomanizationChainConfig &config, QString
     if (error)
         *error = !problem.isEmpty() ? problem
                  : isReady()        ? QString()
-                                    : QStringLiteral("No hay ningún motor activado.");
+                                    : I18n::t("No hay ningún motor activado.");
     return isReady();
 }
 

@@ -45,8 +45,8 @@ QString systemFontFamily();
 // la del sistema; nunca se impone una tipografia fija).
 QString primaryFontFamily();
 
-// Tamano de la vista previa de portada segun la escala de iconos (84 px al
-// 100 %, limitado a 72..140).
+// Tamano de la vista previa de portada segun la escala de iconos (180 px al
+// 100 %, limitado a 150..260).
 QSize scaledCoverSize();
 
 // Marca un boton como principal (fondo azul de acento).
