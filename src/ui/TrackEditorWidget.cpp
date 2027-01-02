@@ -71,6 +71,13 @@ QIcon makeUndoIcon(int px, const QColor &color)
     return QIcon(pm);
 }
 
+void releaseSpaceWhenHidden(QWidget *widget)
+{
+    QSizePolicy policy = widget->sizePolicy();
+    policy.setRetainSizeWhenHidden(false);
+    widget->setSizePolicy(policy);
+}
+
 QString fieldPlaceholder(Field field)
 {
     switch (field) {
@@ -214,18 +221,20 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
         label->setBuddy(value);
         head->addWidget(label);
         head->addStretch(1);
-        head->addWidget(revert);
         column->addLayout(head);
         auto *box = new QFrame;
         box->setObjectName(QStringLiteral("numberBox"));
         auto *spins = new QHBoxLayout(box);
-        spins->setContentsMargins(8, 0, 8, 0);
+        spins->setContentsMargins(8, 0, 4, 0);
+        box->setMinimumHeight(34);
         spins->setSpacing(4);
         spins->addWidget(value, 1);
         if (total) {
             spins->addWidget(new QLabel(QStringLiteral("/")));
             spins->addWidget(total, 1);
         }
+        releaseSpaceWhenHidden(revert);
+        spins->addWidget(revert);
         column->addWidget(box);
         numbers->addLayout(column, total ? 3 : 2);
     };
@@ -401,17 +410,18 @@ QLineEdit *TrackEditorWidget::addLineRow(QVBoxLayout *layout, Field field)
     auto *revert = makeRevertButton(field);
     lbl->setBuddy(edit);
 
-    auto *head = new QHBoxLayout;
-    head->addWidget(lbl);
-    head->addStretch(1);
-    head->addWidget(revert);
-    layout->addLayout(head);
+    layout->addWidget(lbl);
 
-    // «あ→A» va dentro del campo, a la izquierda del boton de borrar.
+    // «あ→A» y deshacer van dentro del campo, a la izquierda del boton de borrar.
+    // Ocultos no reservan sitio, para que el otro quede junto a la «x».
+    for (QToolButton *button : { convert, revert })
+        releaseSpaceWhenHidden(button);
     auto *inside = new QHBoxLayout(edit);
     inside->setContentsMargins(0, 0, 30, 0);
+    inside->setSpacing(2);
     inside->addStretch(1);
     inside->addWidget(convert);
+    inside->addWidget(revert);
     layout->addWidget(edit);
 
     auto *previous = new QLabel;
@@ -422,6 +432,7 @@ QLineEdit *TrackEditorWidget::addLineRow(QVBoxLayout *layout, Field field)
     previous->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     previous->setVisible(false);
     layout->addWidget(previous);
+    layout->addSpacing(6);
 
     m_lines.insert(static_cast<int>(field), LineControls{ edit, convert, revert, previous });
 
@@ -564,10 +575,14 @@ void TrackEditorWidget::updateButtons(const Track &track)
     for (auto it = m_lines.constBegin(); it != m_lines.constEnd(); ++it) {
         const bool japanese = m_hasTrack && hasJapanese(it.value().edit->text());
         it.value().convert->setVisible(japanese);
-        it.value().edit->setTextMargins(0, 0, japanese ? it.value().convert->sizeHint().width() : 0, 0);
         const Field field = static_cast<Field>(it.key());
         const bool fieldChanged = changed(field);
         it.value().revert->setVisible(fieldChanged);
+        // El texto no pasa por debajo de los botones visibles.
+        int buttons = japanese ? it.value().convert->sizeHint().width() : 0;
+        if (fieldChanged)
+            buttons += qMax(it.value().revert->minimumWidth(), it.value().revert->sizeHint().width()) + 2;
+        it.value().edit->setTextMargins(0, 0, buttons, 0);
         const QString before = fieldChanged ? Fields::text(track.original, field) : QString();
         it.value().previous->setText(before.isEmpty() ? QStringLiteral("Antes: (vacío)")
                                                       : QStringLiteral("Antes: %1").arg(before));
