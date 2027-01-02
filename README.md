@@ -131,11 +131,19 @@ Los archivos originales **nunca se modifican**: al guardar se crea un archivo nu
   artista del álbum o compositor (orden de nombre y apellido, vocales largas, mayúsculas) y
   pregunta cuál usar. Las elegidas se recuerdan (Ajustes → Nombres) y la lista se
   puede exportar e importar en JSON o CSV (Ajustes → Copias).
-- **Motor de romanización** (Ajustes → Motor): MeCab en el equipo (por defecto, sin conexión),
-  la web de Google Translate (URL y User-Agent configurables; no es un servicio oficial y Google
-  puede bloquearlo; en listas se espera de 1 a 5 s al azar entre canciones) o, solo en Windows, Cloud Translation v3 (requiere Google Cloud CLI con
-  `gcloud auth login` y un proyecto con la API activada y facturación). Con Google, el texto
-  japonés que se convierte se envía a Google.
+- **Motores de conversión** (Ajustes → Motor): se activan los que se quieran y se ordenan; cada
+  uno convierte lo que puede y deja el resto al siguiente, y si uno en línea falla se omite y
+  siguen los demás. Las correcciones propias mandan sobre todos. Disponibles:
+  - MeCab en el equipo (por defecto, sin conexión).
+  - La web de Google Translate (hay que indicar la URL y el User-Agent, no hay valores por defecto; no es un servicio oficial y Google
+    puede bloquearlo).
+  - Solo en Windows, Cloud Translation v3 (requiere Google Cloud CLI con `gcloud auth login` y un
+    proyecto con la API activada y facturación).
+
+  En listas se espera de 1 a 5 s al azar entre canciones en los motores web. Con los motores en
+  línea, el texto japonés que se convierte se envía a ese servicio.
+- En los créditos «Personaje (CV. Intérprete)» se deja solo a quien interpreta; el nombre del grupo
+  se conserva.
 - Avisos cuando un kanji no tiene lectura fiable: se deja tal cual y se indica en el informe.
 - Interfaz en español, estilo Fusion, fuentes CJK de respaldo, arrastrar y soltar.
 
@@ -145,10 +153,10 @@ Los paquetes ya construidos están en `dist/`:
 
 | Plataforma | Archivo | Uso |
 |---|---|---|
-| Windows (portable) | `MetaMusicEditor-1.8.0-windows-x64-portable.zip` | Descomprimir y ejecutar `MetaMusicEditor.exe`. Ajustes en `settings.ini` junto al `.exe`. Incluye `tools/ffmpeg.exe` para el conversor. |
-| Windows (instalador) | `MetaMusicEditor-1.8.0-windows-x64-setup.exe` | Instalación por usuario (sin administrador) o para todos. Accesos directos y desinstalador. |
-| Linux (Flatpak) | `MetaMusicEditor-1.8.0-x86_64.flatpak` | `flatpak install ./MetaMusicEditor-1.8.0-x86_64.flatpak` y luego `flatpak run io.github.fullops.MetaMusicEditor`. Usa el FFmpeg del runtime de KDE. |
-| Linux (AppImage) | `MetaMusicEditor-1.8.0-x86_64.AppImage` | `chmod +x` y ejecutar. Si falta FUSE: `./MetaMusicEditor-1.8.0-x86_64.AppImage --appimage-extract-and-run`. Incluye FFmpeg. |
+| Windows (portable) | `MetaMusicEditor-1.9.0-windows-x64-portable.zip` | Descomprimir y ejecutar `MetaMusicEditor.exe`. Ajustes en `settings.ini` junto al `.exe`. Incluye `tools/ffmpeg.exe` para el conversor. |
+| Windows (instalador) | `MetaMusicEditor-1.9.0-windows-x64-setup.exe` | Instalación por usuario (sin administrador) o para todos. Accesos directos y desinstalador. |
+| Linux (Flatpak) | `MetaMusicEditor-1.9.0-x86_64.flatpak` | `flatpak install ./MetaMusicEditor-1.9.0-x86_64.flatpak` y luego `flatpak run io.github.fullops.MetaMusicEditor`. Usa el FFmpeg del runtime de KDE. |
+| Linux (AppImage) | `MetaMusicEditor-1.9.0-x86_64.AppImage` | `chmod +x` y ejecutar. Si falta FUSE: `./MetaMusicEditor-1.9.0-x86_64.AppImage --appimage-extract-and-run`. Incluye FFmpeg. |
 
 Notas:
 
@@ -462,7 +470,7 @@ flatpak run io.github.fullops.MetaMusicEditor
 
 # Bundle instalable sin publicar en Flathub:
 flatpak-builder --force-clean --repo=repo build-flatpak packaging/flatpak/io.github.fullops.MetaMusicEditor.yml
-flatpak build-bundle repo dist/MetaMusicEditor-1.8.0-x86_64.flatpak io.github.fullops.MetaMusicEditor
+flatpak build-bundle repo dist/MetaMusicEditor-1.9.0-x86_64.flatpak io.github.fullops.MetaMusicEditor
 ```
 
 El manifiesto usa `org.kde.Platform`/`org.kde.Sdk` 6.12 y compila utfcpp, TagLib 2.3.2, MeCab,

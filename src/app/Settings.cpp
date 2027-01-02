@@ -9,7 +9,7 @@
 #include <QSettings>
 
 #include "app/AppPaths.h"
-#include "translit/GoogleRomanizer.h"
+#include "translit/EngineList.h"
 
 Settings Settings::load()
 {
@@ -32,13 +32,17 @@ Settings Settings::load()
     in.endGroup();
 
     in.beginGroup(QStringLiteral("google"));
-    s.engine = static_cast<RomanizationEngine>(
-        qBound(0, in.value(QStringLiteral("engine"), 0).toInt(), 2));
-    if (s.engine == RomanizationEngine::GoogleCloud && !GoogleRomanizer::cloudAvailable())
-        s.engine = RomanizationEngine::Local;
+    const int single = qBound(0, in.value(QStringLiteral("engine"), 0).toInt(), 2); // hasta la 1.8
     s.googleWebUrl = in.value(QStringLiteral("webUrl")).toString();
     s.googleUserAgent = in.value(QStringLiteral("userAgent")).toString();
     s.googleCloudProject = in.value(QStringLiteral("cloudProject")).toString();
+    in.endGroup();
+
+    in.beginGroup(QStringLiteral("engines"));
+    s.engines = in.contains(QStringLiteral("order"))
+                    ? EngineList::fromKeys(in.value(QStringLiteral("order")).toStringList(),
+                                           in.value(QStringLiteral("enabled")).toStringList())
+                    : EngineList::fromSingle(static_cast<RomanizationEngine>(single));
     in.endGroup();
 
     in.beginGroup(QStringLiteral("projects"));
@@ -116,10 +120,14 @@ void Settings::save() const
     out.endGroup();
 
     out.beginGroup(QStringLiteral("google"));
-    out.setValue(QStringLiteral("engine"), static_cast<int>(engine));
     out.setValue(QStringLiteral("webUrl"), googleWebUrl);
     out.setValue(QStringLiteral("userAgent"), googleUserAgent);
     out.setValue(QStringLiteral("cloudProject"), googleCloudProject);
+    out.endGroup();
+
+    out.beginGroup(QStringLiteral("engines"));
+    out.setValue(QStringLiteral("order"), EngineList::order(engines));
+    out.setValue(QStringLiteral("enabled"), EngineList::enabled(engines));
     out.endGroup();
 
     out.beginGroup(QStringLiteral("projects"));

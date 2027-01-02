@@ -10,8 +10,7 @@
 #include "core/Converter.h"
 #include "core/Exporter.h"
 #include "core/Track.h"
-#include "translit/GoogleRomanizer.h"
-#include "translit/Romanizer.h"
+#include "translit/RomanizationChain.h"
 #include "ui/ControllerHost.h"
 #include "ui/ExportController.h"
 #include "ui/ProjectController.h"
@@ -147,6 +146,7 @@ private:
 
     // Convierte, dentro de `fields`, los campos candidatos que contengan japones.
     // Devuelve las etiquetas de los campos cambiados; rellena notas y avisos.
+    void showEngineErrors();
     QStringList convertFields(TrackFields &fields, const QList<Field> &candidates,
                               QStringList *notes, QStringList *warnings);
 
@@ -208,8 +208,7 @@ private:
 
     Settings m_settings;
     RomanizerOptions m_romanOptions;
-    Romanizer m_romanizer;
-    GoogleRomanizer m_google;
+    RomanizationChain m_chain;
     bool m_romanizerReady = false;
 
     MusicBrainzController m_musicBrainz;

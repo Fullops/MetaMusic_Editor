@@ -25,6 +25,7 @@
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QProgressDialog>
+#include <QListWidget>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QSpinBox>
@@ -49,6 +50,7 @@
 #include "ui/NormalizeDialog.h"
 #include "ui/ProgressCount.h"
 #include "ui/SettingsDialog.h"
+#include "ui/LetterIndex.h"
 #include "ui/TrackEditorWidget.h"
 #include "ui/TrackTableModel.h"
 #include "ui/UiTheme.h"
@@ -143,6 +145,28 @@ class TestGui : public QObject {
     Q_OBJECT
 
 private slots:
+    void engineOrderInSettings()
+    {
+        Settings s;
+        SettingsDialog dlg(s);
+        auto *list = dlg.findChild<QListWidget *>(QStringLiteral("engineList"));
+        auto *up = dlg.findChild<QPushButton *>(QStringLiteral("engineUpButton"));
+        QVERIFY(list && up);
+        QVERIFY(!up->isEnabled()); // el primero ya esta arriba
+        list->setCurrentRow(1);
+        list->currentItem()->setCheckState(Qt::Checked);
+        up->click();
+        QCOMPARE(list->currentRow(), 0);
+        const QList<EngineSetting> engines = dlg.settings().engines;
+        QCOMPARE(engines.first().engine, RomanizationEngine::GoogleWeb);
+        QVERIFY(engines.first().enabled);
+        // Sin ninguno marcado queda MeCab.
+        for (int i = 0; i < list->count(); ++i)
+            list->item(i)->setCheckState(Qt::Unchecked);
+        for (const EngineSetting &e : dlg.settings().engines)
+            QCOMPARE(e.enabled, e.engine == RomanizationEngine::Local);
+    }
+
     void convertCopiesSameFormat()
     {
         if (!Converter::checkFfmpeg(Converter::resolveFfmpeg()))
@@ -224,6 +248,52 @@ private slots:
         // El modificador no debe quedar pulsado para las demas pruebas.
         QTest::keyRelease(&dlg, Qt::Key_Control, Qt::NoModifier);
     }
+    void letterIndexJumps()
+    {
+        SettingsDialog dlg{ Settings() };
+        QList<QPair<QString, QString>> corrections;
+        for (const char *to : { "9mm", "Airi", "Ōtsuka", "Zeta", "米津" })
+            corrections.append({ QString::fromUtf8(to), QString::fromUtf8(to) });
+        for (int i = 0; i < 40; ++i)
+            corrections.append({ QStringLiteral("m%1").arg(i), QStringLiteral("Mi %1").arg(i) });
+        dlg.setCorrections(corrections);
+        auto *tabs = dlg.findChild<QTabWidget *>();
+        auto *table = dlg.findChild<QTableWidget *>(QStringLiteral("correctionsTable"));
+        for (int i = 0; i < tabs->count(); ++i) {
+            if (tabs->widget(i)->isAncestorOf(table))
+                tabs->setCurrentIndex(i);
+        }
+        dlg.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+        auto *index = static_cast<LetterIndex *>(dlg.findChild<QWidget *>(QStringLiteral("correctionsIndex")));
+        const auto press = [index](QChar letter) {
+            QTest::mouseClick(index, Qt::LeftButton, {}, index->letterRect(letter).center());
+        };
+        const auto current = [table]() { return table->item(table->currentRow(), 1)->text(); };
+        press(QLatin1Char('Z'));
+        QCOMPARE(current(), QStringLiteral("Zeta"));
+        press(QLatin1Char('O')); // los acentos no cuentan
+        QCOMPARE(current(), QString::fromUtf8("Ōtsuka"));
+        press(QLatin1Char('#'));
+        QCOMPARE(current(), QStringLiteral("9mm"));
+        press(QChar(0x3042));
+        QCOMPARE(current(), QString::fromUtf8("米津"));
+        press(QLatin1Char('B')); // no hay ninguna: no se mueve
+        QCOMPARE(current(), QString::fromUtf8("米津"));
+        // En Z-A el indice tambien se invierte.
+        dlg.findChild<QComboBox *>(QStringLiteral("correctionsOrder"))->setCurrentIndex(1);
+        QCOMPARE(index->letters().at(0), QChar(0x3042));
+        QVERIFY(index->letterRect(QLatin1Char('Z')).top() < index->letterRect(QLatin1Char('A')).top());
+        press(QLatin1Char('A'));
+        QCOMPARE(current(), QStringLiteral("Airi"));
+        // Solo cuenta lo que deja ver el buscador.
+        dlg.findChild<QLineEdit *>(QStringLiteral("correctionsSearch"))->setText(QStringLiteral("Mi "));
+        table->clearSelection();
+        table->setCurrentCell(-1, -1);
+        press(QLatin1Char('Z'));
+        QCOMPARE(table->currentRow(), -1);
+    }
+
     void listsSortAndSearch()
     {
         SettingsDialog dlg(Settings::load());
@@ -331,6 +401,73 @@ private slots:
         dialog.setValue(1);
         QCOMPARE(dialog.findChild<QProgressBar *>()->text(), QStringLiteral("1/10"));
     }
+    void googleWebNeedsUrlAndUserAgent()
+    {
+        const Settings previous = Settings::load();
+        Settings s;
+        s.engines = SettingsDialog(Settings()).settings().engines;
+        for (EngineSetting &e : s.engines)
+            e.enabled = e.engine == RomanizationEngine::GoogleWeb;
+        SettingsDialog dlg(s);
+        int warnings = 0;
+        QTimer closer;
+        connect(&closer, &QTimer::timeout, &dlg, [&warnings]() {
+            if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+                ++warnings;
+                box->accept();
+            }
+        });
+        closer.start(20);
+        QMetaObject::invokeMethod(&dlg, "accept");
+        QTRY_COMPARE(warnings, 1);
+        QVERIFY(dlg.result() != QDialog::Accepted);
+        dlg.findChild<QLineEdit *>(QStringLiteral("googleWebUrlEdit"))->setText(QStringLiteral("https://translate.google.com"));
+        dlg.findChild<QLineEdit *>(QStringLiteral("googleUserAgentEdit"))->setText(QStringLiteral("Agente/1.0"));
+        QMetaObject::invokeMethod(&dlg, "accept");
+        QCOMPARE(dlg.result(), static_cast<int>(QDialog::Accepted));
+        QCOMPARE(warnings, 1);
+        previous.save();
+    }
+
+    void settingsFileKeepsEngines()
+    {
+        const Settings previous = Settings::load();
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Settings s;
+        s.engines = { { RomanizationEngine::GoogleWeb, true }, { RomanizationEngine::Local, true } };
+        s.engines = SettingsDialog(s).settings().engines; // completa con los desactivados
+        s.googleWebUrl = QStringLiteral("https://translate.google.es");
+        s.googleUserAgent = QStringLiteral("Agente/1.0");
+
+        // Archivo exportado desde Ajustes e importado en otros Ajustes.
+        const QString path = dir.filePath(QStringLiteral("config.json"));
+        QString err;
+        QVERIFY2(SettingsDialog(s).exportSettingsFile(path, &err), qPrintable(err));
+        SettingsDialog target{ Settings() };
+        QVERIFY2(target.importSettingsFile(path, &err), qPrintable(err));
+        const Settings imported = target.settings();
+        QVERIFY(imported.engines == s.engines);
+        QCOMPARE(imported.googleWebUrl, s.googleWebUrl);
+        QCOMPARE(imported.googleUserAgent, s.googleUserAgent);
+
+        // Sigue igual al guardar y volver a abrir la aplicacion.
+        imported.save();
+        QVERIFY(Settings::load().engines == s.engines);
+
+        // Archivo de la 1.8: un unico motor en «google.engine».
+        const QString old = dir.filePath(QStringLiteral("v18.json"));
+        QFile file(old);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(R"({"app":"MetaMusicEditor","kind":"settings","format":1,)"
+                   R"("settings":{"google":{"engine":1,"webUrl":"","userAgent":""}}})");
+        file.close();
+        QVERIFY2(target.importSettingsFile(old, &err), qPrintable(err));
+        for (const EngineSetting &e : target.settings().engines)
+            QCOMPARE(e.enabled, e.engine == RomanizationEngine::GoogleWeb);
+        previous.save();
+    }
+
     void preferredNamesFiles()
     {
         QTemporaryDir dir;
