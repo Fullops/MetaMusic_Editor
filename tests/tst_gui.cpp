@@ -309,6 +309,16 @@ private slots:
         menu.reset(editor.artistMenu(Field::Artist, 1));
         QVERIFY(!menu->findChild<QAction *>(QStringLiteral("addCorrectionAction"))->isEnabled());
         QVERIFY(menu->findChild<QAction *>(QStringLiteral("addNameAction"))->isEnabled());
+
+        // En Compositor el menu es el mismo.
+        track.current.composer = QStringLiteral("米津玄師");
+        track.original.composer = track.current.composer;
+        editor.setTrack(&track, 0, 1);
+        menu.reset(editor.artistMenu(Field::Composer, 0));
+        menu->findChild<QAction *>(QStringLiteral("addCorrectionAction"))->trigger();
+        QCOMPARE(corrections.last().at(0).toString(), QStringLiteral("米津玄師"));
+        QCOMPARE(editor.findChild<QLineEdit *>(QStringLiteral("edit_composer"))->contextMenuPolicy(),
+                 Qt::CustomContextMenu);
     }
 
     void letterIndexJumps()

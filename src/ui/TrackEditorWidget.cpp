@@ -441,7 +441,8 @@ QLineEdit *TrackEditorWidget::addLineRow(QGridLayout *grid, int row, Field field
     connect(convert, &QToolButton::clicked, this, [this, field]() {
         emit convertFieldRequested(field);
     });
-    if (field == Field::Artist || field == Field::AlbumArtist) {
+    // Campos con autores.
+    if (field == Field::Artist || field == Field::AlbumArtist || field == Field::Composer) {
         edit->setContextMenuPolicy(Qt::CustomContextMenu);
         connect(edit, &QWidget::customContextMenuRequested, this, [this, edit, field](const QPoint &pos) {
             std::unique_ptr<QMenu> menu(artistMenu(field, edit->cursorPositionAt(pos)));

@@ -38,7 +38,7 @@ public:
     bool hasCachedCover(const QString &cacheKey) const;
     void clearCoverCache();
 
-    // Menu del clic derecho en Artista y Artista del album: el habitual mas
+    // Menu del clic derecho en Artista, Artista del album y Compositor: el habitual mas
     // anadir el nombre que esta en position a Nombres o a Correcciones.
     QMenu *artistMenu(Field field, int position);
 
