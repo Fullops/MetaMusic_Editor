@@ -1,4 +1,6 @@
 #include "ui/ProjectController.h"
+#include "ui/UiIcons.h"
+#include "ui/UiTheme.h"
 
 #include <QAction>
 #include <QDir>
@@ -6,6 +8,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QMenu>
+#include <QDialogButtonBox>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QStandardPaths>
@@ -219,14 +222,24 @@ bool ProjectController::saveInteractive()
     return saveAsInteractive();
 }
 
-bool ProjectController::promptUnsavedChanges(const QString &title, const QString &message)
+bool ProjectController::promptUnsavedChanges(const QString &title, const QString &actionText)
 {
-    QMessageBox box(QMessageBox::Warning, title, message, QMessageBox::NoButton, m_window);
+    // La pregunta arriba, en grande, y debajo lo que hay en juego.
+    QMessageBox box(m_window);
+    box.setObjectName(QStringLiteral("unsavedDialog"));
+    box.setWindowTitle(title);
+    box.setIconPixmap(UiIcons::icon(UiIcons::Glyph::Save, UiTheme::accentColor()).pixmap(40, 40));
+    box.setText(QStringLiteral("¿Guardar el proyecto antes de %1?").arg(actionText));
+    box.setInformativeText(QStringLiteral("Hay cambios sin guardar en el proyecto. "
+                                          "Los archivos de audio originales no se han modificado."));
     QPushButton *saveBtn = box.addButton(QStringLiteral("Guardar proyecto"), QMessageBox::AcceptRole);
     QPushButton *discardBtn = box.addButton(QStringLiteral("No guardar"), QMessageBox::DestructiveRole);
     QPushButton *cancelBtn = box.addButton(QStringLiteral("Cancelar"), QMessageBox::RejectRole);
+    UiTheme::markPrimary(saveBtn);
     box.setDefaultButton(saveBtn);
     box.setEscapeButton(cancelBtn);
+    if (auto *buttons = box.findChild<QDialogButtonBox *>())
+        buttons->setCenterButtons(true);
     box.exec();
     if (box.clickedButton() == saveBtn)
         return saveInteractive();
@@ -241,10 +254,7 @@ bool ProjectController::confirmDiscard(const QString &actionText)
 {
     if (!m_dirty)
         return true;
-    return promptUnsavedChanges(
-        QStringLiteral("Proyecto sin guardar"),
-        QStringLiteral("Hay cambios sin guardar en el proyecto actual.\n¿Quieres guardarlos antes de %1?")
-            .arg(actionText));
+    return promptUnsavedChanges(QStringLiteral("Proyecto sin guardar"), actionText);
 }
 
 void ProjectController::newProject()

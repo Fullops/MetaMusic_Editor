@@ -26,7 +26,7 @@ public:
     void open();
     void saveFromMenu();
     void saveAsFromMenu();
-    bool promptUnsavedChanges(const QString &title, const QString &message);
+    bool promptUnsavedChanges(const QString &title, const QString &actionText);
 
     void setRecentMenu(QMenu *menu);
     void updateRecentMenu();

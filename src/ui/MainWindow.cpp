@@ -2187,10 +2187,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
     }
     if (m_project->isDirty()) {
         const bool proceed = m_project->promptUnsavedChanges(
-            QStringLiteral("Salir"),
-            QStringLiteral("Hay cambios sin guardar en el proyecto.\n"
-                           "Los archivos originales de audio no se han modificado.\n"
-                           "¿Quieres guardar el proyecto antes de salir?"));
+            QStringLiteral("Salir"), QStringLiteral("salir"));
         if (!proceed) {
             event->ignore();
             return;
