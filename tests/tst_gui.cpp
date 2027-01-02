@@ -1993,14 +1993,14 @@ void TestGui::largeListPerformance()
              qPrintable(QStringLiteral("data() x%1: %2 ms").arg(2000 * TrackTableModel::ColCount * 3).arg(dataMs)));
     Q_UNUSED(sink);
 
-    QLabel *summary = nullptr;
-    for (QLabel *l : w.findChildren<QLabel *>()) {
-        if (l->text().contains(QStringLiteral("pista(s)")))
-            summary = l;
-    }
-    QVERIFY(summary);
-    QVERIFY2(summary->text().contains(QStringLiteral("2000 pista(s)")), qPrintable(summary->text()));
-    QVERIFY2(summary->text().contains(QStringLiteral("0 modificada")), qPrintable(summary->text()));
+    // Los recuentos se ven en los filtros de la lista.
+    auto *all = w.findChild<QToolButton *>(QStringLiteral("filterChip0"));
+    auto *japanese = w.findChild<QToolButton *>(QStringLiteral("filterChip1"));
+    auto *changed = w.findChild<QToolButton *>(QStringLiteral("filterChip2"));
+    auto *untouched = w.findChild<QToolButton *>(QStringLiteral("filterChip3"));
+    QVERIFY(all && japanese && changed && untouched);
+    QCOMPARE(all->text(), QStringLiteral("Todas 2000"));
+    const QString before = japanese->text() + changed->text() + untouched->text();
 
     // Editar una pista actualiza solo su estado y los contadores globales.
     const int curRow = table->selectionModel()->currentIndex().row();
@@ -2010,7 +2010,7 @@ void TestGui::largeListPerformance()
     titleEdit->selectAll();
     QTest::keyClicks(titleEdit, QStringLiteral("Editado"));
     QCoreApplication::processEvents();
-    QVERIFY2(summary->text().contains(QStringLiteral("1 modificada")), qPrintable(summary->text()));
+    QVERIFY2(japanese->text() + changed->text() + untouched->text() != before, qPrintable(before));
     QVERIFY(w.isProjectDirty());
     QVERIFY(w.tracks().at(curRow).isModified());
     QVERIFY(!QFileInfo::exists(AppPaths::recoveryFile())); // autoguardado desactivado

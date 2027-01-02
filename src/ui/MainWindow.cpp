@@ -331,10 +331,11 @@ void MainWindow::buildUi()
     connect(m_editor, &TrackEditorWidget::addNameRequested, this, &MainWindow::addPreferredName);
     connect(m_editor, &TrackEditorWidget::addCorrectionRequested, this, &MainWindow::addCorrectionFor);
 
-    m_summaryLabel = new QLabel;
-    m_summaryLabel->setStyleSheet(QStringLiteral("padding: 0 8px;"));
-    statusBar()->addPermanentWidget(m_summaryLabel);
-    statusBar()->showMessage(QStringLiteral("Listo. Añade archivos de audio o arrástralos a la ventana."));
+    // La barra de abajo solo aparece mientras hay un aviso que mostrar: los
+    // recuentos ya estan en los filtros de la lista.
+    connect(statusBar(), &QStatusBar::messageChanged, this,
+            [this](const QString &text) { statusBar()->setVisible(!text.isEmpty()); });
+    showStatus(QStringLiteral("Listo. Añade archivos de audio o arrástralos a la ventana."), 10000);
 }
 
 void MainWindow::buildActions()
@@ -1309,7 +1310,6 @@ void MainWindow::updateActions()
 {
     updateChips();
     const bool busy = isBusy();
-    const int withJp = m_counts.withJp;
     const int eligibleAll = m_counts.eligible;
     const int modified = m_counts.modified;
     const int converted = m_counts.converted;
@@ -1371,13 +1371,6 @@ void MainWindow::updateActions()
                            ? QStringLiteral("Guardar como nuevos archivos (%1)…").arg(modified)
                            : QStringLiteral("Guardar como nuevos archivos…"));
     m_omitReview->setEnabled(eligibleAll > 0 && !busy);
-
-    QString summary = QStringLiteral("%1 pista(s) · %2 con japonés").arg(m_tracks.size()).arg(withJp);
-    if (m_romanizerReady)
-        summary += QStringLiteral(" · %1 modificada(s)").arg(modified);
-    else
-        summary += QStringLiteral(" · sin diccionario");
-    m_summaryLabel->setText(summary);
 }
 
 void MainWindow::showStatus(const QString &text, int timeout)

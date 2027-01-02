@@ -183,7 +183,6 @@ private:
     QLineEdit *m_trackSearch = nullptr;
     TrackEditorWidget *m_editor = nullptr;
     AdaptiveLayout *m_layout = nullptr;
-    QLabel *m_summaryLabel = nullptr;
     QAction *m_omitReview = nullptr;
     QAction *m_actNewProject = nullptr;
     QAction *m_actOpenProject = nullptr;
