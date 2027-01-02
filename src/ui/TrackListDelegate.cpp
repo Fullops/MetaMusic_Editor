@@ -28,7 +28,22 @@ void TrackListDelegate::clearThumbnails()
     m_pending.clear();
 }
 
-QPixmap TrackListDelegate::thumbnail(const Track &t) const
+void TrackListDelegate::setShowCovers(bool show)
+{
+    if (m_showCovers == show)
+        return;
+    m_showCovers = show;
+    clearThumbnails(); // sin portadas no se guarda nada en memoria
+    m_view->viewport()->update();
+}
+
+bool TrackListDelegate::isOnScreen(const QModelIndex &index) const
+{
+    // Una fila oculta por el filtro o fuera de la vista no cuenta.
+    return index.isValid() && m_view->visualRect(index).intersects(m_view->viewport()->rect());
+}
+
+QPixmap TrackListDelegate::thumbnail(const Track &t, const QModelIndex &index) const
 {
     const QString key = t.coverStored
                             ? t.filePath + QLatin1Char('#') + QString::number(qHash(t.current.cover))
@@ -36,12 +51,14 @@ QPixmap TrackListDelegate::thumbnail(const Track &t) const
     const auto it = m_cache.constFind(key);
     if (it != m_cache.constEnd())
         return it.value();
-    for (const Request &r : std::as_const(m_pending)) {
-        if (r.key == key)
+    for (Request &r : m_pending) {
+        if (r.key == key) {
+            r.index = index;
             return {};
+        }
     }
     m_pending.append({ key, t.filePath, t.suffix, t.coverStored ? t.current.cover : QByteArray(),
-                       t.coverStored });
+                       t.coverStored, index });
     if (!m_timer->isActive())
         m_timer->start(0);
     return {};
@@ -49,9 +66,18 @@ QPixmap TrackListDelegate::thumbnail(const Track &t) const
 
 void TrackListDelegate::loadNext()
 {
+    // Al desplazarse se piden muchas mas de las que quedan a la vista: las que
+    // ya no se ven se descartan (se vuelven a pedir si reaparecen) y de las
+    // visibles se lee primero la de mas arriba.
+    m_pending.removeIf([this](const Request &r) { return !isOnScreen(r.index); });
     if (m_pending.isEmpty())
         return;
-    const Request request = m_pending.takeFirst();
+    int first = 0;
+    for (int i = 1; i < m_pending.size(); ++i) {
+        if (m_pending.at(i).index.row() < m_pending.at(first).index.row())
+            first = i;
+    }
+    const Request request = m_pending.takeAt(first);
     QByteArray data = request.data;
     if (!request.stored) {
         QString mime;
@@ -106,8 +132,10 @@ void TrackListDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opt
     const QRect cover(card.left() + 8, card.top() + 5, side, side);
     QPainterPath clip;
     clip.addRoundedRect(cover, 6, 6);
-    const QPixmap thumb = thumbnail(t);
-    if (thumb.isNull()) {
+    const QPixmap thumb = m_showCovers ? thumbnail(t, index) : QPixmap();
+    if (!m_showCovers) {
+        // Sin portada, el texto ocupa su sitio.
+    } else if (thumb.isNull()) {
         painter->fillPath(clip, QColor(0x80, 0x80, 0x80, 40));
         UiIcons::icon(UiIcons::Glyph::Music, muted)
             .paint(painter, cover.adjusted(side / 4, side / 4, -side / 4, -side / 4));
@@ -133,8 +161,8 @@ void TrackListDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opt
         markColor = dark ? QColor(0x4A, 0xDE, 0x80) : QColor(0x15, 0x80, 0x3D);
     }
 
-    const QRect texts(cover.right() + 12, card.top() + 3, card.right() - cover.right() - 44,
-                      card.height() - 6);
+    const int textLeft = m_showCovers ? cover.right() + 12 : card.left() + 12;
+    const QRect texts(textLeft, card.top() + 3, card.right() - textLeft - 32, card.height() - 6);
     const QString title = t.current.title.isEmpty() ? t.fileName() : t.current.title;
     QStringList parts;
     if (!t.current.artist.isEmpty())

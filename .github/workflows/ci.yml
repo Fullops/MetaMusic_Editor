@@ -129,3 +129,11 @@ jobs:
           cmake --build build
       - name: Pruebas
         run: ctest --test-dir build --output-on-failure
+      - name: Fugas y errores de memoria
+        # Las mismas pruebas con AddressSanitizer y LeakSanitizer.
+        run: |
+          cmake -S . -B build-asan -G Ninja -DMM_SANITIZE=ON -DCMAKE_BUILD_TYPE=Debug \
+            -DMECAB_INCLUDE_DIR="$PWD/build-mecab/include" \
+            -DMECAB_LIBRARY="$PWD/build-mecab/lib/libmecab.so"
+          cmake --build build-asan
+          ASAN_OPTIONS=detect_leaks=1 ctest --test-dir build-asan --output-on-failure

@@ -26,6 +26,7 @@ Settings Settings::load()
     s.lastOpenDir = in.value(QStringLiteral("lastOpenDir")).toString();
     s.confirmRemoveFromList = in.value(QStringLiteral("confirmRemoveFromList"), true).toBool();
     s.tableView = in.value(QStringLiteral("tableView"), false).toBool();
+    s.listCovers = in.value(QStringLiteral("listCovers"), true).toBool();
     s.autoSaveRecovery = in.value(QStringLiteral("autoSaveRecovery"), true).toBool();
     s.language = in.value(QStringLiteral("language")).toString();
     if (!LanguageController::isValidCode(s.language))
@@ -118,6 +119,7 @@ void Settings::save() const
     out.setValue(QStringLiteral("lastOpenDir"), lastOpenDir);
     out.setValue(QStringLiteral("confirmRemoveFromList"), confirmRemoveFromList);
     out.setValue(QStringLiteral("tableView"), tableView);
+    out.setValue(QStringLiteral("listCovers"), listCovers);
     out.setValue(QStringLiteral("autoSaveRecovery"), autoSaveRecovery);
     out.setValue(QStringLiteral("language"), language);
     out.endGroup();

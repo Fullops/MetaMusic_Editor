@@ -61,6 +61,8 @@
 #include "ui/LetterIndex.h"
 #include "ui/TrackEditorWidget.h"
 #include "ui/TrackTableModel.h"
+#include "ui/TrackListDelegate.h"
+#include "ui/CoverLabel.h"
 #include "app/I18n.h"
 #include "app/LanguageController.h"
 #include "ui/UiTheme.h"
@@ -143,7 +145,7 @@ struct RemoveDialogAuto {
                     cb->setChecked(true);
             }
             QMetaObject::invokeMethod(m, rejectMode ? "reject" : "accept", Qt::QueuedConnection);
-            QTimer::singleShot(80, [this]() { pending = false; });
+            QTimer::singleShot(80, &timer, [this]() { pending = false; });
         });
         timer.start();
     }
@@ -356,13 +358,14 @@ private slots:
         QCOMPARE(current(), QString::fromUtf8("Ōtsuka"));
         press(QLatin1Char('#'));
         QCOMPARE(current(), QStringLiteral("9mm"));
-        press(QChar(0x3042));
+        press(QChar(0x6F22)); // los kanjis van aparte
         QCOMPARE(current(), QString::fromUtf8("米津"));
+        QCOMPARE(index->currentLetter(), QChar(0x6F22)); // marcada donde se esta
         press(QLatin1Char('B')); // no hay ninguna: no se mueve
         QCOMPARE(current(), QString::fromUtf8("米津"));
         // En Z-A el indice tambien se invierte.
         dlg.findChild<QComboBox *>(QStringLiteral("correctionsOrder"))->setCurrentIndex(1);
-        QCOMPARE(index->letters().at(0), QChar(0x3042));
+        QCOMPARE(index->letters().at(0), QChar(0x6F22));
         QVERIFY(index->letterRect(QLatin1Char('Z')).top() < index->letterRect(QLatin1Char('A')).top());
         press(QLatin1Char('A'));
         QCOMPARE(current(), QStringLiteral("Airi"));
@@ -606,6 +609,11 @@ private slots:
     void sortColumnsAndClickCover();
     void interfaceLanguage();
     void translationFiles();
+    void listCoversFollowTheView();
+    void emptyCoverOutline();
+    void repeatedUseKeepsObjectCount();
+    void deleteKeyInSettingsLists();
+    void trackLetterIndex();
     void qtTextsInSpanish();
     void restoreFieldsAndAbout();
     void projectSaveLoadAndRecovery();
@@ -2234,6 +2242,267 @@ void TestGui::translationFiles()
 
     QCOMPARE(LanguageController::match(QStringLiteral("es_CO"), { "es", "en" }), QStringLiteral("es"));
     QCOMPARE(LanguageController::match(QStringLiteral("de_DE"), { "es", "en" }), QStringLiteral("en"));
+}
+
+void TestGui::listCoversFollowTheView()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString source = copyFixture(QStringLiteral("Lemon.flac"), dir.path());
+    QStringList paths;
+    for (int i = 0; i < 200; ++i) {
+        const QString path = dir.filePath(QStringLiteral("%1.flac").arg(i, 3, 10, QLatin1Char('0')));
+        QVERIFY(QFile::copy(source, path));
+        paths << path;
+    }
+    QVERIFY(QFile::remove(source));
+
+    MainWindow w;
+    w.resize(1280, 780);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    w.appendPaths(paths);
+    QTRY_COMPARE_WITH_TIMEOUT(w.tracks().size(), 200, 10000);
+    auto *table = w.findChild<QTableView *>();
+    auto *cards = w.findChild<TrackListDelegate *>();
+    QVERIFY(table && cards);
+
+    // Se baja del principio al final sin dar tiempo a leer nada.
+    cards->clearThumbnails();
+    for (int row = 0; row < 200; row += 10) {
+        table->scrollTo(table->model()->index(row, TrackTableModel::ColFile), QAbstractItemView::PositionAtTop);
+        table->viewport()->repaint();
+    }
+    table->scrollToBottom();
+    table->viewport()->repaint();
+    // Solo se leen las que quedan a la vista, no las que se dejaron atras.
+    QTRY_COMPARE_WITH_TIMEOUT(cards->pendingThumbnails(), 0, 5000);
+    const int visible = table->viewport()->height() / table->rowHeight(0) + 2;
+    QVERIFY(cards->cachedThumbnails() > 0);
+    QVERIFY2(cards->cachedThumbnails() <= visible, qPrintable(QString::number(cards->cachedThumbnails())));
+
+    // Con las portadas ocultas no se lee ni se guarda ninguna.
+    cards->setShowCovers(false);
+    table->scrollToTop();
+    table->viewport()->repaint();
+    QCOMPARE(cards->pendingThumbnails(), 0);
+    QCOMPARE(cards->cachedThumbnails(), 0);
+
+    // La preferencia se guarda y se aplica al abrir.
+    Settings s = Settings::load();
+    QVERIFY(s.listCovers);
+    s.listCovers = false;
+    s.save();
+    {
+        MainWindow other;
+        QVERIFY(!other.findChild<TrackListDelegate *>()->showCovers());
+        SettingsDialog dlg(Settings::load());
+        auto *check = dlg.findChild<QCheckBox *>(QStringLiteral("listCoversCheck"));
+        QVERIFY(check && !check->isChecked());
+        check->setChecked(true);
+        QVERIFY(dlg.settings().listCovers);
+    }
+    s.listCovers = true;
+    s.save();
+}
+
+void TestGui::emptyCoverOutline()
+{
+    MainWindow w;
+    auto *cover = w.findChild<QLabel *>(QStringLiteral("coverPreview"));
+    QVERIFY(cover);
+    // El borde lo dibuja la portada: sin hoja de estilo que herede el lapiz.
+    QVERIFY(cover->styleSheet().isEmpty());
+    auto *label = dynamic_cast<CoverLabel *>(cover);
+    QVERIFY(label && label->isOutlined());
+}
+
+void TestGui::repeatedUseKeepsObjectCount()
+{
+    // Un objeto que cuelga de la ventana y no se borra no lo ve el detector de
+    // fugas (se libera al cerrar), pero aqui hace crecer la cuenta.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QStringList paths { copyFixture(QStringLiteral("Lemon.flac"), dir.path()),
+                              copyFixture(QStringLiteral("hanani.mp3"), dir.path()) };
+    MainWindow w;
+    w.resize(1280, 780);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    w.appendPaths(paths);
+    auto *table = w.findChild<QTableView *>();
+    QVERIFY(table);
+
+    const auto cycle = [&]() {
+        for (int row = 0; row < 2; ++row) {
+            table->selectRow(row);
+            table->viewport()->repaint();
+            QTest::qWait(20);
+        }
+        QTimer closer;
+        closer.setInterval(10);
+        QObject::connect(&closer, &QTimer::timeout, []() {
+            if (auto *dlg = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+                dlg->reject();
+        });
+        closer.start();
+        QMetaObject::invokeMethod(&w, "onSettings", Qt::DirectConnection);
+        closer.stop();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    };
+    const auto count = [&]() {
+        return w.findChildren<QObject *>().size() + QApplication::topLevelWidgets().size();
+    };
+    for (int i = 0; i < 3; ++i)
+        cycle(); // lo que se crea una sola vez
+    const auto before = count();
+    for (int i = 0; i < 20; ++i)
+        cycle();
+    QVERIFY2(count() <= before + 5, qPrintable(QStringLiteral("%1 -> %2").arg(before).arg(count())));
+}
+
+void TestGui::deleteKeyInSettingsLists()
+{
+    Settings s = Settings::load();
+    s.confirmRemoveFromList = true;
+    s.preferredNames = { QStringLiteral("Aimer"), QStringLiteral("LiSA"), QStringLiteral("Yorushika") };
+    SettingsDialog dlg(s);
+    dlg.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+    auto *tabs = dlg.findChild<QTabWidget *>();
+    auto *names = dlg.findChild<QListWidget *>(QStringLiteral("preferredNamesList"));
+    auto *table = dlg.findChild<QTableWidget *>(QStringLiteral("correctionsTable"));
+    auto *ask = dlg.findChild<QCheckBox *>(QStringLiteral("confirmRemoveCheck"));
+    QVERIFY(tabs && names && table && ask);
+    QVERIFY(dlg.findChild<QPushButton *>(QStringLiteral("addNameButton"))->property("accent").toBool());
+
+    for (int i = 0; i < tabs->count(); ++i) {
+        if (tabs->widget(i)->isAncestorOf(names))
+            tabs->setCurrentIndex(i);
+    }
+    names->setFocus();
+    names->setCurrentRow(0, QItemSelectionModel::ClearAndSelect);
+    RemoveDialogAuto answer;
+    // Sin gestor de ventanas, el foco no vuelve solo al cerrar el aviso.
+    const auto press = [&dlg](QWidget *list) {
+        dlg.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&dlg));
+        list->setFocus();
+        QTest::keyClick(list, Qt::Key_Delete);
+    };
+    // Al cancelar no se quita nada.
+    answer.rejectMode = true;
+    press(names);
+    QCOMPARE(answer.count, 1);
+    QCOMPARE(names->count(), 3);
+    QTest::qWait(100);
+    // Al aceptar se quita y, con la casilla, no vuelve a preguntar.
+    answer.rejectMode = false;
+    answer.checkDontAsk = true;
+    press(names);
+    QCOMPARE(answer.count, 2);
+    QCOMPARE(names->count(), 2);
+    QVERIFY(!ask->isChecked());
+    names->setCurrentRow(0, QItemSelectionModel::ClearAndSelect);
+    press(names);
+    QCOMPARE(answer.count, 2);
+    QCOMPARE(names->count(), 1);
+
+    // Correcciones: lo mismo, con la pregunta activada otra vez.
+    ask->setChecked(true);
+    answer.checkDontAsk = false;
+    for (int i = 0; i < tabs->count(); ++i) {
+        if (tabs->widget(i)->isAncestorOf(table))
+            tabs->setCurrentIndex(i);
+    }
+    dlg.findChild<QPushButton *>(QStringLiteral("addCorrectionButton"))->click();
+    QTest::keyClick(QApplication::focusWidget(), Qt::Key_Escape); // cierra el editor
+    const int rows = table->rowCount();
+    table->setFocus();
+    table->selectRow(0);
+    QTest::qWait(100);
+    press(table);
+    QCOMPARE(answer.count, 3);
+    QCOMPARE(table->rowCount(), rows - 1);
+
+    // Un aviso de un solo boton lo muestra como principal.
+    QMessageBox box(QMessageBox::Information, QStringLiteral("t"), QStringLiteral("x"), QMessageBox::Ok);
+    box.show();
+    QVERIFY(box.button(QMessageBox::Ok)->property("accent").toBool());
+}
+
+void TestGui::trackLetterIndex()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString source = copyFixture(QStringLiteral("Lemon.flac"), dir.path());
+    const QStringList titles { QStringLiteral("Álbum"), QStringLiteral("Zeta"), QStringLiteral("99"),
+                               QStringLiteral("ひかり"), QStringLiteral("夜"), QStringLiteral("Ночь"),
+                               QStringLiteral("봄"), QStringLiteral("Øre") };
+    QStringList paths;
+    for (int i = 0; i < 64; ++i) {
+        const QString path = dir.filePath(QStringLiteral("%1.flac").arg(i, 2, 10, QLatin1Char('0')));
+        QVERIFY(QFile::copy(source, path));
+        TrackFields fields;
+        QString err;
+        QVERIFY(TagIO::read(path, QStringLiteral("flac"), &fields, &err));
+        fields.title = titles.at(i % titles.size());
+        QVERIFY(TagIO::write(path, QStringLiteral("flac"), fields, &err));
+        paths << path;
+    }
+
+    MainWindow w;
+    w.resize(1280, 780);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    w.appendPaths(paths);
+    QTRY_COMPARE_WITH_TIMEOUT(w.tracks().size(), 64, 10000);
+    auto *table = w.findChild<QTableView *>();
+    auto *index = static_cast<LetterIndex *>(w.findChild<QWidget *>(QStringLiteral("trackIndex")));
+    QVERIFY(table && index);
+    QTest::qWait(20);
+    QVERIFY(!index->isVisible()); // en orden de carga no hay letras
+
+    table->sortByColumn(TrackTableModel::ColTitle, Qt::AscendingOrder);
+    QTRY_VERIFY(index->isVisible());
+    const QString letters = index->letters();
+    for (QChar letter : { QChar(0x3042), QChar(0x6F22), QChar(0x042F), QChar(0xD55C) })
+        QVERIFY2(letters.contains(letter), qPrintable(letters));
+    QVERIFY(letters.startsWith(QStringLiteral("#AB")));
+
+    const auto titleAt = [table](int row) {
+        return table->model()->index(row, TrackTableModel::ColTitle).data().toString();
+    };
+    const auto click = [index](QChar letter) {
+        QTest::mouseClick(index, Qt::LeftButton, {}, index->letterRect(letter).center());
+    };
+    for (QChar letter : { QChar(0x6F22), QChar(u'A'), QChar(0x042F), QChar(u'O') }) {
+        click(letter);
+        const int row = table->currentIndex().row();
+        QCOMPARE(LetterIndex::letterOf(titleAt(row)), letter);
+        QCOMPARE(index->currentLetter(), letter);
+    }
+    // La letra sigue al desplazamiento, no a la seleccion.
+    table->scrollToTop();
+    table->selectRow(0);
+    for (int row : { 20, 40, 10 }) {
+        table->scrollTo(table->model()->index(row, TrackTableModel::ColFile),
+                        QAbstractItemView::PositionAtTop);
+        QCOMPARE(index->currentLetter(), LetterIndex::letterOf(titleAt(row)));
+    }
+    const QChar shown = index->currentLetter();
+    table->selectionModel()->setCurrentIndex(table->model()->index(12, TrackTableModel::ColFile),
+                                             QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    QCOMPARE(index->currentLetter(), shown);
+    // Al llegar al final, la de la ultima fila.
+    table->scrollToBottom();
+    QCOMPARE(index->currentLetter(), LetterIndex::letterOf(titleAt(63)));
+
+    table->sortByColumn(TrackTableModel::ColTitle, Qt::DescendingOrder);
+    QTRY_VERIFY(index->letters().endsWith(QStringLiteral("BA#")));
+
+    table->sortByColumn(-1, Qt::AscendingOrder);
+    QTRY_VERIFY(!index->isVisible());
 }
 
 void TestGui::sortColumnsAndClickCover()

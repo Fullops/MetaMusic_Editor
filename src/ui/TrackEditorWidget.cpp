@@ -1,4 +1,5 @@
 #include "ui/TrackEditorWidget.h"
+#include "ui/CoverLabel.h"
 
 #include <QApplication>
 #include <QFile>
@@ -132,7 +133,7 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
 
     // ---------------- Portada y datos principales ----------------
     // Portada grande y centrada, con el titulo, el artista y los datos debajo.
-    m_coverPreview = new QLabel;
+    m_coverPreview = new CoverLabel;
     m_coverPreview->setObjectName(QStringLiteral("coverPreview"));
     m_coverPreview->setAlignment(Qt::AlignCenter);
     m_coverPreview->setWordWrap(true);
@@ -802,8 +803,7 @@ void TrackEditorWidget::renderCover()
 {
     // El borde discontinuo invita a elegir imagen; con portada sobra.
     const bool picture = !m_coverLoading && m_coverHasCover && !m_coverImage.isNull();
-    m_coverPreview->setStyleSheet(picture ? QString()
-                                          : QStringLiteral("border: 1px dashed #808080; border-radius: 12px;"));
+    m_coverPreview->setOutlined(!picture);
     if (m_coverLoading) {
         m_coverPreview->setPixmap(QPixmap());
         m_coverPreview->setText(I18n::t("Cargando…"));

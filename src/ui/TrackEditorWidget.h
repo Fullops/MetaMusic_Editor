@@ -8,6 +8,7 @@
 #include "core/Track.h"
 
 class QVBoxLayout;
+class CoverLabel;
 class QLabel;
 class QLineEdit;
 class QMenu;
@@ -101,7 +102,7 @@ private:
     QSpinBox *m_discTotal = nullptr;
     QTabWidget *m_tabs = nullptr;
     QLabel *m_headerFile = nullptr;
-    QLabel *m_coverPreview = nullptr;
+    CoverLabel *m_coverPreview = nullptr;
     QToolButton *m_coverEdit = nullptr; // lapiz sobre la portada
     QAction *m_coverClear = nullptr;
     QAction *m_coverRevert = nullptr;

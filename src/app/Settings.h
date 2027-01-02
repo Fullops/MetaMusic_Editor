@@ -41,6 +41,7 @@ public:
 
     // Interfaz
     bool confirmRemoveFromList = true; // preguntar antes de quitar pistas de la lista
+    bool listCovers = true;            // miniaturas de portada en la lista
     bool tableView = false;            // lista como tabla con columnas
     QString language;                  // codigo de idioma; vacio: el del sistema
     bool autoSaveRecovery = true;      // copia de recuperacion cada 30 s si hay cambios

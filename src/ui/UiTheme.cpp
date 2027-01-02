@@ -1,5 +1,6 @@
 #include "ui/UiTheme.h"
 
+#include <QMessageBox>
 #include <QHash>
 #include "app/I18n.h"
 #include <QMenu>
@@ -183,6 +184,25 @@ public:
     }
 };
 
+// Los avisos con un solo boton (Acerca de, errores, informacion) lo muestran en
+// azul, como la accion principal de los demas dialogos.
+class SingleButtonFilter : public QObject {
+public:
+    using QObject::QObject;
+
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() == QEvent::Show) {
+            if (auto *box = qobject_cast<QMessageBox *>(watched)) {
+                const auto buttons = box->buttons();
+                if (buttons.size() == 1)
+                    markPrimary(buttons.first());
+            }
+        }
+        return false;
+    }
+};
+
 void install()
 {
     static bool translated = false;
@@ -208,6 +228,7 @@ void install()
 #endif
     if (!qApp->property("_mmHandCursorInstalled").toBool()) {
         qApp->installEventFilter(new HandCursorFilter(qApp));
+        qApp->installEventFilter(new SingleButtonFilter(qApp));
         qApp->setProperty("_mmHandCursorInstalled", true);
     }
 }
