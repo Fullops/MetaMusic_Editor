@@ -515,7 +515,6 @@ void MainWindow::buildActions()
     add->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     add->setPopupMode(QToolButton::InstantPopup);
     add->setToolTip(QStringLiteral("Añadir archivos (Ctrl+O) o una carpeta (Ctrl+Shift+O)"));
-    add->setProperty("outlined", true);
     auto *addMenu = new QMenu(add);
     addMenu->addAction(m_actAddFiles);
     addMenu->addAction(m_actAddFolder);
@@ -554,8 +553,6 @@ void MainWindow::buildActions()
         convert->setPopupMode(QToolButton::MenuButtonPopup);
         UiTheme::markPrimary(convert);
     }
-    if (QWidget *save = toolbar->widgetForAction(m_actSave))
-        save->setProperty("outlined", true);
     if (auto *settings = qobject_cast<QToolButton *>(toolbar->widgetForAction(m_actSettings))) {
         settings->setToolButtonStyle(Qt::ToolButtonIconOnly);
         settings->setAccessibleName(QStringLiteral("Ajustes"));

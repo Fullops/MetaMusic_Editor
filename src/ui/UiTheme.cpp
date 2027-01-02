@@ -182,8 +182,17 @@ void applyAppearance(int fontScale, int iconScale)
     const QString link = accentTextColor().name();
 
     const QString shapes = QStringLiteral(
-        "QToolButton[outlined=\"true\"] { border: 1px solid %1; border-radius: 8px; }"
-        "QToolButton[outlined=\"true\"]:hover { background-color: rgba(128,128,128,0.15); }"
+        // La barra usa la misma pildora que los filtros de la lista.
+        "QToolBar#mainToolBar QToolButton { border: 1px solid %1; border-radius: 13px;"
+        "  padding: 4px 3px; margin: 0 3px; background: transparent; }"
+        "QToolBar#mainToolBar QToolButton:hover { background-color: rgba(128,128,128,0.15); }"
+        "QToolBar#mainToolBar QToolButton:pressed { background-color: rgba(128,128,128,0.28); }"
+        "QToolBar#mainToolBar QToolButton[accent=\"true\"] { border-color: transparent;"
+        "  background-color: %3; padding-right: 20px; }"
+        // La flecha de «Romaji», separada del borde de la pildora.
+        "QToolBar#mainToolBar QToolButton[accent=\"true\"]::menu-button { border: none;"
+        "  background: transparent; width: 16px; subcontrol-origin: border;"
+        "  subcontrol-position: center right; right: 6px; }"
         "QToolButton#addButton::menu-indicator { image: none; }"
         "QToolButton[chip=\"true\"] { border: 1px solid %1; border-radius: 11px; padding: 3px 10px; }"
         "QToolButton[chip=\"true\"]:checked { background-color: rgba(128,128,128,0.22); border-color: transparent; }"
@@ -212,12 +221,11 @@ void applyAppearance(int fontScale, int iconScale)
         "QTabWidget#editorTabs QTabBar::tab { background: transparent; border: none;"
         "  border-bottom: 2px solid transparent; padding: 6px 2px; margin-right: 18px; }"
         "QTabWidget#editorTabs QTabBar::tab:selected { border-bottom-color: #3B82F6; font-weight: 600; }")
-        .arg(line, link);
+        .arg(line, link, tint);
 
     qApp->setStyleSheet(QStringLiteral(
         "QLabel[muted=\"true\"] { color: %1; }"
-        "QToolBar#mainToolBar { spacing: 2px; padding: 4px 6px; }"
-        "QToolBar#mainToolBar QToolButton { padding: 5px 7px; }"
+        "QToolBar#mainToolBar { spacing: 0; padding: 6px 7px; }"
         "QToolButton[accent=\"true\"] {"
         "  background-color: %2; color: %3; border: none; border-radius: 8px; font-weight: 600;"
         "  padding-right: 20px;"
