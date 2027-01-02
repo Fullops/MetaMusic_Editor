@@ -22,6 +22,7 @@
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <QDate>
 #include <QTabWidget>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -222,10 +223,43 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
         spins->setContentsMargins(8, 0, 4, 0);
         box->setMinimumHeight(34);
         spins->setSpacing(4);
-        spins->addWidget(value, 1);
+        // Cada numero lleva sus flechas al lado, una encima de otra.
+        const auto addSpin = [spins](QSpinBox *spin) {
+            spins->addWidget(spin, 1);
+            auto *arrows = new QVBoxLayout;
+            arrows->setSpacing(0);
+            arrows->addStretch(1);
+            for (const bool up : { true, false }) {
+                auto *step = new QToolButton;
+                step->setObjectName(up ? QStringLiteral("stepUp") : QStringLiteral("stepDown"));
+                step->setProperty("stepper", true);
+                step->setIcon(UiIcons::icon(up ? UiIcons::Glyph::ChevronUp : UiIcons::Glyph::ChevronDown));
+                step->setToolTip(up ? QStringLiteral("Aumentar") : QStringLiteral("Disminuir"));
+                step->setAccessibleName(step->toolTip());
+                step->setFocusPolicy(Qt::NoFocus); // con teclado ya valen las flechas
+                step->setAutoRepeat(true);         // mantener pulsado avanza seguido
+                QObject::connect(step, &QToolButton::clicked, spin, [spin, up] {
+                    // Un año vacio empieza por el actual, no por el 1.
+                    if (up && spin->value() == 0 && spin->maximum() == 9999)
+                        spin->setValue(QDate::currentDate().year());
+                    else
+                        spin->stepBy(up ? 1 : -1);
+                });
+                arrows->addWidget(step);
+            }
+            arrows->addStretch(1);
+            spins->addLayout(arrows);
+        };
+        addSpin(value);
         if (total) {
-            spins->addWidget(new QLabel(QStringLiteral("/")));
-            spins->addWidget(total, 1);
+            // Una linea de arriba abajo: son dos campos, numero y total.
+            auto *divider = new QFrame;
+            divider->setObjectName(QStringLiteral("numberDivider"));
+            divider->setFixedWidth(1);
+            spins->addSpacing(2);
+            spins->addWidget(divider);
+            spins->addSpacing(4);
+            addSpin(total);
         }
         releaseSpaceWhenHidden(revert);
         revert->setProperty("inField", true);
@@ -560,6 +594,13 @@ void TrackEditorWidget::applyAppearance()
     styleIconButton(m_yearRevert);
     styleIconButton(m_trackRevert);
     styleIconButton(m_discRevert);
+    const int stepSide = qRound(14.0 * factor);
+    for (QToolButton *step : findChildren<QToolButton *>()) {
+        if (step->property("stepper").toBool()) {
+            step->setFixedSize(stepSide + 6, stepSide);
+            step->setIconSize(QSize(stepSide - 2, stepSide - 2));
+        }
+    }
     for (auto it = m_lines.constBegin(); it != m_lines.constEnd(); ++it) {
         styleIconButton(it.value().convert);
         styleIconButton(it.value().revert);

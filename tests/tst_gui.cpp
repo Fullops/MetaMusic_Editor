@@ -30,6 +30,7 @@
 #include <QPushButton>
 #include <QRadioButton>
 #include <QSpinBox>
+#include <QDate>
 #include <QTableView>
 #include <QTabWidget>
 #include <QTableWidget>
@@ -2165,6 +2166,24 @@ void TestGui::sortColumnsAndClickCover()
     const QStringList loaded = { QStringLiteral("yoru_ni_kakeru.mp3"), QStringLiteral("Lemon.flac"),
                                  QStringLiteral("hanani.mp3") };
     QCOMPARE(names(), loaded);
+
+    // Las flechas de los campos numericos suben y bajan el valor.
+    auto *up = w.findChild<QToolButton *>(QStringLiteral("stepUp"));
+    auto *down1 = w.findChild<QToolButton *>(QStringLiteral("stepDown"));
+    QVERIFY(up && down1);
+    auto *year = up->parentWidget()->findChild<QSpinBox *>();
+    QVERIFY(year);
+    table->selectionModel()->setCurrentIndex(model->index(0, 0),
+        QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    const int yearBefore = year->value();
+    year->setValue(0);
+    up->click();
+    QCOMPARE(year->value(), QDate::currentDate().year()); // vacio: año actual
+    up->click();
+    QCOMPARE(year->value(), QDate::currentDate().year() + 1);
+    down1->click();
+    QCOMPARE(year->value(), QDate::currentDate().year());
+    year->setValue(yearBefore);
 
     // Menu «Ordenar»: sentido descendente y vuelta al orden de carga.
     table->sortByColumn(1, Qt::AscendingOrder);
