@@ -10,6 +10,8 @@ namespace AppPaths {
 
 namespace {
 
+QString g_configDirOverride;
+
 // Carpeta de ajustes que usaba la version anterior (Qt la construye como
 // <GenericConfigLocation>/<Organizacion>/<Aplicacion>).
 QString legacyConfigDir()
@@ -24,7 +26,7 @@ QString legacyConfigDir()
 
 bool migrateLegacyConfigIfNeeded()
 {
-    if (isPortable())
+    if (isPortable() || !g_configDirOverride.isEmpty())
         return false;
     const QString legacy = legacyConfigDir();
     if (legacy.isEmpty())
@@ -55,8 +57,15 @@ bool isPortable()
     return QFileInfo::exists(QDir(appDir()).filePath(QStringLiteral("portable.flag")));
 }
 
+void setConfigDirOverride(const QString &dir)
+{
+    g_configDirOverride = dir;
+}
+
 QString configDir()
 {
+    if (!g_configDirOverride.isEmpty())
+        return g_configDirOverride;
     QString dir;
     if (isPortable()) {
         dir = appDir();

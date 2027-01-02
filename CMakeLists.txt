@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(MetaMusicEditor VERSION 1.9.0 LANGUAGES CXX)
+project(MetaMusicEditor VERSION 2.0.0 LANGUAGES CXX)
 
 if(WIN32)
     enable_language(RC)

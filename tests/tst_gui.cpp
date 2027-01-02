@@ -607,6 +607,10 @@ private slots:
 
 void TestGui::initTestCase()
 {
+    // Ajustes propios: nunca los de quien ejecuta las pruebas.
+    static QTemporaryDir config;
+    QVERIFY(config.isValid());
+    AppPaths::setConfigDirOverride(config.path());
     // Ajustes por defecto para que el dialogo de guardado use sufijo y renombrado.
     QFile::remove(AppPaths::settingsFile());
     QFile::remove(AppPaths::recoveryFile());
