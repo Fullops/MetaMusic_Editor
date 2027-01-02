@@ -98,6 +98,7 @@ set(MM_HEADERS
     src/core/Converter.h
     src/core/ProjectFile.h
     src/core/ArtistNormalizer.h
+    src/core/Duplicates.h
     src/core/WinPath.h
     src/core/ImportWorker.h
     src/translit/JapaneseDetector.h

@@ -147,6 +147,8 @@ private:
     // Convierte, dentro de `fields`, los campos candidatos que contengan japones.
     // Devuelve las etiquetas de los campos cambiados; rellena notas y avisos.
     void showEngineErrors();
+    void addPreferredName(const QString &name);
+    void addCorrectionFor(const QString &japanese, const QString &romaji);
     QStringList convertFields(TrackFields &fields, const QList<Field> &candidates,
                               QStringList *notes, QStringList *warnings);
 

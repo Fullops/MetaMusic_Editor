@@ -2,6 +2,9 @@
 
 #include <QRegularExpression>
 
+#include "core/ArtistNormalizer.h"
+#include "translit/JapaneseDetector.h"
+
 namespace ArtistCredits {
 
 namespace {
@@ -11,7 +14,39 @@ const QString kMarker = QStringLiteral("(?<![A-Za-z])[Cc][Vv](?![A-Za-z])\\s*[.:
 // Lo que separa un nombre del siguiente (fuera de un parentesis de CV).
 const QString kBreak = QStringLiteral(",\\x{3001}\\x{FF0C}/\\x{FF0F};\\x{FF1B}&\\x{FF06}\\x{00D7}");
 
+int spanAt(const QList<ArtistNormalizer::Span> &spans, int position)
+{
+    for (int i = 0; i < spans.size(); ++i) {
+        if (position >= spans[i].start && position <= spans[i].start + spans[i].length)
+            return i;
+    }
+    return -1;
+}
+
 } // namespace
+
+QString nameAt(const QString &credit, int position)
+{
+    const QList<ArtistNormalizer::Span> spans = ArtistNormalizer::split(credit);
+    const int i = spanAt(spans, position);
+    return i < 0 ? QString() : credit.mid(spans[i].start, spans[i].length);
+}
+
+QString japaneseName(const QString &source, const QString &current, int position)
+{
+    const QString name = nameAt(current, position);
+    if (name.isEmpty() || hasJapanese(name))
+        return name;
+    // Por posicion: solo si ambos textos tienen los mismos artistas.
+    const QString original = performers(source);
+    const QList<ArtistNormalizer::Span> from = ArtistNormalizer::split(original);
+    const QList<ArtistNormalizer::Span> to = ArtistNormalizer::split(current);
+    if (from.size() != to.size())
+        return QString();
+    const int i = spanAt(to, position);
+    const QString found = original.mid(from[i].start, from[i].length);
+    return hasJapanese(found) ? found : QString();
+}
 
 QString performers(const QString &credit)
 {
