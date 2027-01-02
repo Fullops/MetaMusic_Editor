@@ -35,7 +35,8 @@ UninstallDisplayName={#MyAppName}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-LicenseFile=..\..\licenses\GPL-3.0.txt
+; Misma licencia que licenses\GPL-3.0.txt, maquetada para la ventana del instalador.
+LicenseFile=license-installer.rtf
 
 [Languages]
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
