@@ -8,6 +8,7 @@
 #include "app/Settings.h"
 
 class QCheckBox;
+class LetterIndex;
 class QComboBox;
 class QGroupBox;
 class QHBoxLayout;
@@ -109,6 +110,8 @@ private:
     QComboBox *m_namesOrder = nullptr;
     QLineEdit *m_corrSearch = nullptr;
     QComboBox *m_corrOrder = nullptr;
+    LetterIndex *m_corrIndex = nullptr;
+    LetterIndex *m_namesIndex = nullptr;
 
     // Motor de romanizacion
     QListWidget *m_engines = nullptr;

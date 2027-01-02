@@ -31,6 +31,7 @@
 #include "translit/EngineList.h"
 #include "translit/GoogleRomanizer.h"
 #include "translit/RomanizationChain.h"
+#include "ui/LetterIndex.h"
 #include "ui/ListTools.h"
 #include "ui/UiTheme.h"
 
@@ -205,7 +206,27 @@ SettingsDialog::SettingsDialog(const Settings &current, QWidget *parent)
     connect(m_corrSearch, &QLineEdit::textChanged, this, &SettingsDialog::filterCorrections);
     connect(m_corrOrder, &QComboBox::currentIndexChanged, this, &SettingsDialog::sortCorrections);
     setCorrections(Settings::loadCorrections());
-    corrLayout->addWidget(m_table, 1);
+    m_corrIndex = new LetterIndex(
+        [this]() {
+            QHash<QChar, int> rows; // por el romaji, que es lo que ordena
+            for (int r = 0; r < m_table->rowCount(); ++r) {
+                const QChar letter = LetterIndex::letterOf(m_table->item(r, 1)->text());
+                if (!m_table->isRowHidden(r) && !letter.isNull() && !rows.contains(letter))
+                    rows.insert(letter, r);
+            }
+            return rows;
+        },
+        [this](int row) {
+            m_table->selectRow(row);
+            m_table->scrollToItem(m_table->item(row, 1), QAbstractItemView::PositionAtTop);
+        });
+    m_corrIndex->setObjectName(QStringLiteral("correctionsIndex"));
+    m_corrIndex->setDescending(m_corrOrder->currentIndex() == 1);
+    connect(m_table, &QTableWidget::itemChanged, m_corrIndex, qOverload<>(&QWidget::update));
+    auto *corrRow = new QHBoxLayout;
+    corrRow->addWidget(m_table, 1);
+    corrRow->addWidget(m_corrIndex);
+    corrLayout->addLayout(corrRow, 1);
 
     auto *corrButtons = new QHBoxLayout;
     auto *addBtn = new QPushButton(QStringLiteral("Añadir"));
@@ -632,7 +653,27 @@ QWidget *SettingsDialog::buildNamesTab()
     connect(m_namesSearch, &QLineEdit::textChanged, this, &SettingsDialog::filterNames);
     connect(m_namesOrder, &QComboBox::currentIndexChanged, this, &SettingsDialog::sortNames);
     setPreferredNames(m_settings.preferredNames);
-    layout->addWidget(m_names, 1);
+    m_namesIndex = new LetterIndex(
+        [this]() {
+            QHash<QChar, int> rows;
+            for (int r = 0; r < m_names->count(); ++r) {
+                const QChar letter = LetterIndex::letterOf(m_names->item(r)->text());
+                if (!m_names->item(r)->isHidden() && !letter.isNull() && !rows.contains(letter))
+                    rows.insert(letter, r);
+            }
+            return rows;
+        },
+        [this](int row) {
+            m_names->setCurrentRow(row, QItemSelectionModel::ClearAndSelect);
+            m_names->scrollToItem(m_names->item(row), QAbstractItemView::PositionAtTop);
+        });
+    m_namesIndex->setObjectName(QStringLiteral("namesIndex"));
+    m_namesIndex->setDescending(m_namesOrder->currentIndex() == 1);
+    connect(m_names, &QListWidget::itemChanged, m_namesIndex, qOverload<>(&QWidget::update));
+    auto *namesRow = new QHBoxLayout;
+    namesRow->addWidget(m_names, 1);
+    namesRow->addWidget(m_namesIndex);
+    layout->addLayout(namesRow, 1);
 
     auto *row = new QHBoxLayout;
     auto *add = new QPushButton(QStringLiteral("Añadir"));
@@ -713,6 +754,8 @@ void SettingsDialog::filterNames()
         QListWidgetItem *item = m_names->item(i);
         item->setHidden(!item->text().isEmpty() && !ListTools::matches(item->text(), query));
     }
+    if (m_namesIndex)
+        m_namesIndex->setDescending(m_namesOrder->currentIndex() == 1);
 }
 
 void SettingsDialog::sortCorrections()
@@ -742,6 +785,8 @@ void SettingsDialog::filterCorrections()
         const bool empty = from.isEmpty() && to.isEmpty();
         m_table->setRowHidden(r, !empty && !ListTools::matches(from, query) && !ListTools::matches(to, query));
     }
+    if (m_corrIndex)
+        m_corrIndex->setDescending(m_corrOrder->currentIndex() == 1);
 }
 
 QWidget *SettingsDialog::buildBackupTab()

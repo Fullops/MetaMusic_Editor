@@ -50,6 +50,7 @@
 #include "ui/NormalizeDialog.h"
 #include "ui/ProgressCount.h"
 #include "ui/SettingsDialog.h"
+#include "ui/LetterIndex.h"
 #include "ui/TrackEditorWidget.h"
 #include "ui/TrackTableModel.h"
 #include "ui/UiTheme.h"
@@ -247,6 +248,52 @@ private slots:
         // El modificador no debe quedar pulsado para las demas pruebas.
         QTest::keyRelease(&dlg, Qt::Key_Control, Qt::NoModifier);
     }
+    void letterIndexJumps()
+    {
+        SettingsDialog dlg{ Settings() };
+        QList<QPair<QString, QString>> corrections;
+        for (const char *to : { "9mm", "Airi", "Ōtsuka", "Zeta", "米津" })
+            corrections.append({ QString::fromUtf8(to), QString::fromUtf8(to) });
+        for (int i = 0; i < 40; ++i)
+            corrections.append({ QStringLiteral("m%1").arg(i), QStringLiteral("Mi %1").arg(i) });
+        dlg.setCorrections(corrections);
+        auto *tabs = dlg.findChild<QTabWidget *>();
+        auto *table = dlg.findChild<QTableWidget *>(QStringLiteral("correctionsTable"));
+        for (int i = 0; i < tabs->count(); ++i) {
+            if (tabs->widget(i)->isAncestorOf(table))
+                tabs->setCurrentIndex(i);
+        }
+        dlg.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+        auto *index = static_cast<LetterIndex *>(dlg.findChild<QWidget *>(QStringLiteral("correctionsIndex")));
+        const auto press = [index](QChar letter) {
+            QTest::mouseClick(index, Qt::LeftButton, {}, index->letterRect(letter).center());
+        };
+        const auto current = [table]() { return table->item(table->currentRow(), 1)->text(); };
+        press(QLatin1Char('Z'));
+        QCOMPARE(current(), QStringLiteral("Zeta"));
+        press(QLatin1Char('O')); // los acentos no cuentan
+        QCOMPARE(current(), QString::fromUtf8("Ōtsuka"));
+        press(QLatin1Char('#'));
+        QCOMPARE(current(), QStringLiteral("9mm"));
+        press(QChar(0x3042));
+        QCOMPARE(current(), QString::fromUtf8("米津"));
+        press(QLatin1Char('B')); // no hay ninguna: no se mueve
+        QCOMPARE(current(), QString::fromUtf8("米津"));
+        // En Z-A el indice tambien se invierte.
+        dlg.findChild<QComboBox *>(QStringLiteral("correctionsOrder"))->setCurrentIndex(1);
+        QCOMPARE(index->letters().at(0), QChar(0x3042));
+        QVERIFY(index->letterRect(QLatin1Char('Z')).top() < index->letterRect(QLatin1Char('A')).top());
+        press(QLatin1Char('A'));
+        QCOMPARE(current(), QStringLiteral("Airi"));
+        // Solo cuenta lo que deja ver el buscador.
+        dlg.findChild<QLineEdit *>(QStringLiteral("correctionsSearch"))->setText(QStringLiteral("Mi "));
+        table->clearSelection();
+        table->setCurrentCell(-1, -1);
+        press(QLatin1Char('Z'));
+        QCOMPARE(table->currentRow(), -1);
+    }
+
     void listsSortAndSearch()
     {
         SettingsDialog dlg(Settings::load());
