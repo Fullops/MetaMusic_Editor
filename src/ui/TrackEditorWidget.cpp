@@ -4,9 +4,8 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFrame>
 #include <QFontMetrics>
-#include <QGridLayout>
-#include <QGroupBox>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QImage>
@@ -24,6 +23,7 @@
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <QTabWidget>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -31,6 +31,7 @@
 
 #include "translit/ArtistCredits.h"
 #include "translit/JapaneseDetector.h"
+#include "ui/UiIcons.h"
 #include "ui/UiTheme.h"
 
 namespace {
@@ -94,7 +95,7 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
     auto *topRow = new QHBoxLayout;
     m_positionLabel = new QLabel(this);
     m_positionLabel->setProperty("muted", true);
-    m_positionLabel->setStyleSheet(QStringLiteral("padding: 0 2px 2px 2px;"));
+    m_positionLabel->setToolTip(QStringLiteral("Ctrl+Tab / Ctrl+Shift+Tab para cambiar de pista"));
     m_positionLabel->setVisible(false);
     m_helpButton = new QToolButton(this);
     m_helpButton->setObjectName(QStringLiteral("editorHelpButton"));
@@ -106,7 +107,6 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
     connect(m_helpButton, &QToolButton::clicked, this, &TrackEditorWidget::showHelp);
     topRow->addWidget(m_positionLabel, 1);
     topRow->addWidget(m_helpButton, 0, Qt::AlignRight | Qt::AlignTop);
-    outer->addLayout(topRow);
 
     m_hint = new QLabel(QStringLiteral("Selecciona una pista de la lista para editar sus etiquetas."));
     m_hint->setAlignment(Qt::AlignCenter);
@@ -121,125 +121,149 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
     auto *contentLayout = new QVBoxLayout(m_content);
     contentLayout->setContentsMargins(0, 0, 0, 0);
 
+    // ---------------- Portada y datos principales ----------------
+    auto *header = new QHBoxLayout;
+    header->setSpacing(12);
+    m_coverPreview = new QLabel;
+    m_coverPreview->setObjectName(QStringLiteral("coverPreview"));
+    m_coverPreview->setAlignment(Qt::AlignCenter);
+    m_coverPreview->setWordWrap(true);
+    m_coverPreview->setProperty("muted", true);
+    m_coverPreview->setStyleSheet(QStringLiteral("border: 1px dashed #808080; border-radius: 8px;"));
+    m_coverPreview->setAccessibleName(QStringLiteral("Portada"));
+    m_coverPreview->setCursor(Qt::PointingHandCursor);
+    m_coverPreview->setToolTip(QStringLiteral("Pulsa para elegir otra portada (JPG o PNG, hasta 20 MB)"));
+    m_coverPreview->installEventFilter(this);
+    header->addWidget(m_coverPreview, 0, Qt::AlignLeft | Qt::AlignTop);
+
+    // Los datos ocupan todo el ancho que deja la portada.
+    auto *infoBox = new QWidget;
+    infoBox->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    auto *info = new QVBoxLayout(infoBox);
+    info->setContentsMargins(0, 0, 0, 0);
+    info->setSpacing(2);
+    info->addLayout(topRow);
+    // Las etiquetas vienen de archivos de terceros: siempre como texto plano.
+    m_headerTitle = new QLabel;
+    m_headerTitle->setObjectName(QStringLiteral("headerTitle"));
+    m_headerTitle->setStyleSheet(QStringLiteral("font-weight: 600;"));
+    m_headerFile = new QLabel;
+    m_headerFile->setObjectName(QStringLiteral("headerFile"));
+    m_headerFile->setProperty("muted", true);
+    for (QLabel *label : { m_headerTitle, m_headerFile }) {
+        label->setTextFormat(Qt::PlainText);
+        label->setWordWrap(true);
+        label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        info->addWidget(label);
+    }
+    info->addStretch(1);
+    m_coverLoad = new QPushButton(QStringLiteral("Cargar portada…"));
+    m_coverClear = new QPushButton(QStringLiteral("Quitar"));
+    m_coverClear->setToolTip(QStringLiteral("Quitar la portada"));
+    m_coverRevert = new QPushButton(QStringLiteral("Restaurar"));
+    m_coverRevert->setObjectName(QStringLiteral("coverRevert"));
+    m_coverRevert->setToolTip(QStringLiteral("Recuperar la portada del archivo original"));
+    auto *coverActions = new QHBoxLayout;
+    coverActions->setSpacing(14);
+    for (QPushButton *button : { m_coverLoad, m_coverClear, m_coverRevert }) {
+        button->setProperty("link", true);
+        button->setCursor(Qt::PointingHandCursor);
+        coverActions->addWidget(button);
+    }
+    coverActions->addStretch(1);
+    info->addLayout(coverActions);
+    header->addWidget(infoBox, 1);
+    contentLayout->addLayout(header);
+
+    m_tabs = new QTabWidget(m_content);
+    m_tabs->setObjectName(QStringLiteral("editorTabs"));
+    m_tabs->setDocumentMode(true);
+    contentLayout->addWidget(m_tabs, 1);
+
     // ---------------- Etiquetas ----------------
-    auto *tagsGroup = new QGroupBox(QStringLiteral("Etiquetas"), m_content);
-    auto *grid = new QGridLayout(tagsGroup);
-    grid->setColumnStretch(1, 1);
-    grid->setHorizontalSpacing(8);
-    grid->setVerticalSpacing(6);
-
-    int row = 0;
-    for (Field f : kLineFields) {
-        addLineRow(grid, row, f);
-        ++row;
-    }
-
-    // Año
-    {
-        auto *lbl = new QLabel(Fields::label(Field::Year));
-        m_year = new QSpinBox;
-        m_year->setRange(0, 9999);
-        m_year->setSpecialValueText(QStringLiteral("—"));
-        m_year->setMaximumWidth(110);
-        m_year->setToolTip(QStringLiteral("Año de 4 dígitos, p. ej. 2020. Deja 0 («—») si no se conoce."));
-        m_year->setAccessibleName(QStringLiteral("Año (4 dígitos)"));
-        lbl->setBuddy(m_year);
-        grid->addWidget(lbl, row, 0);
-        grid->addWidget(m_year, row, 1);
-        m_yearRevert = makeRevertButton(Field::Year);
-        grid->addWidget(m_yearRevert, row, 2, Qt::AlignRight);
-        connect(m_year, &QSpinBox::valueChanged, this, [this](int v) {
-            if (!m_loading && m_hasTrack)
-                emit numberEdited(Field::Year, v);
-        });
-        ++row;
-    }
-
-    // Pista / total
-    {
-        auto *lbl = new QLabel(Fields::label(Field::Track));
-        auto *box = new QWidget;
-        auto *h = new QHBoxLayout(box);
-        h->setContentsMargins(0, 0, 0, 0);
-        h->setSpacing(6);
-        m_track = new QSpinBox;
-        m_track->setRange(0, 999);
-        m_track->setSpecialValueText(QStringLiteral("—"));
-        m_track->setToolTip(QStringLiteral("Número de pista (1–999). El total va en el campo «total»."));
-        m_trackTotal = new QSpinBox;
-        m_trackTotal->setRange(0, 999);
-        m_trackTotal->setSpecialValueText(QStringLiteral("—"));
-        m_trackTotal->setToolTip(QStringLiteral("Total de pistas del álbum (1–999)."));
-        m_track->setMaximumWidth(80);
-        m_trackTotal->setMaximumWidth(80);
-        h->addWidget(m_track);
-        h->addWidget(new QLabel(QStringLiteral("de")));
-        h->addWidget(m_trackTotal);
-        h->addWidget(new QLabel(QStringLiteral("total")));
-        h->addStretch(1);
-        lbl->setBuddy(m_track);
-        grid->addWidget(lbl, row, 0);
-        grid->addWidget(box, row, 1);
-        m_trackRevert = makeRevertButton(Field::Track);
-        grid->addWidget(m_trackRevert, row, 2, Qt::AlignRight);
-        connect(m_track, &QSpinBox::valueChanged, this, [this](int v) {
-            if (!m_loading && m_hasTrack)
-                emit numberEdited(Field::Track, v);
-        });
-        connect(m_trackTotal, &QSpinBox::valueChanged, this, [this](int v) {
-            if (!m_loading && m_hasTrack)
-                emit numberEdited(Field::TrackTotal, v);
-        });
-        ++row;
-    }
-
-    // Disco / total
-    {
-        auto *lbl = new QLabel(Fields::label(Field::Disc));
-        auto *box = new QWidget;
-        auto *h = new QHBoxLayout(box);
-        h->setContentsMargins(0, 0, 0, 0);
-        h->setSpacing(6);
-        m_disc = new QSpinBox;
-        m_disc->setRange(0, 99);
-        m_disc->setSpecialValueText(QStringLiteral("—"));
-        m_disc->setToolTip(QStringLiteral("Número de disco (1–99). El total va en el campo «total»."));
-        m_discTotal = new QSpinBox;
-        m_discTotal->setRange(0, 99);
-        m_discTotal->setSpecialValueText(QStringLiteral("—"));
-        m_discTotal->setToolTip(QStringLiteral("Total de discos del álbum."));
-        m_disc->setMaximumWidth(80);
-        m_discTotal->setMaximumWidth(80);
-        h->addWidget(m_disc);
-        h->addWidget(new QLabel(QStringLiteral("de")));
-        h->addWidget(m_discTotal);
-        h->addWidget(new QLabel(QStringLiteral("total")));
-        h->addStretch(1);
-        lbl->setBuddy(m_disc);
-        grid->addWidget(lbl, row, 0);
-        grid->addWidget(box, row, 1);
-        m_discRevert = makeRevertButton(Field::Disc);
-        grid->addWidget(m_discRevert, row, 2, Qt::AlignRight);
-        connect(m_disc, &QSpinBox::valueChanged, this, [this](int v) {
-            if (!m_loading && m_hasTrack)
-                emit numberEdited(Field::Disc, v);
-        });
-        connect(m_discTotal, &QSpinBox::valueChanged, this, [this](int v) {
-            if (!m_loading && m_hasTrack)
-                emit numberEdited(Field::DiscTotal, v);
-        });
-        ++row;
-    }
-
-    tagsGroup->setToolTip(QStringLiteral(
+    auto *tagsPage = new QWidget;
+    auto *tagsLayout = new QVBoxLayout(tagsPage);
+    tagsLayout->setContentsMargins(0, 8, 0, 0);
+    tagsPage->setToolTip(QStringLiteral(
         "Todos los campos de texto admiten Unicode (kanji, kana, romaji u otros idiomas). "
         "Año: 4 dígitos, p. ej. 2020. Pista y disco: número; el total va en su propio campo."));
+    auto *fields = new QVBoxLayout;
+    fields->setSpacing(2);
+    tagsLayout->addLayout(fields);
+    m_tabs->addTab(tagsPage, QStringLiteral("Etiquetas"));
 
-    contentLayout->addWidget(tagsGroup);
+    for (Field f : kLineFields)
+        addLineRow(fields, f);
+
+    // Año, pista y disco en una fila, cada uno con su boton de deshacer.
+    auto *numbers = new QHBoxLayout;
+    numbers->setSpacing(10);
+    const auto makeSpin = [](int maximum, const QString &tip) {
+        auto *spin = new QSpinBox;
+        spin->setButtonSymbols(QAbstractSpinBox::NoButtons);
+        spin->setRange(0, maximum);
+        spin->setSpecialValueText(QStringLiteral("—"));
+        spin->setToolTip(tip);
+        return spin;
+    };
+    const auto addGroup = [numbers](Field field, QToolButton *revert, QSpinBox *value, QSpinBox *total) {
+        auto *column = new QVBoxLayout;
+        column->setSpacing(2);
+        auto *head = new QHBoxLayout;
+        auto *label = new QLabel(Fields::label(field));
+        label->setBuddy(value);
+        head->addWidget(label);
+        head->addStretch(1);
+        head->addWidget(revert);
+        column->addLayout(head);
+        auto *box = new QFrame;
+        box->setObjectName(QStringLiteral("numberBox"));
+        auto *spins = new QHBoxLayout(box);
+        spins->setContentsMargins(8, 0, 8, 0);
+        spins->setSpacing(4);
+        spins->addWidget(value, 1);
+        if (total) {
+            spins->addWidget(new QLabel(QStringLiteral("/")));
+            spins->addWidget(total, 1);
+        }
+        column->addWidget(box);
+        numbers->addLayout(column, total ? 3 : 2);
+    };
+
+    m_year = makeSpin(9999, QStringLiteral("Año de 4 dígitos, p. ej. 2020. Deja 0 («—») si no se conoce."));
+    m_year->setAccessibleName(QStringLiteral("Año (4 dígitos)"));
+    m_track = makeSpin(999, QStringLiteral("Número de pista (1–999). El total va en el segundo campo."));
+    m_trackTotal = makeSpin(999, QStringLiteral("Total de pistas del álbum (1–999)."));
+    m_trackTotal->setAccessibleName(QStringLiteral("Total de pistas"));
+    m_disc = makeSpin(99, QStringLiteral("Número de disco (1–99). El total va en el segundo campo."));
+    m_discTotal = makeSpin(99, QStringLiteral("Total de discos del álbum."));
+    m_discTotal->setAccessibleName(QStringLiteral("Total de discos"));
+    m_yearRevert = makeRevertButton(Field::Year);
+    m_trackRevert = makeRevertButton(Field::Track);
+    m_discRevert = makeRevertButton(Field::Disc);
+    addGroup(Field::Year, m_yearRevert, m_year, nullptr);
+    addGroup(Field::Track, m_trackRevert, m_track, m_trackTotal);
+    addGroup(Field::Disc, m_discRevert, m_disc, m_discTotal);
+    tagsLayout->addSpacing(4);
+    tagsLayout->addLayout(numbers);
+    tagsLayout->addStretch(1);
+
+    const std::pair<QSpinBox *, Field> spins[] = {
+        { m_year, Field::Year }, { m_track, Field::Track }, { m_trackTotal, Field::TrackTotal },
+        { m_disc, Field::Disc }, { m_discTotal, Field::DiscTotal }
+    };
+    for (const auto &[spin, field] : spins) {
+        connect(spin, &QSpinBox::valueChanged, this, [this, field = field](int v) {
+            if (!m_loading && m_hasTrack)
+                emit numberEdited(field, v);
+        });
+    }
 
     // ---------------- Comentario y letra ----------------
-    auto *textGroup = new QGroupBox(QStringLiteral("Comentario y letra"), m_content);
-    auto *textLayout = new QVBoxLayout(textGroup);
+    auto *textPage = new QWidget;
+    auto *textLayout = new QVBoxLayout(textPage);
+    textLayout->setContentsMargins(0, 8, 0, 0);
+    m_tabs->addTab(textPage, QStringLiteral("Letra y comentario"));
     {
         auto *lbl = new QLabel(Fields::label(Field::Comment));
         m_commentEdit = new QPlainTextEdit;
@@ -297,39 +321,6 @@ TrackEditorWidget::TrackEditorWidget(QWidget *parent)
             emit fieldEdited(Field::Lyrics, m_lyricsEdit->toPlainText());
         });
     }
-    // Comentario y letra a la izquierda y portada a la derecha, para ver la
-    // portada sin desplazar el panel.
-    auto *bottomRow = new QHBoxLayout;
-    bottomRow->addWidget(textGroup, 1);
-    contentLayout->addLayout(bottomRow);
-
-    // ---------------- Portada ----------------
-    auto *coverGroup = new QGroupBox(QStringLiteral("Portada"), m_content);
-    auto *coverLayout = new QVBoxLayout(coverGroup);
-    m_coverPreview = new QLabel;
-    m_coverPreview->setObjectName(QStringLiteral("coverPreview"));
-    m_coverPreview->setFixedSize(220, 220);
-    m_coverPreview->setAlignment(Qt::AlignCenter);
-    m_coverPreview->setProperty("muted", true);
-    m_coverPreview->setStyleSheet(QStringLiteral("border: 1px dashed #9ca3af;"));
-    m_coverPreview->setText(QStringLiteral("Sin portada"));
-    m_coverPreview->setCursor(Qt::PointingHandCursor);
-    m_coverPreview->setToolTip(QStringLiteral("Pulsa para elegir otra portada (JPG o PNG, hasta 20 MB)"));
-    m_coverPreview->installEventFilter(this);
-    m_coverLoad = new QPushButton(QStringLiteral("Cargar portada…"));
-    m_coverClear = new QPushButton(QStringLiteral("Quitar portada"));
-    m_coverRevert = new QPushButton(QStringLiteral("Restaurar portada original"));
-    m_coverRevert->setObjectName(QStringLiteral("coverRevert"));
-    m_coverRevert->setToolTip(QStringLiteral("Recuperar la portada del archivo original"));
-    coverGroup->setToolTip(QStringLiteral("Formatos de imagen: JPG o PNG, hasta 20 MB."));
-    coverLayout->addWidget(m_coverPreview, 0, Qt::AlignHCenter);
-    coverLayout->addWidget(m_coverLoad);
-    coverLayout->addWidget(m_coverClear);
-    coverLayout->addWidget(m_coverRevert);
-    coverLayout->addStretch(1);
-    bottomRow->addWidget(coverGroup);
-    contentLayout->addStretch(1);
-
     connect(m_coverLoad, &QPushButton::clicked, this, &TrackEditorWidget::chooseCover);
     connect(m_coverRevert, &QPushButton::clicked, this, [this]() {
         if (m_hasTrack)
@@ -396,7 +387,7 @@ QWidget *TrackEditorWidget::makeButtonBox(QToolButton *convert, QToolButton *rev
     return box;
 }
 
-QLineEdit *TrackEditorWidget::addLineRow(QGridLayout *grid, int row, Field field)
+QLineEdit *TrackEditorWidget::addLineRow(QVBoxLayout *layout, Field field)
 {
     auto *lbl = new QLabel(Fields::label(field));
     auto *edit = new QLineEdit;
@@ -408,13 +399,31 @@ QLineEdit *TrackEditorWidget::addLineRow(QGridLayout *grid, int row, Field field
     auto *convert = makeSmallButton(QStringLiteral("あ→A"), QStringLiteral("convertButton"),
                                     QStringLiteral("Convertir este campo a romaji"));
     auto *revert = makeRevertButton(field);
-    auto *btns = makeButtonBox(convert, revert);
     lbl->setBuddy(edit);
-    grid->addWidget(lbl, row, 0);
-    grid->addWidget(edit, row, 1);
-    grid->addWidget(btns, row, 2);
 
-    m_lines.insert(static_cast<int>(field), LineControls{ edit, convert, revert });
+    auto *head = new QHBoxLayout;
+    head->addWidget(lbl);
+    head->addStretch(1);
+    head->addWidget(revert);
+    layout->addLayout(head);
+
+    // «あ→A» va dentro del campo, a la izquierda del boton de borrar.
+    auto *inside = new QHBoxLayout(edit);
+    inside->setContentsMargins(0, 0, 30, 0);
+    inside->addStretch(1);
+    inside->addWidget(convert);
+    layout->addWidget(edit);
+
+    auto *previous = new QLabel;
+    previous->setObjectName(QStringLiteral("previous_") + Fields::key(field));
+    previous->setProperty("muted", true);
+    previous->setTextFormat(Qt::PlainText);
+    previous->setWordWrap(true);
+    previous->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    previous->setVisible(false);
+    layout->addWidget(previous);
+
+    m_lines.insert(static_cast<int>(field), LineControls{ edit, convert, revert, previous });
 
     connect(edit, &QLineEdit::textEdited, this, [this, field](const QString &text) {
         if (m_loading || !m_hasTrack)
@@ -490,7 +499,7 @@ bool TrackEditorWidget::isConvertibleField(Field field) const
 
 void TrackEditorWidget::applyAppearance()
 {
-    // Portada: 220 px al 100 % de la escala de iconos (160..320).
+    // Portada: 84 px al 100 % de la escala de iconos (72..140).
     const QSize coverSize = UiTheme::scaledCoverSize();
     if (m_coverPreview->size() != coverSize)
         m_coverPreview->setFixedSize(coverSize);
@@ -553,9 +562,23 @@ void TrackEditorWidget::updateButtons(const Track &track)
     };
 
     for (auto it = m_lines.constBegin(); it != m_lines.constEnd(); ++it) {
-        it.value().convert->setVisible(m_hasTrack && hasJapanese(it.value().edit->text()));
-        it.value().revert->setVisible(changed(static_cast<Field>(it.key())));
+        const bool japanese = m_hasTrack && hasJapanese(it.value().edit->text());
+        it.value().convert->setVisible(japanese);
+        it.value().edit->setTextMargins(0, 0, japanese ? it.value().convert->sizeHint().width() : 0, 0);
+        const Field field = static_cast<Field>(it.key());
+        const bool fieldChanged = changed(field);
+        it.value().revert->setVisible(fieldChanged);
+        const QString before = fieldChanged ? Fields::text(track.original, field) : QString();
+        it.value().previous->setText(before.isEmpty() ? QStringLiteral("Antes: (vacío)")
+                                                      : QStringLiteral("Antes: %1").arg(before));
+        it.value().previous->setVisible(fieldChanged);
     }
+    m_headerTitle->setText(m_hasTrack ? track.current.title : QString());
+    m_headerFile->setText(m_hasTrack ? QFileInfo(track.filePath).fileName() : QString());
+    // Un punto avisa de cambios en la pestaña que no se esta viendo.
+    const bool textChanged = changed(Field::Comment) || changed(Field::Lyrics);
+    m_tabs->setTabText(1, textChanged ? QStringLiteral("Letra y comentario •")
+                                      : QStringLiteral("Letra y comentario"));
     m_commentConvert->setVisible(m_hasTrack && hasJapanese(m_commentEdit->toPlainText()));
     m_commentRevert->setVisible(changed(Field::Comment));
     m_lyricsRevert->setVisible(changed(Field::Lyrics));
@@ -573,7 +596,7 @@ void TrackEditorWidget::setTrack(const Track *track, int index, int total)
     m_content->setEnabled(m_hasTrack);
     m_hint->setVisible(!m_hasTrack);
     if (m_hasTrack && index >= 0 && total > 0) {
-        m_positionLabel->setText(QStringLiteral("Pista %1 de %2 · Ctrl+Tab / Ctrl+Shift+Tab para cambiar de pista")
+        m_positionLabel->setText(QStringLiteral("Pista %1 de %2")
                                      .arg(index + 1).arg(total));
         m_positionLabel->setVisible(true);
     } else {
@@ -690,13 +713,14 @@ void TrackEditorWidget::renderCover()
 {
     if (m_coverLoading) {
         m_coverPreview->setPixmap(QPixmap());
-        m_coverPreview->setText(QStringLiteral("Cargando portada…"));
+        m_coverPreview->setText(QStringLiteral("Cargando…"));
         m_coverClear->setEnabled(false);
         return;
     }
     if (!m_coverHasCover) {
-        m_coverPreview->setPixmap(QPixmap());
-        m_coverPreview->setText(QStringLiteral("Sin portada"));
+        m_coverPreview->setText(QString());
+        const QColor color = QApplication::palette().color(QPalette::Disabled, QPalette::WindowText);
+        m_coverPreview->setPixmap(UiIcons::icon(UiIcons::Glyph::PhotoAdd, color).pixmap(30, 30));
         m_coverClear->setEnabled(false);
         return;
     }

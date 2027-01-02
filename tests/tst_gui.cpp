@@ -846,9 +846,13 @@ void TestGui::appearanceAndTheme()
     QVERIFY(table && comment && lyrics && cover && helpBtn);
     QCoreApplication::processEvents();
 
-    // Portada mas grande (220 px al 100 % de la escala de iconos).
-    QCOMPARE(cover->size(), QSize(220, 220));
-    // Comentario y letra ocupan exactamente el mismo ancho.
+    // Portada en la cabecera (84 px al 100 % de la escala de iconos).
+    QCOMPARE(cover->size(), QSize(84, 84));
+    // Comentario y letra ocupan exactamente el mismo ancho, en su pestaña.
+    auto *tabs = w.findChild<QTabWidget *>(QStringLiteral("editorTabs"));
+    QVERIFY(tabs);
+    tabs->setCurrentIndex(1);
+    QCoreApplication::processEvents();
     QCOMPARE(comment->width(), lyrics->width());
     QVERIFY2(comment->width() > 250, qPrintable(QString::number(comment->width())));
 
@@ -872,13 +876,9 @@ void TestGui::appearanceAndTheme()
     QVERIFY(coverLoad);
     QCOMPARE(coverLoad->cursor().shape(), Qt::PointingHandCursor);
     QCOMPARE(helpBtn->cursor().shape(), Qt::PointingHandCursor);
-    QCheckBox *omit = nullptr;
-    for (QCheckBox *c : w.findChildren<QCheckBox *>()) {
-        if (c->text() == QStringLiteral("Omitir revisión"))
-            omit = c;
-    }
-    QVERIFY(omit);
-    QCOMPARE(omit->cursor().shape(), Qt::PointingHandCursor);
+    // «Omitir revisión» vive en el menú del botón de romaji y en Archivo.
+    QAction *omit = findActionByName(&w, QStringLiteral("actionOmitReview"));
+    QVERIFY(omit && omit->isCheckable());
     auto *convertBtn = w.findChild<QToolButton *>(QStringLiteral("convertButton"));
     QVERIFY(convertBtn);
     QCOMPARE(convertBtn->cursor().shape(), Qt::PointingHandCursor);
@@ -917,8 +917,8 @@ void TestGui::appearanceAndTheme()
     QVERIFY2(defaultIconWidth >= 18, qPrintable(QString::number(defaultIconWidth)));
 
     // Paleta azul en la tabla y en los checkbox.
-    QCOMPARE(table->palette().color(QPalette::Highlight), accent);
-    QCOMPARE(omit->palette().color(QPalette::Highlight), accent);
+    QCOMPARE(QApplication::palette().color(QPalette::Highlight), accent);
+    QCOMPARE(QApplication::palette().color(QPalette::Highlight), accent);
 
     // --- Atajos y escala de fuente ---
     QAction *fontUp = findActionByName(&w, QStringLiteral("actionFontIncrease"));
@@ -946,14 +946,14 @@ void TestGui::appearanceAndTheme()
     // --- Atajos y escala de iconos (con Shift) ---
     QTest::keyClick(table, Qt::Key_Equal, Qt::ControlModifier | Qt::ShiftModifier); // Ctrl+Shift + +
     QCOMPARE(UiTheme::iconScale(), 110);
-    QCOMPARE(cover->size(), QSize(242, 242));
+    QCOMPARE(cover->size(), QSize(92, 92));
     QCOMPARE(Settings::load().iconScale, 110);
     QVERIFY2(revertBtn->iconSize().width() > defaultIconWidth,
              qPrintable(QStringLiteral("%1 vs %2").arg(revertBtn->iconSize().width()).arg(defaultIconWidth)));
 
     QTest::keyClick(table, Qt::Key_Minus, Qt::ControlModifier | Qt::ShiftModifier); // Ctrl+Shift + -
     QCOMPARE(UiTheme::iconScale(), 100);
-    QCOMPARE(cover->size(), QSize(220, 220));
+    QCOMPARE(cover->size(), QSize(84, 84));
     QCOMPARE(revertBtn->iconSize().width(), defaultIconWidth);
 
     // Restablecer con Ctrl+0 y Ctrl+Shift+0.
@@ -982,7 +982,7 @@ void TestGui::appearanceAndTheme()
     for (int i = 0; i < 30; ++i)
         iconDown->trigger();
     QCOMPARE(UiTheme::iconScale(), 80);
-    QCOMPARE(cover->size(), QSize(176, 176));
+    QCOMPARE(cover->size(), QSize(72, 72));
 
     fontReset->trigger();
     iconReset->trigger();
@@ -2086,12 +2086,24 @@ void TestGui::restoreFieldsAndAbout()
     QTest::keyClick(title, Qt::Key_End);
     QTest::keyClicks(title, QStringLiteral(" x"));
     lyrics->setPlainText(QStringLiteral("otra letra"));
+    // El valor anterior aparece bajo el campo y la pestaña de letra avisa.
+    auto *previous = w.findChild<QLabel *>(QStringLiteral("previous_title"));
+    auto *tabs = w.findChild<QTabWidget *>(QStringLiteral("editorTabs"));
+    QVERIFY(previous && tabs);
     QVERIFY(revertTitle->isVisible());
+    QVERIFY(previous->isVisible());
+    QCOMPARE(previous->text(), QStringLiteral("Antes: %1").arg(before));
+    QVERIFY(tabs->tabText(1).endsWith(QStringLiteral("•")));
+    tabs->setCurrentIndex(1);
     QVERIFY(revertLyrics->isVisible());
+    tabs->setCurrentIndex(0);
     revertTitle->click();
     revertLyrics->click();
     QCOMPARE(title->text(), before);
     QVERIFY(!revertTitle->isVisible());
+    QVERIFY(!previous->isVisible());
+    QVERIFY(!tabs->tabText(1).endsWith(QStringLiteral("•")));
+    tabs->setCurrentIndex(1);
     QVERIFY(!revertLyrics->isVisible());
 
     QAction *about = findActionByName(&w, QStringLiteral("actionAbout"));
@@ -2139,6 +2151,11 @@ void TestGui::sortColumnsAndClickCover()
     // otras pruebas.
     table->selectionModel()->setCurrentIndex(model->index(1, 0),
         QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows); // Lemon.flac
+    // Las columnas se pulsan en la vista de tabla (menu Ver).
+    QAction *tableView = findActionByName(&w, QStringLiteral("actionTableView"));
+    QVERIFY(tableView);
+    tableView->setChecked(true);
+    QCoreApplication::processEvents();
     QHeaderView *header = table->horizontalHeader();
     const auto clickColumn = [header](int column) {
         QTest::mouseClick(header->viewport(), Qt::LeftButton, Qt::NoModifier,
@@ -2174,6 +2191,10 @@ void TestGui::sortColumnsAndClickCover()
     });
     QTest::mouseClick(cover, Qt::LeftButton);
     QTRY_VERIFY(opened);
+
+    // Vuelve a la lista de dos lineas: el ajuste se guarda.
+    tableView->setChecked(false);
+    QVERIFY(header->isHidden());
 }
 
 void TestGui::compactEditorPanel()

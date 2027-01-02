@@ -113,6 +113,12 @@ QColor accentColor()
     return QColor(0x25, 0x63, 0xEB); // azul con buen contraste sobre blanco
 }
 
+QColor accentTextColor()
+{
+    const bool dark = QApplication::palette().color(QPalette::Window).lightness() < 128;
+    return dark ? QColor(0x7D, 0xB3, 0xF5) : QColor(0x1D, 0x4E, 0xD8);
+}
+
 void install()
 {
     if (!qApp)
@@ -171,26 +177,50 @@ void applyAppearance(int fontScale, int iconScale)
     const bool dark = palette.color(QPalette::Window).lightness() < 128;
     const QString muted = dark ? QStringLiteral("#A8AFBA") : QStringLiteral("#4B5563");
 
+    const QString line = dark ? QStringLiteral("#4A4A4A") : QStringLiteral("#C9CDD3");
+    const QString tint = dark ? QStringLiteral("#1E2D42") : QStringLiteral("#DBEAFE");
+    const QString link = accentTextColor().name();
+
+    const QString shapes = QStringLiteral(
+        "QToolButton[outlined=\"true\"] { border: 1px solid %1; border-radius: 8px; }"
+        "QToolButton[outlined=\"true\"]:hover { background-color: rgba(128,128,128,0.15); }"
+        "QToolButton#addButton::menu-indicator { image: none; }"
+        "QToolButton[chip=\"true\"] { border: 1px solid %1; border-radius: 11px; padding: 3px 10px; }"
+        "QToolButton[chip=\"true\"]:checked { background-color: rgba(128,128,128,0.22); border-color: transparent; }"
+        "QLineEdit#trackSearch { border: 1px solid %1; border-radius: 8px; padding: 6px 4px; }"
+        "QLineEdit#trackSearch:focus { border-color: #3B82F6; }"
+        "TrackEditorWidget QLineEdit { border: 1px solid %1; border-radius: 8px; padding: 5px 8px; }"
+        "TrackEditorWidget QLineEdit:focus { border-color: #3B82F6; }"
+        "TrackEditorWidget QPlainTextEdit { border: 1px solid %1; border-radius: 8px; padding: 2px; }"
+        "TrackEditorWidget QPlainTextEdit:focus { border-color: #3B82F6; }"
+        "QFrame#numberBox { border: 1px solid %1; border-radius: 8px; }"
+        "TrackEditorWidget QFrame#numberBox QSpinBox { border: none; background: transparent; padding: 4px 0; }"
+        "TrackEditorWidget QToolButton[objectName=\"convertButton\"] { color: %2; border: none; }"
+        "TrackEditorWidget QPushButton[link=\"true\"] { border: none; background: transparent; color: %2; padding: 2px 0; }"
+        "TrackEditorWidget QPushButton[link=\"true\"]:disabled { color: %1; }"
+        "QTabWidget#editorTabs::pane { border: none; border-top: 1px solid %1; }"
+        "QTabWidget#editorTabs QTabBar::tab { background: transparent; border: none;"
+        "  border-bottom: 2px solid transparent; padding: 6px 2px; margin-right: 18px; }"
+        "QTabWidget#editorTabs QTabBar::tab:selected { border-bottom-color: #3B82F6; font-weight: 600; }")
+        .arg(line, link);
+
     qApp->setStyleSheet(QStringLiteral(
         "QLabel[muted=\"true\"] { color: %1; }"
         "QToolBar#mainToolBar { spacing: 2px; padding: 4px 6px; }"
         "QToolBar#mainToolBar QToolButton { padding: 5px 7px; }"
         "QToolButton[accent=\"true\"] {"
-        "  background-color: #2563EB; color: #FFFFFF;"
-        "  border: 1px solid #1D4ED8; border-radius: 4px; font-weight: 600;"
+        "  background-color: %2; color: %3; border: none; border-radius: 8px; font-weight: 600;"
+        "  padding-right: 20px;"
         "}"
-        "QToolButton[accent=\"true\"]:hover { background-color: #1D4ED8; }"
-        "QToolButton[accent=\"true\"]:pressed { background-color: #1E40AF; }"
-        "QToolButton[accent=\"true\"]:disabled {"
-        "  background-color: transparent; border-color: palette(mid); color: %1;"
-        "}"
+        "QToolButton[accent=\"true\"]::menu-button { border: none; width: 18px; }"
+        "QToolButton[accent=\"true\"]:disabled { background-color: transparent; color: %1; }"
         "QPushButton[accent=\"true\"] {"
         "  background-color: #2563EB; color: #FFFFFF;"
         "  border: 1px solid #1D4ED8; border-radius: 4px; padding: 5px 14px; font-weight: 600;"
         "}"
         "QPushButton[accent=\"true\"]:hover { background-color: #1D4ED8; }"
         "QPushButton[accent=\"true\"]:pressed { background-color: #1E40AF; }"
-        "QPushButton[accent=\"true\"]:disabled { background-color: #93C5FD; border-color: #93C5FD; color: #F8FAFC; }").arg(muted));
+        "QPushButton[accent=\"true\"]:disabled { background-color: #93C5FD; border-color: #93C5FD; color: #F8FAFC; }").arg(muted, tint, link) + shapes);
 
     emit notifier()->appearanceChanged();
 }
@@ -229,7 +259,7 @@ QString primaryFontFamily()
 
 QSize scaledCoverSize()
 {
-    const int side = qBound(160, qRound(220.0 * g_iconScale / 100.0), 320);
+    const int side = qBound(72, qRound(84.0 * g_iconScale / 100.0), 140);
     return QSize(side, side);
 }
 
