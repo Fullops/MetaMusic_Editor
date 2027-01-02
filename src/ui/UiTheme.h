@@ -21,6 +21,8 @@ constexpr int kIconScaleMax = 160;
 constexpr int kIconScaleStep = 10;
 
 QColor accentColor();
+// Azul para texto e iconos sobre un fondo tintado (segun tema claro u oscuro).
+QColor accentTextColor();
 
 // Instala el estilo Fusion, la fuente del sistema y el filtro del cursor de
 // mano. Es idempotente.
@@ -43,8 +45,8 @@ QString systemFontFamily();
 // la del sistema; nunca se impone una tipografia fija).
 QString primaryFontFamily();
 
-// Tamano de la vista previa de portada segun la escala de iconos (220 px al
-// 100 %, limitado a 160..320).
+// Tamano de la vista previa de portada segun la escala de iconos (84 px al
+// 100 %, limitado a 72..140).
 QSize scaledCoverSize();
 
 // Marca un boton como principal (fondo azul de acento).

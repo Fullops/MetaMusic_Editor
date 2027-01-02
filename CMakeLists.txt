@@ -75,6 +75,8 @@ set(MM_SOURCES
     src/ui/AdaptiveLayout.cpp
     src/ui/TrackEditorWidget.cpp
     src/ui/UiTheme.cpp
+    src/ui/UiIcons.cpp
+    src/ui/TrackListDelegate.cpp
     src/ui/TaskProgressDialog.cpp
     src/ui/RemoveConfirmDialog.cpp
     src/ui/SaveDialog.cpp
@@ -121,6 +123,8 @@ set(MM_HEADERS
     src/ui/AdaptiveLayout.h
     src/ui/TrackEditorWidget.h
     src/ui/UiTheme.h
+    src/ui/UiIcons.h
+    src/ui/TrackListDelegate.h
     src/ui/TaskProgressDialog.h
     src/ui/RemoveConfirmDialog.h
     src/ui/SaveDialog.h

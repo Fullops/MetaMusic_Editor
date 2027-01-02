@@ -12,12 +12,13 @@
 #include <QVBoxLayout>
 
 namespace {
-constexpr int kEditorWidth = 560;  // caben comentario y letra junto a la portada
+constexpr int kEditorWidth = 480;  // caben año, pista y disco en una fila
 constexpr int kPanelMaxWidth = 620;
 constexpr int kMinTitleWidth = 100;
+constexpr int kListMinWidth = 440;  // lista en dos lineas
 } // namespace
 
-AdaptiveLayout::AdaptiveLayout(QTableView *table, QWidget *editor, QWidget *parent)
+AdaptiveLayout::AdaptiveLayout(QWidget *listPane, QTableView *table, QWidget *editor, QWidget *parent)
     : QWidget(parent), m_table(table), m_editor(editor)
 {
     auto *layout = new QHBoxLayout(this);
@@ -25,6 +26,9 @@ AdaptiveLayout::AdaptiveLayout(QTableView *table, QWidget *editor, QWidget *pare
     m_splitter = new QSplitter(this);
     m_splitter->setObjectName(QStringLiteral("mainSplitter"));
     m_splitter->setChildrenCollapsible(false);
+    // Sin esto, los minimos de los dos lados impedirian estrechar la ventana
+    // hasta el punto en que el editor pasa a ser un panel.
+    m_splitter->setMinimumWidth(320);
     layout->addWidget(m_splitter);
 
     auto *panel = new QFrame;
@@ -58,7 +62,7 @@ AdaptiveLayout::AdaptiveLayout(QTableView *table, QWidget *editor, QWidget *pare
     m_scroll = scroll;
     panelLayout->addWidget(scroll);
 
-    m_splitter->addWidget(table);
+    m_splitter->addWidget(listPane);
     m_splitter->addWidget(panel);
     m_splitter->setStretchFactor(0, 3);
     m_splitter->setStretchFactor(1, 2);
@@ -107,12 +111,21 @@ void AdaptiveLayout::resizeEvent(QResizeEvent *event)
         placePanel();
 }
 
+void AdaptiveLayout::updateMode()
+{
+    setCompact(width() < sideBySideWidth());
+    if (m_compact)
+        placePanel();
+}
+
 // Ancho necesario para ver todas las columnas con el editor al lado. El titulo
 // se estira, asi que cuenta solo su minimo.
 int AdaptiveLayout::sideBySideWidth() const
 {
     int columns = 0;
     const QHeaderView *header = m_table->horizontalHeader();
+    if (header->isHidden())
+        return kListMinWidth + kEditorWidth;
     for (int i = 0; i < header->count(); ++i) {
         columns += header->sectionResizeMode(i) == QHeaderView::Stretch ? kMinTitleWidth
                                                                        : header->sectionSize(i);

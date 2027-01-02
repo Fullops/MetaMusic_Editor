@@ -7,13 +7,14 @@
 
 #include "core/Track.h"
 
-class QGridLayout;
+class QVBoxLayout;
 class QLabel;
 class QLineEdit;
 class QMenu;
 class QPlainTextEdit;
 class QPushButton;
 class QSpinBox;
+class QTabWidget;
 class QToolButton;
 
 // Panel de edicion de una pista: todos los campos son editables y los campos
@@ -66,6 +67,7 @@ private:
         QLineEdit *edit = nullptr;
         QToolButton *convert = nullptr;
         QToolButton *revert = nullptr;
+        QLabel *previous = nullptr; // valor original si el campo cambio
     };
     struct CoverCacheEntry {
         QImage image;        // ya escalada a 320 px como maximo
@@ -75,7 +77,7 @@ private:
     QToolButton *makeSmallButton(const QString &text, const QString &objectName, const QString &tip);
     QWidget *makeButtonBox(QToolButton *convert, QToolButton *revert);
     QToolButton *makeRevertButton(Field field);
-    QLineEdit *addLineRow(QGridLayout *grid, int row, Field field);
+    QLineEdit *addLineRow(QVBoxLayout *layout, Field field);
     void chooseCover();
     void renderCover();
     void cacheCover(const QString &key, const CoverCacheEntry &entry);
@@ -97,11 +99,13 @@ private:
     QSpinBox *m_trackTotal = nullptr;
     QSpinBox *m_disc = nullptr;
     QSpinBox *m_discTotal = nullptr;
+    QTabWidget *m_tabs = nullptr;
+    QLabel *m_headerTitle = nullptr;
+    QLabel *m_headerFile = nullptr;
     QLabel *m_coverPreview = nullptr;
     QPushButton *m_coverLoad = nullptr;
     QPushButton *m_coverClear = nullptr;
     QPushButton *m_coverRevert = nullptr;
-    QLabel *m_coverHint = nullptr;
     QLabel *m_positionLabel = nullptr;
     QToolButton *m_helpButton = nullptr;
     QLabel *m_hint = nullptr;

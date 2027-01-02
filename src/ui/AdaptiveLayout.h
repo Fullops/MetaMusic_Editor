@@ -13,12 +13,13 @@ class QTableView;
 class AdaptiveLayout : public QWidget {
     Q_OBJECT
 public:
-    AdaptiveLayout(QTableView *table, QWidget *editor, QWidget *parent = nullptr);
+    AdaptiveLayout(QWidget *listPane, QTableView *table, QWidget *editor, QWidget *parent = nullptr);
 
     bool isCompact() const { return m_compact; }
     bool isPanelOpen() const;
     void openPanel(); // sin efecto si el editor esta al lado de la lista
     void closePanel();
+    void updateMode(); // la lista cambio de vista (tabla o dos lineas)
 
     // Proporciones de las dos columnas (tambien mientras se muestra compacto).
     QByteArray splitterState() const;

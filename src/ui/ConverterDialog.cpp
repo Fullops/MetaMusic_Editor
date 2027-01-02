@@ -60,7 +60,7 @@ ConverterDialog::ConverterDialog(const QList<Track> &tracks, const QList<int> &s
     auto *formatHint = new QLabel(QStringLiteral(
         "Las pistas que ya están en el formato destino no se recomprimen."), formatGroup);
     formatHint->setWordWrap(true);
-    formatHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    formatHint->setProperty("muted", true);
     formatForm->addRow(formatHint);
     layout->addWidget(formatGroup);
 
@@ -96,7 +96,7 @@ ConverterDialog::ConverterDialog(const QList<Track> &tracks, const QList<int> &s
     m_modeHint = new QLabel(qualityGroup);
     m_modeHint->setContentsMargins(24, 0, 0, 0);
     m_modeHint->setWordWrap(true);
-    m_modeHint->setStyleSheet(QStringLiteral("color: #6b7280;"));
+    m_modeHint->setProperty("muted", true);
     qualityLayout->addWidget(m_modeHint);
 
     qualityLayout->addSpacing(4);
